@@ -318,6 +318,8 @@ class LinkerScript final {
   llvm::DenseMap<const SectionPattern *, SmallVector<uint32_t, 0>> candidates;
 
   StringRef getOutputSectionName(const InputSection *s) const;
+  std::pair<StringRef, const InputFile *>
+  getSectionNameAndFile(const InputSection &s) const;
   void addSymbol(SymbolAssignment *cmd);
   void declareSymbol(SymbolAssignment *cmd);
   void assignSymbol(SymbolAssignment *cmd, bool inSec);
@@ -377,6 +379,7 @@ public:
   bool needsInterpSection();
 
   bool shouldKeep(InputSection *s);
+  bool shouldKeep(StringRef name, InputFile *file);
   std::pair<const OutputSection *, const Defined *> assignAddresses();
   bool spillSections();
   void erasePotentialSpillSections();
@@ -410,6 +413,8 @@ public:
   // A PROVIDE symbol is added to the link only if it satisfies an
   // undefined reference.
   bool shouldAddProvideSym(StringRef symName);
+
+  StringRef mapLTOSectionName(StringRef inputSection, InputFile *file);
 
   // SECTIONS command list.
   SmallVector<SectionCommand *, 0> sectionCommands;
@@ -469,6 +474,11 @@ public:
   // section descriptions. Multiple references allow for sections to spill from
   // one output section to another.
   llvm::DenseMap<llvm::CachedHashStringRef, SectionClassDesc *> sectionClasses;
+
+  // Map used by LTO with linker scripts to convert filenames encoded in
+  // section names to the corresponding input file.  See
+  // LinkerScript::getSectionNameAndFile.
+  llvm::StringMap<InputFile *> ltoInputFileMapping;
 };
 
 } // end namespace lld::elf
