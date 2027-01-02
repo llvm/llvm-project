@@ -55,6 +55,53 @@ TEST_F(LlvmLibcStrToFloat128Test, ClingerFastPathFloat128Simple) {
                          16379);
 }
 
+TEST_F(LlvmLibcStrToFloat128Test, Float128DirectedRounding) {
+  // msb == 0: round bit set, sticky bits zero (2^113 + 1).
+  eisel_lemire_test(0x20000'00000000'00000000'00000001_u128, 0,
+                    0x10000'00000000'00000000'00000000_u128, 16496,
+                    internal::RoundDirection::Down);
+  eisel_lemire_test(0x20000'00000000'00000000'00000001_u128, 0,
+                    0x10000'00000000'00000000'00000001_u128, 16496,
+                    internal::RoundDirection::Up);
+  // msb == 1: extra bit shifted out above HALFWAY_CONSTANT.
+  eisel_lemire_test(0xcccc'cccccccc'cccccccc'cccccccd_u128, 1,
+                    0x10000'00000000'00000000'00000000_u128, 16498,
+                    internal::RoundDirection::Down);
+  eisel_lemire_test(0xcccc'cccccccc'cccccccc'cccccccd_u128, 1,
+                    0x10000'00000000'00000000'00000001_u128, 16498,
+                    internal::RoundDirection::Up);
+  // HPD fallback (exp_10 > 347), underflow, and overflow.
+  simple_decimal_conversion_test("1.0000000000000000000000000000000000001e400",
+                                 0x1b4ec'7f91973f'f3cb1ccf'26fbc177_u128, 17711,
+                                 0, internal::RoundDirection::Down);
+  simple_decimal_conversion_test("1.0000000000000000000000000000000000001e400",
+                                 0x1b4ec'7f91973f'f3cb1ccf'26fbc178_u128, 17711,
+                                 0, internal::RoundDirection::Up);
+  simple_decimal_conversion_test("1e-4966", 0x0_u128, 0, ERANGE,
+                                 internal::RoundDirection::Down);
+  simple_decimal_conversion_test("1e-4966", 0x1_u128, 0, ERANGE,
+                                 internal::RoundDirection::Up);
+  simple_decimal_conversion_test("1e4933",
+                                 0xffff'ffffffff'ffffffff'ffffffff_u128, 0x7ffe,
+                                 ERANGE, internal::RoundDirection::Down);
+  simple_decimal_conversion_test("1e4933", 0x0_u128, 0x7fff, ERANGE,
+                                 internal::RoundDirection::Up);
+  // binary_exp_to_float: 1 + 2^-113 + 2^-114 has both round and sticky bits.
+  binary_exp_to_float_test(0x40000'00000000'00000000'00000003_u128, -114, false,
+                           0x0_u128, 16383, 0, internal::RoundDirection::Down);
+  binary_exp_to_float_test(0x40000'00000000'00000000'00000003_u128, -114, false,
+                           0x1_u128, 16383, 0, internal::RoundDirection::Up);
+  binary_exp_to_float_test(1_u128, 16384, false,
+                           0xffff'ffffffff'ffffffff'ffffffff_u128, 0x7ffe,
+                           ERANGE, internal::RoundDirection::Down);
+  binary_exp_to_float_test(1_u128, 16384, false, 0x0_u128, 0x7fff, ERANGE,
+                           internal::RoundDirection::Up);
+  binary_exp_to_float_test(1_u128, -20000, false, 0x0_u128, 0, ERANGE,
+                           internal::RoundDirection::Down);
+  binary_exp_to_float_test(1_u128, -20000, false, 0x1_u128, 0, ERANGE,
+                           internal::RoundDirection::Up);
+}
+
 #if defined(LIBC_TYPES_LONG_DOUBLE_IS_FLOAT128)
 
 TEST_F(LlvmLibcStrToFloat128Test, ClingerConstsEqualLongDouble) {

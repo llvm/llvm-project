@@ -170,7 +170,7 @@ add_libc_test(
     libc.src.__support.uint128
 )
 
-add_libc_test(
+add_fp_unittest(
   str_to_float_test
   SUITE
     libc-support-tests

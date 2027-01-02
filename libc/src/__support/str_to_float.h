@@ -86,6 +86,27 @@ set_implicit_bit<long double>(fputil::FPBits<long double> &result) {
 }
 #endif // LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80
 
+// Returns the overflow representation for `round`. When saturating to max
+// finite (`RoundDirection::Down`), the mantissa omits the leading 1 bit
+// (`FRACTION_MASK`, matching `binary_exp_to_float`); callers apply
+// `set_mantissa` / `set_implicit_bit`.
+template <class T>
+LIBC_INLINE FloatConvertReturn<T> overflow_result(RoundDirection round) {
+  using FPBits = typename fputil::FPBits<T>;
+  if (round == RoundDirection::Down) {
+    return {{FPBits::FRACTION_MASK, FPBits::MAX_BIASED_EXPONENT - 1}, ERANGE};
+  }
+  return {{0, FPBits::MAX_BIASED_EXPONENT}, ERANGE};
+}
+
+template <class T>
+LIBC_INLINE FloatConvertReturn<T> underflow_result(RoundDirection round) {
+  if (round == RoundDirection::Up) {
+    return {{1, 0}, ERANGE};
+  }
+  return {{0, 0}, ERANGE};
+}
+
 // This Eisel-Lemire implementation is based on the algorithm described in the
 // paper Number Parsing at a Gigabyte per Second, Software: Practice and
 // Experience 51 (8), 2021 (https://arxiv.org/abs/2101.11408), as well as the
@@ -171,11 +192,17 @@ eisel_lemire_impl(ExpandedFloat<T> init_num,
     final_mantissa += final_mantissa & 1;
 
   } else if (round == RoundDirection::Up) {
+    const uint64_t round_up_mask =
+        (halfway_constant << msb) | static_cast<uint64_t>(msb);
     // If any of the bits being rounded away are non-zero, then round up.
-    if (low64(final_approx) > 0 ||
-        (high64(final_approx) & halfway_constant) > 0) {
+    if (low64(final_approx) > 0 || (high64(final_approx) & round_up_mask) > 0 ||
+        (final_mantissa & 1) != 0) {
       // Add two since the last current lowest bit is about to be shifted away.
       final_mantissa += 2;
+    } else if (exp_10 < 0 || exp_10 > 27) {
+      // Outside [0, 27], the 64-bit table entry is truncated, so an exact zero
+      // tail may lie strictly above the boundary; fall back.
+      return cpp::nullopt;
     }
   }
   // else round down, which has no effect.
@@ -291,10 +318,16 @@ eisel_lemire_impl(ExpandedFloat<T> init_num,
     final_mantissa += final_mantissa & 1;
 
   } else if (round == RoundDirection::Up) {
+    const UInt128 round_up_mask = (HALFWAY_CONSTANT << msb) | UInt128(msb);
     // If any of the bits being rounded away are non-zero, then round up.
-    if (final_approx_lower > 0 || (final_approx_upper & HALFWAY_CONSTANT) > 0) {
+    if (final_approx_lower > 0 || (final_approx_upper & round_up_mask) > 0 ||
+        (final_mantissa & 1) != 0) {
       // Add two since the last current lowest bit is about to be shifted away.
       final_mantissa += 2;
+    } else if (exp_10 < 0 || exp_10 > 55) {
+      // Outside [0, 55], the 128-bit table entry is truncated, so an exact zero
+      // tail may lie strictly above the boundary; fall back.
+      return cpp::nullopt;
     }
   }
   // else round down, which has no effect.
@@ -375,18 +408,14 @@ LIBC_INLINE FloatConvertReturn<T> simple_decimal_conversion(
   if (hpd.get_decimal_point() > 0 &&
       (hpd.get_decimal_point() - 1 >= EXP10_TO_EXP2_LIMIT ||
        exp10_to_exp2(hpd.get_decimal_point() - 1) > FPBits::EXP_BIAS)) {
-    output.num = {0, fputil::FPBits<T>::MAX_BIASED_EXPONENT};
-    output.error = ERANGE;
-    return output;
+    return overflow_result<T>(round);
   }
   // If the exponent is too small even for a subnormal, return 0.
   if (hpd.get_decimal_point() < 0 &&
       (-hpd.get_decimal_point() >= EXP10_TO_EXP2_LIMIT ||
        exp10_to_exp2(-hpd.get_decimal_point()) >
            (FPBits::EXP_BIAS + static_cast<int32_t>(FPBits::FRACTION_LEN)))) {
-    output.num = {0, 0};
-    output.error = ERANGE;
-    return output;
+    return underflow_result<T>(round);
   }
 
   // Right shift until the number is smaller than 1.
@@ -400,9 +429,7 @@ LIBC_INLINE FloatConvertReturn<T> simple_decimal_conversion(
     // The bounds checks above keep exp_2 small, but stay well defined if they
     // are ever loosened.
     if (LIBC_UNLIKELY(add_overflow(exp_2, shift_amount, exp_2))) {
-      output.num = {0, FPBits::MAX_BIASED_EXPONENT};
-      output.error = ERANGE;
-      return output;
+      return overflow_result<T>(round);
     }
     hpd.shift(-shift_amount);
   }
@@ -420,9 +447,7 @@ LIBC_INLINE FloatConvertReturn<T> simple_decimal_conversion(
       shift_amount = 1;
     }
     if (LIBC_UNLIKELY(sub_overflow(exp_2, shift_amount, exp_2))) {
-      output.num = {0, 0};
-      output.error = ERANGE;
-      return output;
+      return underflow_result<T>(round);
     }
     hpd.shift(shift_amount);
   }
@@ -436,14 +461,12 @@ LIBC_INLINE FloatConvertReturn<T> simple_decimal_conversion(
 
   // Handle the exponent being too large (and return inf).
   if (exp_2 >= FPBits::MAX_BIASED_EXPONENT) {
-    output.num = {0, FPBits::MAX_BIASED_EXPONENT};
-    output.error = ERANGE;
-    return output;
+    return overflow_result<T>(round);
   }
 
   // Shift left to fill the mantissa
   hpd.shift(FPBits::FRACTION_LEN);
-  StorageType final_mantissa = hpd.round_to_integer_type<StorageType>();
+  StorageType final_mantissa = 0;
 
   // Handle subnormals
   if (exp_2 <= 0) {
@@ -457,6 +480,8 @@ LIBC_INLINE FloatConvertReturn<T> simple_decimal_conversion(
     if ((final_mantissa >> FPBits::FRACTION_LEN) != 0) {
       ++exp_2;
     }
+  } else {
+    final_mantissa = hpd.round_to_integer_type<StorageType>(round);
   }
 
   // Check if rounding added a bit, and shift down if that's the case.
@@ -668,7 +693,6 @@ clinger_fast_path(ExpandedFloat<T> init_num,
     return cpp::nullopt;
   }
 
-  FPBits result;
   T float_mantissa;
   if constexpr (is_big_int_v<StorageType> || sizeof(T) > sizeof(uint64_t)) {
     float_mantissa =
@@ -678,9 +702,9 @@ clinger_fast_path(ExpandedFloat<T> init_num,
     float_mantissa = static_cast<T>(mantissa);
   }
 
-  if (exp_10 == 0) {
-    result = FPBits(float_mantissa);
-  }
+  using VolatileT = cpp::conditional_t<cpp::is_class_v<T>, T, volatile T>;
+
+  T raw_result = float_mantissa;
   if (exp_10 > 0) {
     if (exp_10 > ClingerConsts<T>::EXACT_POWERS_OF_TEN +
                      ClingerConsts<T>::DIGITS_IN_MANTISSA) {
@@ -695,27 +719,47 @@ clinger_fast_path(ExpandedFloat<T> init_num,
     if (float_mantissa > ClingerConsts<T>::MAX_EXACT_INT) {
       return cpp::nullopt;
     }
-    result =
-        FPBits(float_mantissa * ClingerConsts<T>::POWERS_OF_TEN_ARRAY[exp_10]);
+    if (round != RoundDirection::Nearest) {
+      // Prevent constant-folding the multiply when inlined with constant
+      // arguments under default `-fno-rounding-math`.
+      VolatileT mantissa_barrier = float_mantissa;
+      float_mantissa = static_cast<T>(mantissa_barrier);
+    }
+    raw_result = float_mantissa * ClingerConsts<T>::POWERS_OF_TEN_ARRAY[exp_10];
   } else if (exp_10 < 0) {
     if (exp_10 < -ClingerConsts<T>::EXACT_POWERS_OF_TEN) {
       return cpp::nullopt;
     }
-    result =
-        FPBits(float_mantissa / ClingerConsts<T>::POWERS_OF_TEN_ARRAY[-exp_10]);
+    if (round != RoundDirection::Nearest) {
+      // Prevent constant-folding the divide when inlined with constant
+      // arguments under default `-fno-rounding-math`.
+      VolatileT mantissa_barrier = float_mantissa;
+      float_mantissa = static_cast<T>(mantissa_barrier);
+    }
+    raw_result =
+        float_mantissa / ClingerConsts<T>::POWERS_OF_TEN_ARRAY[-exp_10];
   }
 
+  FPBits result;
   // If the rounding mode is not nearest, then the sign of the number may affect
   // the result. To make sure the rounding mode is respected properly, the
   // calculation is redone with a negative result, and the rounding mode is used
   // to select the correct result.
-  if (round != RoundDirection::Nearest) {
-    // I'm 99% sure this will break under fast math optimizations.
-    FPBits negative_result =
-        exp_10 < 0 ? FPBits((-float_mantissa) /
-                            ClingerConsts<T>::POWERS_OF_TEN_ARRAY[-exp_10])
-                   : FPBits((-float_mantissa) *
-                            ClingerConsts<T>::POWERS_OF_TEN_ARRAY[exp_10]);
+  if (round != RoundDirection::Nearest && exp_10 != 0) {
+    // Pin `raw_result` before any subsequent rounding-mode change and prevent
+    // folding `(-a) * b` into `-(a * b)` (e.g. fnmul/vnmul) or hoisting `-`
+    // from `-negative_result` back into the multiply/divide under default
+    // `-fno-rounding-math`.
+    VolatileT result_barrier = raw_result;
+    result = FPBits(static_cast<T>(result_barrier));
+
+    VolatileT neg_mantissa_barrier = -float_mantissa;
+    T neg_mantissa = static_cast<T>(neg_mantissa_barrier);
+    VolatileT neg_result_barrier =
+        exp_10 < 0
+            ? neg_mantissa / ClingerConsts<T>::POWERS_OF_TEN_ARRAY[-exp_10]
+            : neg_mantissa * ClingerConsts<T>::POWERS_OF_TEN_ARRAY[exp_10];
+    FPBits negative_result(static_cast<T>(neg_result_barrier));
 
     // If the results are equal, then we don't need to use the rounding mode.
     if (result.get_val() != -negative_result.get_val()) {
@@ -736,6 +780,8 @@ clinger_fast_path(ExpandedFloat<T> init_num,
         result = lower_result;
       }
     }
+  } else {
+    result = FPBits(raw_result);
   }
 
   ExpandedFloat<T> output;
@@ -797,8 +843,6 @@ LIBC_INLINE FloatConvertReturn<T> decimal_exp_to_float(
     ExpandedFloat<T> init_num, [[maybe_unused]] bool truncated,
     RoundDirection round, const CharType *__restrict numStart,
     const size_t num_len = cpp::numeric_limits<size_t>::max()) {
-  using FPBits = typename fputil::FPBits<T>;
-
   int32_t exp_10 = init_num.exponent;
 
   FloatConvertReturn<T> output;
@@ -808,15 +852,11 @@ LIBC_INLINE FloatConvertReturn<T> decimal_exp_to_float(
   // float, return inf. These bounds are relatively loose, but are mostly
   // serving as a first pass. Some close numbers getting through is okay.
   if (exp_10 > get_upper_bound<T>()) {
-    output.num = {0, FPBits::MAX_BIASED_EXPONENT};
-    output.error = ERANGE;
-    return output;
+    return overflow_result<T>(round);
   }
   // If the exponent is too small even for a subnormal, return 0.
   if (exp_10 < get_lower_bound<T>()) {
-    output.num = {0, 0};
-    output.error = ERANGE;
-    return output;
+    return underflow_result<T>(round);
   }
 
   // Clinger's Fast Path and Eisel-Lemire can't set errno, but they can fail.
@@ -837,7 +877,7 @@ LIBC_INLINE FloatConvertReturn<T> decimal_exp_to_float(
 
 #ifndef LIBC_COPT_STRTOFLOAT_DISABLE_EISEL_LEMIRE
   // Try Eisel-Lemire
-  using StorageType = typename FPBits::StorageType;
+  using StorageType = typename fputil::FPBits<T>::StorageType;
   StorageType mantissa = init_num.mantissa;
   opt_output = eisel_lemire<T>(init_num, round);
   if (opt_output.has_value()) {
@@ -904,10 +944,8 @@ LIBC_INLINE FloatConvertReturn<T> binary_exp_to_float(ExpandedFloat<T> init_num,
 
   // Handle numbers that're too large and get squashed to inf
   if (biased_exponent >= INF_EXP) {
-    // This indicates an overflow, so we make the result INF and set errno.
-    output.num = {0, (1 << FPBits::EXP_LEN) - 1};
-    output.error = ERANGE;
-    return output;
+    // This indicates an overflow, so we saturate or return INF and set errno.
+    return overflow_result<T>(round);
   }
 
   uint32_t amount_to_shift_right =
@@ -919,10 +957,9 @@ LIBC_INLINE FloatConvertReturn<T> binary_exp_to_float(ExpandedFloat<T> init_num,
     biased_exponent = 0;
 
     if (amount_to_shift_right > FPBits::STORAGE_LEN) {
-      // Return 0 if the exponent is too small.
-      output.num = {0, 0};
-      output.error = ERANGE;
-      return output;
+      // Return 0 (or min subnormal when rounding up) if the exponent is too
+      // small.
+      return underflow_result<T>(round);
     }
   }
 
@@ -940,8 +977,6 @@ LIBC_INLINE FloatConvertReturn<T> binary_exp_to_float(ExpandedFloat<T> init_num,
   }
   bool least_significant_bit = static_cast<bool>(mantissa & StorageType(1));
 
-  // TODO: check that this rounding behavior is correct.
-
   if (round == RoundDirection::Nearest) {
     // Perform rounding-to-nearest, tie-to-even.
     if (round_bit && (least_significant_bit || sticky_bit)) {
@@ -951,11 +986,8 @@ LIBC_INLINE FloatConvertReturn<T> binary_exp_to_float(ExpandedFloat<T> init_num,
     if (round_bit || sticky_bit) {
       ++mantissa;
     }
-  } else /* (round == RoundDirection::Down)*/ {
-    if (round_bit && sticky_bit) {
-      ++mantissa;
-    }
   }
+  // else round down, which has no effect.
 
   if (mantissa > FPBits::FRACTION_MASK) {
     // Rounding causes the exponent to increase.

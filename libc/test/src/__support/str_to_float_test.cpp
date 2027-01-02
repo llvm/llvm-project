@@ -9,6 +9,7 @@
 #include "hdr/stdint_proxy.h"
 #include "src/__support/macros/config.h"
 #include "str_to_fp_test.h"
+#include "test/UnitTest/RoundingModeUtils.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
@@ -76,6 +77,96 @@ TEST_F(LlvmLibcStrToFltTest, SimpleDecimalConversionExtraTypes) {
   EXPECT_EQ(float_output_mantissa, uint32_t(0xd629d4));
   EXPECT_EQ(output_exp2, uint32_t(193));
   EXPECT_EQ(float_result.error, 0);
+}
+
+TEST_F(LlvmLibcStrToFltTest, EiselLemireFloat32DirectedRounding) {
+  // msb == 0: round bit set, sticky bits zero (16777217).
+  eisel_lemire_test(16777217u, 0, 0x800000u, 151,
+                    internal::RoundDirection::Down);
+  eisel_lemire_test(16777217u, 0, 0x800001u, 151, internal::RoundDirection::Up);
+  // msb == 1: extra bit shifted out above halfway_constant (6710889e1).
+  eisel_lemire_test(6710889u, 1, 0x800003u, 153,
+                    internal::RoundDirection::Down);
+  eisel_lemire_test(6710889u, 1, 0x800004u, 153, internal::RoundDirection::Up);
+}
+
+TEST_F(LlvmLibcStrToFltTest, SimpleDecimalConversion32DirectedRounding) {
+  simple_decimal_conversion_test("16777217.00000000000000000001", 0x800000u,
+                                 151, 0, internal::RoundDirection::Down);
+  simple_decimal_conversion_test("16777217.00000000000000000001", 0x800001u,
+                                 151, 0, internal::RoundDirection::Up);
+  simple_decimal_conversion_test("1e-46", 0x0u, 0, ERANGE,
+                                 internal::RoundDirection::Down);
+  simple_decimal_conversion_test("1e-46", 0x1u, 0, ERANGE,
+                                 internal::RoundDirection::Up);
+  simple_decimal_conversion_test("1e40", 0x7fffffu, 0xfe, ERANGE,
+                                 internal::RoundDirection::Down);
+  simple_decimal_conversion_test("1e40", 0x0u, 0xff, ERANGE,
+                                 internal::RoundDirection::Up);
+}
+
+TEST_F(LlvmLibcStrToFltTest, BinaryExpToFloat32DirectedRounding) {
+  // 0x1.0000018p0 has both round and sticky bits set.
+  binary_exp_to_float_test(0x10000018u, -28, false, 0x0u, 127, 0,
+                           internal::RoundDirection::Down);
+  binary_exp_to_float_test(0x10000018u, -28, false, 0x1u, 127, 0,
+                           internal::RoundDirection::Up);
+  binary_exp_to_float_test(0x10000018u, -28, false, 0x1u, 127, 0,
+                           internal::RoundDirection::Nearest);
+  // Overflow and underflow boundaries.
+  binary_exp_to_float_test(1u, 128, false, 0x7fffffu, 0xfe, ERANGE,
+                           internal::RoundDirection::Down);
+  binary_exp_to_float_test(1u, 128, false, 0x0u, 0xff, ERANGE,
+                           internal::RoundDirection::Up);
+  binary_exp_to_float_test(1u, -200, false, 0x0u, 0, ERANGE,
+                           internal::RoundDirection::Down);
+  binary_exp_to_float_test(1u, -200, false, 0x1u, 0, ERANGE,
+                           internal::RoundDirection::Up);
+}
+
+TEST_F(LlvmLibcStrToFltTest, ClingerFastPathFloat32DirectedRounding) {
+  using fputil::testing::ForceRoundingMode;
+  using fputil::testing::RoundingMode;
+  auto expect_res = [&](cpp::optional<internal::ExpandedFloat<float>> res,
+                        uint32_t mant, int32_t exp) {
+    ASSERT_TRUE(res.has_value());
+    EXPECT_EQ(res->mantissa, mant);
+    EXPECT_EQ(res->exponent, exp);
+  };
+
+  {
+    ForceRoundingMode r(RoundingMode::Downward);
+    if (r.success) {
+      expect_res(internal::clinger_fast_path<float>(
+                     {1, -1}, internal::RoundDirection::Down),
+                 0xccccccu, 123);
+      expect_res(internal::clinger_fast_path<float>(
+                     {1, -1}, internal::RoundDirection::Up),
+                 0xcccccdu, 123);
+      expect_res(internal::clinger_fast_path<float>(
+                     {123, 0}, internal::RoundDirection::Down),
+                 0xf60000u, 133);
+    }
+  }
+  {
+    ForceRoundingMode r(RoundingMode::Upward);
+    if (r.success) {
+      expect_res(internal::clinger_fast_path<float>(
+                     {1, 11}, internal::RoundDirection::Down),
+                 0xba43b7u, 163);
+      expect_res(internal::clinger_fast_path<float>(
+                     {1, 11}, internal::RoundDirection::Up),
+                 0xba43b8u, 163);
+    }
+  }
+  {
+    ForceRoundingMode r(RoundingMode::TowardZero);
+    if (r.success) {
+      expect_res(internal::clinger_fast_path<float>(
+                     {1, -1}, internal::RoundDirection::Down),
+                 0xccccccu, 123);
+    }
+  }
 }
 
 } // namespace LIBC_NAMESPACE_DECL

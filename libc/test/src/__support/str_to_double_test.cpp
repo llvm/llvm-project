@@ -9,6 +9,7 @@
 #include "hdr/stdint_proxy.h"
 #include "src/__support/macros/config.h"
 #include "str_to_fp_test.h"
+#include "test/UnitTest/RoundingModeUtils.h"
 
 namespace LIBC_NAMESPACE_DECL {
 using LlvmLibcStrToDblTest = LlvmLibcStrToFloatTest<double>;
@@ -133,6 +134,145 @@ TEST_F(LlvmLibcStrToDblTest, SimpleDecimalConversionExtraTypes) {
   EXPECT_EQ(double_output_mantissa, uint64_t(0x1AC53A7E04BCDA));
   EXPECT_EQ(output_exp2, uint32_t(1089));
   EXPECT_EQ(double_result.error, 0);
+}
+
+TEST_F(LlvmLibcStrToDblTest, EiselLemireFloat64DirectedRounding) {
+  // msb == 0: round bit set, sticky bits zero (9007199254740993).
+  eisel_lemire_test(9007199254740993u, 0, 0x10000000000000, 1076,
+                    internal::RoundDirection::Down);
+  eisel_lemire_test(9007199254740993u, 0, 0x10000000000001, 1076,
+                    internal::RoundDirection::Up);
+  // msb == 1: extra bit shifted out above halfway_constant
+  // (3602879701896397e1).
+  eisel_lemire_test(3602879701896397u, 1, 0x10000000000000, 1078,
+                    internal::RoundDirection::Down);
+  eisel_lemire_test(3602879701896397u, 1, 0x10000000000001, 1078,
+                    internal::RoundDirection::Up);
+}
+
+TEST_F(LlvmLibcStrToDblTest, SimpleDecimalConversion64DirectedRounding) {
+  simple_decimal_conversion_test("9007199254740993.00000000000000000001",
+                                 0x10000000000000, 1076, 0,
+                                 internal::RoundDirection::Down);
+  simple_decimal_conversion_test("9007199254740993.00000000000000000001",
+                                 0x10000000000001, 1076, 0,
+                                 internal::RoundDirection::Up);
+  simple_decimal_conversion_test("1e-324", 0x0, 0, ERANGE,
+                                 internal::RoundDirection::Down);
+  simple_decimal_conversion_test("1e-324", 0x1, 0, ERANGE,
+                                 internal::RoundDirection::Up);
+  simple_decimal_conversion_test("1e-325", 0x0, 0, ERANGE,
+                                 internal::RoundDirection::Down);
+  simple_decimal_conversion_test("1e-325", 0x1, 0, ERANGE,
+                                 internal::RoundDirection::Up);
+  const char *truncated_str =
+      "1.00000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "0000000000000000000000000000000000000000000000000000000000000000000000"
+      "00000000000000000000000000000000000001";
+  simple_decimal_conversion_test(truncated_str, 0x10000000000000, 1023, 0,
+                                 internal::RoundDirection::Down);
+  simple_decimal_conversion_test(truncated_str, 0x10000000000001, 1023, 0,
+                                 internal::RoundDirection::Up);
+  simple_decimal_conversion_test("1e309", 0xfffffffffffff, 0x7fe, ERANGE,
+                                 internal::RoundDirection::Down);
+  simple_decimal_conversion_test("1e309", 0x0, 0x7ff, ERANGE,
+                                 internal::RoundDirection::Up);
+}
+
+TEST_F(LlvmLibcStrToDblTest, BinaryExpToFloat64DirectedRounding) {
+  // 0x1.0000000000000cp0 has both round and sticky bits set.
+  binary_exp_to_float_test(0x10000000000000cULL, -56, false, 0x0, 1023, 0,
+                           internal::RoundDirection::Down);
+  binary_exp_to_float_test(0x10000000000000cULL, -56, false, 0x1, 1023, 0,
+                           internal::RoundDirection::Up);
+  binary_exp_to_float_test(0x10000000000000cULL, -56, false, 0x1, 1023, 0,
+                           internal::RoundDirection::Nearest);
+  // Overflow and underflow boundaries.
+  binary_exp_to_float_test(1ULL, 1024, false, 0xfffffffffffff, 0x7fe, ERANGE,
+                           internal::RoundDirection::Down);
+  binary_exp_to_float_test(1ULL, 1024, false, 0x0, 0x7ff, ERANGE,
+                           internal::RoundDirection::Up);
+  binary_exp_to_float_test(1ULL, -2000, false, 0x0, 0, ERANGE,
+                           internal::RoundDirection::Down);
+  binary_exp_to_float_test(1ULL, -2000, false, 0x1, 0, ERANGE,
+                           internal::RoundDirection::Up);
+}
+
+TEST_F(LlvmLibcStrToDblTest, ClingerFastPathFloat64DirectedRounding) {
+  using fputil::testing::ForceRoundingMode;
+  using fputil::testing::RoundingMode;
+  auto expect_res = [&](cpp::optional<internal::ExpandedFloat<double>> res,
+                        uint64_t mant, int32_t exp) {
+    ASSERT_TRUE(res.has_value());
+    EXPECT_EQ(res->mantissa, mant);
+    EXPECT_EQ(res->exponent, exp);
+  };
+
+  // Pass constant arguments directly to clinger_fast_path so it inlines and
+  // exercises the barrier against constant folding under -fno-rounding-math.
+  {
+    ForceRoundingMode r(RoundingMode::Downward);
+    if (r.success) {
+      expect_res(internal::clinger_fast_path<double>(
+                     {1, -1}, internal::RoundDirection::Down),
+                 0x19999999999999, 1019);
+      expect_res(internal::clinger_fast_path<double>(
+                     {1, -1}, internal::RoundDirection::Up),
+                 0x1999999999999a, 1019);
+      expect_res(internal::clinger_fast_path<double>(
+                     {3, -1}, internal::RoundDirection::Down),
+                 0x13333333333333, 1021);
+      expect_res(internal::clinger_fast_path<double>(
+                     {3, -1}, internal::RoundDirection::Up),
+                 0x13333333333334, 1021);
+      expect_res(internal::clinger_fast_path<double>(
+                     {1, 23}, internal::RoundDirection::Down),
+                 0x152d02c7e14af6, 1099);
+      expect_res(internal::clinger_fast_path<double>(
+                     {1, 23}, internal::RoundDirection::Up),
+                 0x152d02c7e14af7, 1099);
+      expect_res(internal::clinger_fast_path<double>(
+                     {123, 0}, internal::RoundDirection::Down),
+                 0x1ec00000000000, 1029);
+      expect_res(internal::clinger_fast_path<double>(
+                     {123, 0}, internal::RoundDirection::Up),
+                 0x1ec00000000000, 1029);
+    }
+  }
+  {
+    ForceRoundingMode r(RoundingMode::Upward);
+    if (r.success) {
+      expect_res(internal::clinger_fast_path<double>(
+                     {1, -1}, internal::RoundDirection::Down),
+                 0x19999999999999, 1019);
+      expect_res(internal::clinger_fast_path<double>(
+                     {3, -1}, internal::RoundDirection::Up),
+                 0x13333333333334, 1021);
+      expect_res(internal::clinger_fast_path<double>(
+                     {1, 23}, internal::RoundDirection::Up),
+                 0x152d02c7e14af7, 1099);
+    }
+  }
+  {
+    ForceRoundingMode r(RoundingMode::TowardZero);
+    if (r.success) {
+      expect_res(internal::clinger_fast_path<double>(
+                     {1, -1}, internal::RoundDirection::Down),
+                 0x19999999999999, 1019);
+      expect_res(internal::clinger_fast_path<double>(
+                     {1, 23}, internal::RoundDirection::Down),
+                 0x152d02c7e14af6, 1099);
+    }
+  }
 }
 
 } // namespace LIBC_NAMESPACE_DECL
