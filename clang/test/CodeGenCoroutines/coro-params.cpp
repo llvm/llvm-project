@@ -245,3 +245,10 @@ void msabi(MSParm p) {
   // MSABI: call void @llvm.coro.end
   // MSABI: call void @"??1MSParm@@QEAA@XZ"(ptr{{.*}} %[[ParamAlloca]])
 }
+
+// CHECK-LABEL: define{{.*}} void @_Z14const_by_value11MoveAndCopy(
+void const_by_value(const MoveAndCopy mc) {
+  // CHECK: call void @_ZN11MoveAndCopyC1EOS_(
+  // CHECK-NOT: call void @_ZN11MoveAndCopyC1ERKS_(
+  co_return;
+}

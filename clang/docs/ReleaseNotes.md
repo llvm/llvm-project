@@ -1694,6 +1694,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Fixed a crash when `co_await` is used with an awaiter whose `await_ready` is consteval. (#GH255935)
 
+- Coroutine parameters passed in by value and declared `const` are now moved into
+  the coroutine frame instead of being copied, as required by CWG2436. This means
+  such a parameter whose type has a deleted move constructor is now rejected. (#GH253868)
+
 #### Bug Fixes to AST Handling
 
 - `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`
