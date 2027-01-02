@@ -9,7 +9,9 @@
 #ifndef LLVM_LIBC_TEST_SRC_MATH_ILOGBTEST_H
 #define LLVM_LIBC_TEST_SRC_MATH_ILOGBTEST_H
 
+#include "hdr/math_macros.h"
 #include "src/__support/CPP/algorithm.h"
+#include "src/__support/CPP/type_traits.h"
 #include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/FPUtil/ManipulationFunctions.h"
 #include "test/UnitTest/FEnvSafeTest.h"
@@ -26,12 +28,17 @@ public:
   typedef OutType (*Func)(InType);
 
   void test_special_numbers(Func func) {
-    EXPECT_EQ(LIBC_NAMESPACE::fputil::IntLogbConstants<OutType>::FP_LOGB0,
-              func(FPBits::zero(Sign::POS).get_val()));
-    EXPECT_EQ(LIBC_NAMESPACE::fputil::IntLogbConstants<OutType>::FP_LOGB0,
-              func(FPBits::zero(Sign::NEG).get_val()));
-    EXPECT_EQ(LIBC_NAMESPACE::fputil::IntLogbConstants<OutType>::FP_LOGBNAN,
-              func(FPBits::quiet_nan().get_val()));
+    // Use the macros of math.h, and not IntLogbConstants, for the expected
+    // values at zero and NaN.
+    constexpr bool IS_INT = LIBC_NAMESPACE::cpp::is_same_v<OutType, int>;
+    constexpr OutType LOGB0 =
+        static_cast<OutType>(IS_INT ? FP_ILOGB0 : FP_LLOGB0);
+    constexpr OutType LOGBNAN =
+        static_cast<OutType>(IS_INT ? FP_ILOGBNAN : FP_LLOGBNAN);
+
+    EXPECT_EQ(LOGB0, func(FPBits::zero(Sign::POS).get_val()));
+    EXPECT_EQ(LOGB0, func(FPBits::zero(Sign::NEG).get_val()));
+    EXPECT_EQ(LOGBNAN, func(FPBits::quiet_nan().get_val()));
     EXPECT_EQ(LIBC_NAMESPACE::fputil::IntLogbConstants<OutType>::T_MAX,
               func(FPBits::inf(Sign::POS).get_val()));
     EXPECT_EQ(LIBC_NAMESPACE::fputil::IntLogbConstants<OutType>::T_MAX,

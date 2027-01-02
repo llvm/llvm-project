@@ -20,6 +20,7 @@
 #if defined(__GNUC__) && !defined(__clang__)
 #define _GLIBCXX_INCLUDE_NEXT_C_HEADERS
 #endif
+#include <limits.h>
 #include <math.h>
 
 // Some older math.h header does not have FP_INT_* constants yet.
@@ -42,6 +43,16 @@
 #ifndef FP_INT_TONEAREST
 #define FP_INT_TONEAREST 4
 #endif // FP_INT_TONEAREST
+
+// Some math.h headers do not have the FP_LLOGB* constants. The fallbacks use
+// the same convention as the FP_ILOGB* constants of that header.
+#ifndef FP_LLOGB0
+#define FP_LLOGB0 (FP_ILOGB0 == INT_MIN ? LONG_MIN : -LONG_MAX)
+#endif // FP_LLOGB0
+
+#ifndef FP_LLOGBNAN
+#define FP_LLOGBNAN (FP_ILOGBNAN == INT_MIN ? LONG_MIN : LONG_MAX)
+#endif // FP_LLOGBNAN
 
 #endif // LIBC_FULL_BUILD
 
