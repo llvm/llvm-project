@@ -11,6 +11,8 @@
 ; RUN:   | llvm-readelf -A - | FileCheck %s --check-prefix=MIPS1
 ; RUN: llc -mtriple=mips -mcpu=r3000 -filetype=obj < %s \
 ; RUN:   | llvm-readelf -A - | FileCheck %s --check-prefix=MIPS1
+; RUN: llc -mtriple=mipsel -mcpu=lexra -filetype=obj < %s \
+; RUN:   | llvm-readelf -A - | FileCheck %s --check-prefix=MIPS1
 ; RUN: llc -mtriple=mips -mcpu=mips2 -filetype=obj < %s \
 ; RUN:   | llvm-readelf -A - | FileCheck %s --check-prefix=MIPS2
 ; MIPS2: ISA: MIPS2

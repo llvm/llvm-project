@@ -28,6 +28,7 @@
 // CHECK-SAME: {{^}}, i6500
 // CHECK-SAME: {{^}}, r2000
 // CHECK-SAME: {{^}}, r3000
+// CHECK-SAME: {{^}}, lexra
 // CHECK-SAME: {{^}}, r6000
 // CHECK-SAME: {{^}}, r4000
 // CHECK-SAME: {{^}}, r4400

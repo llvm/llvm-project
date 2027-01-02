@@ -796,7 +796,8 @@ void tools::gnutools::Assembler::ConstructJob(Compilation &C,
     ABIName = mips::getGnuCompatibleMipsABIName(ABIName);
 
     CmdArgs.push_back("-march");
-    CmdArgs.push_back(CPUName.data());
+    // GNU as has no lexra CPU. Lexra is MIPS I without lwl/lwr/swl/swr.
+    CmdArgs.push_back(CPUName == "lexra" ? "mips1" : CPUName.data());
 
     CmdArgs.push_back("-mabi");
     CmdArgs.push_back(ABIName.data());
