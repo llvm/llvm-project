@@ -18,7 +18,6 @@
 #include "sanitizer_common/sanitizer_glibc_version.h"
 #include "sanitizer_common/sanitizer_platform_interceptors.h"
 
-#include "interception/interception.h"
 #include "rtsan/rtsan.h"
 
 #if SANITIZER_APPLE

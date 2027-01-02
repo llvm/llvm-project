@@ -10,7 +10,6 @@
 #include "llvm/ADT/STLExtras.h"
 #include <algorithm>
 #include <cassert>
-#include <numeric>
 
 namespace clang {
 namespace clangd {

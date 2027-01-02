@@ -24,7 +24,6 @@
 #include "llvm/Support/ScopedPrinter.h"
 #include <algorithm>
 #include <optional>
-#include <queue>
 #include <utility>
 #include <vector>
 
