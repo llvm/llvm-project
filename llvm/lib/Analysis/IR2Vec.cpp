@@ -431,9 +431,13 @@ StringRef Vocabulary::getVocabKeyForPredicate(CmpInst::Predicate Pred) {
 }
 
 unsigned Vocabulary::getIndex(const const_iterator &It) {
-  static constexpr unsigned SectionBaseOffsets[] = {
-      0, MaxOpcodes, OperandBaseOffset, PredicateBaseOffset,
-      IntrinsicBaseOffset};
+  static constexpr unsigned SectionBaseOffsets[] = {0,
+                                                    MaxOpcodes,
+                                                    OperandBaseOffset,
+                                                    PredicateBaseOffset,
+                                                    PointerTypeBaseOffset,
+                                                    PointerOperandBaseOffset,
+                                                    IntrinsicBaseOffset};
   static_assert(std::size(SectionBaseOffsets) ==
                 static_cast<unsigned>(Section::MaxSections));
   return SectionBaseOffsets[It.getSectionId()] + It.getLocalIndex();
@@ -443,6 +447,20 @@ StringRef Vocabulary::getStringKey(unsigned Pos) {
   assert(Pos < NumEntities && "Position out of bounds in vocabulary");
   if (Pos >= IntrinsicBaseOffset)
     return Intrinsic::getBaseName(Pos - IntrinsicBaseOffset + 1);
+  if (Pos >= PointerTypeBaseOffset) {
+    static const auto Keys = [] {
+      StringRef TypeKey =
+          getVocabKeyForCanonicalTypeID(CanonicalTypeID::PointerTy);
+      StringRef OperandKey = getVocabKeyForOperandKind(OperandKind::PointerID);
+      std::array<std::string, 2 * MaxAddrSpace> K;
+      for (unsigned AS : seq_inclusive(1u, MaxAddrSpace)) {
+        K[AS - 1] = (TypeKey + "_AS" + Twine(AS)).str();
+        K[MaxAddrSpace + AS - 1] = (OperandKey + "_AS" + Twine(AS)).str();
+      }
+      return K;
+    }();
+    return Keys[Pos - PointerTypeBaseOffset];
+  }
   // Opcode
   if (Pos < MaxOpcodes)
     return getVocabKeyForOpcode(Pos + 1);
@@ -509,8 +527,8 @@ VocabStorage Vocabulary::createDummyVocabForTest(unsigned Dim) {
   }
   Sections.push_back(std::move(PredicateSec));
 
-  // Intrinsics section
-  std::vector<VocabStorage::SparseSection> SparseSections(1);
+  // Pointer types, pointer operands and intrinsics sections
+  std::vector<VocabStorage::SparseSection> SparseSections(3);
 
   return VocabStorage(std::move(Sections), std::move(SparseSections));
 }
@@ -639,10 +657,22 @@ VocabStorage Vocabulary::buildVocabStorage(const VocabMap &OpcVocab,
                         << " is not an intrinsic base name, ignoring it\n");
   }
 
+  // Handle address space pointers: sparse, only those present in the
+  // vocabulary.
+  auto buildPointerSection = [](const VocabMap &Vocab, unsigned BaseOffset) {
+    VocabStorage::SparseSection Result;
+    for (unsigned I : seq(0u, MaxAddrSpace)) {
+      auto It = Vocab.find(getStringKey(BaseOffset + I).str());
+      if (It != Vocab.end())
+        Result.try_emplace(I, It->second);
+    }
+    return Result;
+  };
+
   // Create section-based storage instead of flat vocabulary
   // Order must match Vocabulary::Section enum
   std::vector<std::vector<Embedding>> Sections(
-      static_cast<unsigned>(Section::Intrinsics));
+      static_cast<unsigned>(Section::PointerTypes));
   Sections[static_cast<unsigned>(Section::Opcodes)] =
       std::move(NumericOpcodeEmbeddings); // Section::Opcodes
   Sections[static_cast<unsigned>(Section::CanonicalTypes)] =
@@ -652,8 +682,12 @@ VocabStorage Vocabulary::buildVocabStorage(const VocabMap &OpcVocab,
   Sections[static_cast<unsigned>(Section::Predicates)] =
       std::move(NumericPredEmbeddings); // Section::Predicates
 
-  // Sparse sections follow the dense ones, starting at Section::Intrinsics
+  // Sparse sections follow the dense ones, starting at Section::PointerTypes
   std::vector<VocabStorage::SparseSection> SparseSections;
+  SparseSections.push_back(
+      buildPointerSection(TypeVocab, PointerTypeBaseOffset));
+  SparseSections.push_back(
+      buildPointerSection(ArgVocab, PointerOperandBaseOffset));
   SparseSections.push_back(std::move(IntrinsicEmbeddings));
 
   // Create VocabStorage from organized sections
