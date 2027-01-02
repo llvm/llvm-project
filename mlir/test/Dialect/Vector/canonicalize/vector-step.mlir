@@ -75,6 +75,20 @@ func.func @ugt_constant_2_rhs() -> vector<3xi1> {
 
 // -----
 
+// CHECK-LABEL: @negative_ugt_constant_2_rhs_scalable
+//       CHECK: %[[CMP:.*]] = arith.cmpi
+//       CHECK: return %[[CMP]]
+func.func @negative_ugt_constant_2_rhs_scalable() -> vector<[3]xi1> {
+  %cst = arith.constant dense<2> : vector<[3]xindex>
+  %0 = vector.step : vector<[3]xindex>
+  // [0, 1, ..., 3 * vscale - 1] > 2 => not false for all indices if vscale > 1
+  // => don't fold
+  %1 = arith.cmpi ugt, %0, %cst : vector<[3]xindex>
+  return %1 : vector<[3]xi1>
+}
+
+// -----
+
 // CHECK-LABEL: @negative_ugt_constant_1_rhs
 //       CHECK: %[[CMP:.*]] = arith.cmpi
 //       CHECK: return %[[CMP]]
@@ -190,6 +204,20 @@ func.func @ult_constant_3_rhs() -> vector<3xi1> {
 
 // -----
 
+// CHECK-LABEL: @negative_ult_constant_3_rhs_scalable
+//       CHECK: %[[CMP:.*]] = arith.cmpi
+//       CHECK: return %[[CMP]]
+func.func @negative_ult_constant_3_rhs_scalable() -> vector<[3]xi1> {
+  %cst = arith.constant dense<3> : vector<[3]xindex>
+  %0 = vector.step : vector<[3]xindex>
+  // [0, 1, ..., 3 * vscale - 1] < 3 => not true for all indices if vscale > 1
+  // => don't fold
+  %1 = arith.cmpi ult, %0, %cst : vector<[3]xindex>
+  return %1 : vector<[3]xi1>
+}
+
+// -----
+
 // CHECK-LABEL: @negative_ult_constant_2_rhs
 //       CHECK: %[[CMP:.*]] = arith.cmpi
 //       CHECK: return %[[CMP]]
@@ -267,6 +295,20 @@ func.func @eq_constant_3() -> vector<3xi1> {
   %0 = vector.step : vector<3xindex>
   %1 = arith.cmpi eq, %0, %cst: vector<3xindex>
   return %1 : vector<3xi1>
+}
+
+// -----
+
+// CHECK-LABEL: @negative_eq_constant_3_scalable
+//       CHECK: %[[CMP:.*]] = arith.cmpi
+//       CHECK: return %[[CMP]]
+func.func @negative_eq_constant_3_scalable() -> vector<[3]xi1> {
+  %cst = arith.constant dense<3> : vector<[3]xindex>
+  %0 = vector.step : vector<[3]xindex>
+  // [0, 1, ..., 3 * vscale - 1] == 3 => true at index 3 if vscale > 1
+  // => don't fold
+  %1 = arith.cmpi eq, %0, %cst: vector<[3]xindex>
+  return %1 : vector<[3]xi1>
 }
 
 // -----
