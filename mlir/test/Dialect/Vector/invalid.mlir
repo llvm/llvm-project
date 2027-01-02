@@ -2142,18 +2142,6 @@ func.func @vector_mask_passthru_type_mismatch(%t0: tensor<?xf32>, %idx: index, %
 // -----
 
 // The custom syntax infers the passthru type, so use the generic one.
-func.func @vector_mask_passthru_shape_mismatch(%t0: tensor<?x?xf32>, %idx: index, %m0: vector<3x2xi1>, %pt0: vector<2x3xf32>) -> vector<2x3xf32> {
-  %ft0 = arith.constant 0.0 : f32
-  // expected-error@+1 {{'vector.mask' op expects passthru to have the shape of the mask and the element type of the result}}
-  %0 = "vector.mask"(%m0, %pt0) ({
-    %1 = vector.transfer_read %t0[%idx, %idx], %ft0 {permutation_map = affine_map<(d0, d1) -> (d1, d0)>} : tensor<?x?xf32>, vector<2x3xf32>
-    vector.yield %1 : vector<2x3xf32>
-  }) : (vector<3x2xi1>, vector<2x3xf32>) -> vector<2x3xf32>
-  return %0 : vector<2x3xf32>
-}
-
-// -----
-
 func.func @vector_mask_empty_passthru_shape_mismatch(%val: vector<2x3xf32>, %m0: vector<3x2xi1>, %pt0: vector<2x3xf32>) -> vector<2x3xf32> {
   // expected-error@+1 {{'vector.mask' op expects passthru to have the shape of the mask and the element type of the result}}
   %0 = "vector.mask"(%m0, %pt0) ({

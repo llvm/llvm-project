@@ -937,7 +937,8 @@ func.func @vector_mask_passthru(%t0: tensor<?xf32>, %idx: index, %m0: vector<16x
   return %0 : vector<16xf32>
 }
 
-// The passthru has the shape of the mask, not the shape of the result.
+// The mask and the passthru have the shape of the read before its permutation
+// map is applied.
 // CHECK-LABEL: func @vector_mask_passthru_permutation
 //       CHECK:   vector.mask %{{.*}}, %{{.*}} { vector.transfer_read {{.*}} : tensor<?x?xf32>, vector<2x3xf32> } : vector<3x2xi1> -> vector<2x3xf32>
 func.func @vector_mask_passthru_permutation(%t0: tensor<?x?xf32>, %idx: index, %m0: vector<3x2xi1>, %pt0: vector<3x2xf32>) -> vector<2x3xf32> {
