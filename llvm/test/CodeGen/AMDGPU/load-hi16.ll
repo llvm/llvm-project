@@ -2054,8 +2054,8 @@ define void @load_private_hi_v2i16_reglo_vreg_to_offset(i16 %reg, ptr addrspace(
 ; GFX906-NEXT:    v_mov_b32_e32 v2, 0x7b
 ; GFX906-NEXT:    buffer_store_dword v2, v1, s[0:3], 0 offen
 ; GFX906-NEXT:    s_waitcnt vmcnt(0)
-; GFX906-NEXT:    buffer_load_ushort v1, off, s[0:3], s32 offset:4058
 ; GFX906-NEXT:    s_mov_b32 s4, 0x5040100
+; GFX906-NEXT:    buffer_load_ushort v1, off, s[0:3], s32 offset:4058
 ; GFX906-NEXT:    s_waitcnt vmcnt(0)
 ; GFX906-NEXT:    v_perm_b32 v0, v1, v0, s4
 ; GFX906-NEXT:    global_store_dword v[0:1], v0, off
@@ -2117,8 +2117,8 @@ define void @load_private_hi_v2i16_reglo_vreg_sexti8_to_offset(i16 %reg, ptr add
 ; GFX906-NEXT:    v_mov_b32_e32 v2, 0x7b
 ; GFX906-NEXT:    buffer_store_dword v2, v1, s[0:3], 0 offen
 ; GFX906-NEXT:    s_waitcnt vmcnt(0)
-; GFX906-NEXT:    buffer_load_sbyte v1, off, s[0:3], s32 offset:4059
 ; GFX906-NEXT:    s_mov_b32 s4, 0x5040100
+; GFX906-NEXT:    buffer_load_sbyte v1, off, s[0:3], s32 offset:4059
 ; GFX906-NEXT:    s_waitcnt vmcnt(0)
 ; GFX906-NEXT:    v_perm_b32 v0, v1, v0, s4
 ; GFX906-NEXT:    global_store_dword v[0:1], v0, off
@@ -2181,8 +2181,8 @@ define void @load_private_hi_v2i16_reglo_vreg_zexti8_to_offset(i16 %reg, ptr add
 ; GFX906-NEXT:    v_mov_b32_e32 v2, 0x7b
 ; GFX906-NEXT:    buffer_store_dword v2, v1, s[0:3], 0 offen
 ; GFX906-NEXT:    s_waitcnt vmcnt(0)
-; GFX906-NEXT:    buffer_load_ubyte v1, off, s[0:3], s32 offset:4059
 ; GFX906-NEXT:    s_mov_b32 s4, 0x5040100
+; GFX906-NEXT:    buffer_load_ubyte v1, off, s[0:3], s32 offset:4059
 ; GFX906-NEXT:    s_waitcnt vmcnt(0)
 ; GFX906-NEXT:    v_perm_b32 v0, v1, v0, s4
 ; GFX906-NEXT:    global_store_dword v[0:1], v0, off

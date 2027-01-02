@@ -5989,8 +5989,8 @@ define amdgpu_kernel void @test_call_external_void_func_byval_struct_i8_i32() #0
 ; SDAG-NEXT:    buffer_store_byte v0, off, s[36:39], 0
 ; SDAG-NEXT:    v_mov_b32_e32 v0, 8
 ; SDAG-NEXT:    buffer_store_dword v0, off, s[36:39], 0 offset:4
-; SDAG-NEXT:    buffer_load_dword v0, off, s[36:39], 0 offset:4
 ; SDAG-NEXT:    s_nop 0
+; SDAG-NEXT:    buffer_load_dword v0, off, s[36:39], 0 offset:4
 ; SDAG-NEXT:    buffer_load_dword v1, off, s[36:39], 0
 ; SDAG-NEXT:    s_movk_i32 s32, 0x400
 ; SDAG-NEXT:    s_getpc_b64 s[4:5]
@@ -6078,8 +6078,8 @@ define amdgpu_kernel void @test_call_external_void_func_byval_struct_i8_i32() #0
 ; GISEL-NEXT:    buffer_store_byte v0, off, s[36:39], 0
 ; GISEL-NEXT:    v_mov_b32_e32 v0, 8
 ; GISEL-NEXT:    buffer_store_dword v0, off, s[36:39], 0 offset:4
-; GISEL-NEXT:    buffer_load_dword v0, off, s[36:39], 0
 ; GISEL-NEXT:    s_nop 0
+; GISEL-NEXT:    buffer_load_dword v0, off, s[36:39], 0
 ; GISEL-NEXT:    buffer_load_dword v1, off, s[36:39], 0 offset:4
 ; GISEL-NEXT:    s_movk_i32 s32, 0x400
 ; GISEL-NEXT:    s_mov_b64 s[6:7], s[0:1]
@@ -6192,8 +6192,8 @@ define amdgpu_kernel void @test_call_external_void_func_sret_struct_i8_i32_byval
 ; SDAG-NEXT:    buffer_store_byte v0, off, s[36:39], 0
 ; SDAG-NEXT:    v_mov_b32_e32 v0, 8
 ; SDAG-NEXT:    buffer_store_dword v0, off, s[36:39], 0 offset:4
-; SDAG-NEXT:    buffer_load_dword v0, off, s[36:39], 0 offset:4
 ; SDAG-NEXT:    s_nop 0
+; SDAG-NEXT:    buffer_load_dword v0, off, s[36:39], 0 offset:4
 ; SDAG-NEXT:    buffer_load_dword v1, off, s[36:39], 0
 ; SDAG-NEXT:    s_movk_i32 s32, 0x800
 ; SDAG-NEXT:    s_mov_b64 s[6:7], s[0:1]
@@ -6329,8 +6329,8 @@ define amdgpu_kernel void @test_call_external_void_func_sret_struct_i8_i32_byval
 ; GISEL-NEXT:    buffer_store_byte v0, off, s[36:39], 0
 ; GISEL-NEXT:    v_mov_b32_e32 v0, 8
 ; GISEL-NEXT:    buffer_store_dword v0, off, s[36:39], 0 offset:4
-; GISEL-NEXT:    buffer_load_dword v0, off, s[36:39], 0
 ; GISEL-NEXT:    s_nop 0
+; GISEL-NEXT:    buffer_load_dword v0, off, s[36:39], 0
 ; GISEL-NEXT:    buffer_load_dword v1, off, s[36:39], 0 offset:4
 ; GISEL-NEXT:    s_movk_i32 s32, 0x800
 ; GISEL-NEXT:    s_mov_b64 s[6:7], s[0:1]
@@ -6990,6 +6990,7 @@ define void @tail_call_byval_align16(<32 x i32> %val, double %tmp) #0 {
 ; SDAG-NEXT:    s_addc_u32 s5, s5, byval_align16_f64_arg@rel32@hi+12
 ; SDAG-NEXT:    s_waitcnt vmcnt(1)
 ; SDAG-NEXT:    buffer_store_dword v31, off, s[0:3], s32 offset:20
+; SDAG-NEXT:    s_nop 0
 ; SDAG-NEXT:    buffer_load_dword v31, off, s[0:3], s32 offset:24
 ; SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; SDAG-NEXT:    buffer_store_dword v31, off, s[0:3], s32 offset:16

@@ -54,6 +54,7 @@ define amdgpu_kernel void @repro(i32 %in) {
 ; CHECK-NEXT:    v_writelane_b32 v0, s66, 30
 ; CHECK-NEXT:    v_writelane_b32 v0, s67, 31
 ; CHECK-NEXT:    buffer_store_dword v0, off, s[68:71], 0 ; 4-byte Folded Spill
+; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    buffer_load_dword v0, off, s[68:71], 0 offset:256
 ; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    s_mov_b64 exec, s[2:3]
@@ -105,12 +106,14 @@ define amdgpu_kernel void @repro(i32 %in) {
 ; CHECK-NEXT:    v_writelane_b32 v0, s30, 30
 ; CHECK-NEXT:    v_writelane_b32 v0, s31, 31
 ; CHECK-NEXT:    buffer_store_dword v0, off, s[68:71], 0 offset:128 ; 4-byte Folded Spill
+; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    buffer_load_dword v0, off, s[68:71], 0 offset:256
 ; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    s_mov_b64 exec, s[34:35]
 ; CHECK-NEXT:    s_mov_b64 s[34:35], exec
 ; CHECK-NEXT:    s_mov_b64 exec, 0xffffffff
 ; CHECK-NEXT:    buffer_store_dword v0, off, s[68:71], 0 offset:256
+; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    buffer_load_dword v0, off, s[68:71], 0 ; 4-byte Folded Reload
 ; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    v_readlane_b32 s0, v0, 0
@@ -157,6 +160,7 @@ define amdgpu_kernel void @repro(i32 %in) {
 ; CHECK-NEXT:    s_mov_b64 s[34:35], exec
 ; CHECK-NEXT:    s_mov_b64 exec, 0xffffffff
 ; CHECK-NEXT:    buffer_store_dword v0, off, s[68:71], 0 offset:256
+; CHECK-NEXT:    s_nop 0
 ; CHECK-NEXT:    buffer_load_dword v0, off, s[68:71], 0 offset:128 ; 4-byte Folded Reload
 ; CHECK-NEXT:    s_waitcnt vmcnt(0)
 ; CHECK-NEXT:    v_readlane_b32 s0, v0, 0

@@ -87,8 +87,8 @@ define <32 x ptr> @local_to_flat_vector_split(<32 x ptr addrspace(3)> %ptr) {
 ; DAGISEL-NEXT:    buffer_store_dword v28, v0, s[0:3], 0 offen offset:216
 ; DAGISEL-NEXT:    buffer_store_dword v27, v0, s[0:3], 0 offen offset:208
 ; DAGISEL-NEXT:    buffer_store_dword v26, v0, s[0:3], 0 offen offset:200
-; DAGISEL-NEXT:    buffer_load_dword v26, off, s[0:3], s32 offset:4
 ; DAGISEL-NEXT:    s_nop 0
+; DAGISEL-NEXT:    buffer_load_dword v26, off, s[0:3], s32 offset:4
 ; DAGISEL-NEXT:    buffer_load_dword v27, off, s[0:3], s32
 ; DAGISEL-NEXT:    s_mov_b64 s[4:5], src_shared_base
 ; DAGISEL-NEXT:    buffer_store_dword v25, v0, s[0:3], 0 offen offset:192
@@ -163,8 +163,8 @@ define <32 x ptr> @local_to_flat_vector_split(<32 x ptr addrspace(3)> %ptr) {
 ; GISEL-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:8
 ; GISEL-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:16
 ; GISEL-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:24
-; GISEL-NEXT:    buffer_load_dword v1, off, s[0:3], s32
 ; GISEL-NEXT:    s_mov_b64 s[4:5], src_shared_base
+; GISEL-NEXT:    buffer_load_dword v1, off, s[0:3], s32
 ; GISEL-NEXT:    buffer_load_dword v2, off, s[0:3], s32 offset:4
 ; GISEL-NEXT:    v_mov_b32_e32 v3, s5
 ; GISEL-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:32

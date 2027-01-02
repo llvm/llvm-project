@@ -217,6 +217,7 @@
   ; GCN-NEXT:    buffer_load_dwordx2 v[216:217], v218, s[0:3], 0 offen sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1
+  ; GCN-NEXT:    s_nop 0
   ; GCN-NEXT:    buffer_load_dwordx2 v[218:219], v219, s[0:3], 0 offen sc0 sc1
   ; GCN-NEXT:    s_waitcnt vmcnt(0)
   ; GCN-NEXT:    buffer_inv sc0 sc1

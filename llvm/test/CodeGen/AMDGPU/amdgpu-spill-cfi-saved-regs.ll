@@ -491,6 +491,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s34, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:192 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -499,6 +500,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s35, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:196 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -507,6 +509,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s36, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:200 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -515,6 +518,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s37, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:204 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -523,6 +527,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s38, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:208 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -531,6 +536,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s39, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:212 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -539,6 +545,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s48, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:216 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -547,6 +554,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s49, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:220 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -555,6 +563,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s50, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:224 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -563,6 +572,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s51, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:228 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -571,6 +581,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s52, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:232 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -579,6 +590,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s53, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:236 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -587,6 +599,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s54, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:240 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -595,6 +608,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s55, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:244 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -603,6 +617,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s64, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:248 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -611,6 +626,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s65, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:252 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -619,6 +635,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s66, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:256 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -627,6 +644,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s67, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:260 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -635,6 +653,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s68, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:264 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -643,6 +662,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s69, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:268 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -651,6 +671,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s70, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:272 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -659,6 +680,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s71, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:276 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -667,6 +689,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s80, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:280 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -675,6 +698,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s81, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:284 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -683,6 +707,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s82, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:288 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -691,6 +716,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s83, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:292 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -699,6 +725,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s84, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:296 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -707,6 +734,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s85, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:300 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -715,6 +743,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s86, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:304 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -723,6 +752,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s87, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:308 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -731,6 +761,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s96, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:312 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -739,6 +770,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    v_writelane_b32 v0, s97, 0
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:316 ; 4-byte Folded Spill
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:320
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[4:5]
@@ -751,6 +783,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:316 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s97, v0, 0
@@ -760,6 +793,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:312 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s96, v0, 0
@@ -769,6 +803,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:308 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s87, v0, 0
@@ -778,6 +813,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:304 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s86, v0, 0
@@ -787,6 +823,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:300 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s85, v0, 0
@@ -796,6 +833,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:296 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s84, v0, 0
@@ -805,6 +843,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:292 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s83, v0, 0
@@ -814,6 +853,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:288 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s82, v0, 0
@@ -823,6 +863,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:284 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s81, v0, 0
@@ -832,6 +873,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:280 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s80, v0, 0
@@ -841,6 +883,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:276 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s71, v0, 0
@@ -850,6 +893,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:272 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s70, v0, 0
@@ -859,6 +903,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:268 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s69, v0, 0
@@ -868,6 +913,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:264 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s68, v0, 0
@@ -877,6 +923,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:260 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s67, v0, 0
@@ -886,6 +933,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:256 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s66, v0, 0
@@ -895,6 +943,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:252 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s65, v0, 0
@@ -904,6 +953,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:248 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s64, v0, 0
@@ -913,6 +963,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:244 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s55, v0, 0
@@ -922,6 +973,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:240 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s54, v0, 0
@@ -931,6 +983,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:236 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s53, v0, 0
@@ -940,6 +993,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:232 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s52, v0, 0
@@ -949,6 +1003,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:228 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s51, v0, 0
@@ -958,6 +1013,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:224 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s50, v0, 0
@@ -967,6 +1023,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:220 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s49, v0, 0
@@ -976,6 +1033,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:216 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s48, v0, 0
@@ -985,6 +1043,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:212 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s39, v0, 0
@@ -994,6 +1053,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:208 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s38, v0, 0
@@ -1003,6 +1063,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:204 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s37, v0, 0
@@ -1012,6 +1073,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:200 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s36, v0, 0
@@ -1021,6 +1083,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:196 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s35, v0, 0
@@ -1030,6 +1093,7 @@ define void @callee_need_to_spill_fp_exec_to_memory() #2 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:320
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:192 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s34, v0, 0
@@ -2240,6 +2304,7 @@ define void @need_to_spill_pc_to_mem() #3 {
 ; WAVE64-NEXT:    v_writelane_b32 v0, s31, 1
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:448 ; 4-byte Folded Spill
 ; WAVE64-NEXT:    .cfi_offset 16, 28672
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:456
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    s_mov_b64 exec, s[16:17]
@@ -2250,6 +2315,7 @@ define void @need_to_spill_pc_to_mem() #3 {
 ; WAVE64-NEXT:    s_mov_b64 s[4:5], exec
 ; WAVE64-NEXT:    s_mov_b64 exec, 3
 ; WAVE64-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:456
+; WAVE64-NEXT:    s_nop 0
 ; WAVE64-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:448 ; 4-byte Folded Reload
 ; WAVE64-NEXT:    s_waitcnt vmcnt(0)
 ; WAVE64-NEXT:    v_readlane_b32 s30, v0, 0

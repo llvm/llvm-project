@@ -548,9 +548,9 @@ define amdgpu_kernel void @test_sched_group_barrier_pipeline_alternating_READ_VA
 ; SDAG-NEXT:    v_mul_lo_u32 v5, v5, v5
 ; SDAG-NEXT:    v_mul_lo_u32 v4, v4, v4
 ; SDAG-NEXT:    global_store_dwordx4 v12, v[4:7], s[2:3] offset:64
-; SDAG-NEXT:    global_load_dwordx4 v[4:7], v12, s[0:1] offset:112
-; SDAG-NEXT:    s_waitcnt vmcnt(2)
+; SDAG-NEXT:    s_waitcnt vmcnt(1)
 ; SDAG-NEXT:    v_mul_lo_u32 v9, v9, v9
+; SDAG-NEXT:    global_load_dwordx4 v[4:7], v12, s[0:1] offset:112
 ; SDAG-NEXT:    v_mul_lo_u32 v8, v8, v8
 ; SDAG-NEXT:    v_mul_lo_u32 v11, v11, v11
 ; SDAG-NEXT:    v_mul_lo_u32 v10, v10, v10
@@ -560,6 +560,7 @@ define amdgpu_kernel void @test_sched_group_barrier_pipeline_alternating_READ_VA
 ; SDAG-NEXT:    v_mul_lo_u32 v5, v5, v5
 ; SDAG-NEXT:    v_mul_lo_u32 v4, v4, v4
 ; SDAG-NEXT:    global_store_dwordx4 v12, v[4:7], s[2:3] offset:112
+; SDAG-NEXT:    s_nop 0
 ; SDAG-NEXT:    global_load_dwordx4 v[4:7], v12, s[0:1] offset:96
 ; SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; SDAG-NEXT:    v_mul_lo_u32 v7, v7, v7
@@ -567,12 +568,13 @@ define amdgpu_kernel void @test_sched_group_barrier_pipeline_alternating_READ_VA
 ; SDAG-NEXT:    v_mul_lo_u32 v5, v5, v5
 ; SDAG-NEXT:    v_mul_lo_u32 v4, v4, v4
 ; SDAG-NEXT:    global_store_dwordx4 v12, v[4:7], s[2:3] offset:96
+; SDAG-NEXT:    s_nop 0
 ; SDAG-NEXT:    global_load_dwordx4 v[4:7], v12, s[0:1] offset:80
 ; SDAG-NEXT:    s_waitcnt vmcnt(0)
 ; SDAG-NEXT:    v_mul_lo_u32 v7, v7, v7
 ; SDAG-NEXT:    global_store_dwordx4 v12, v[8:11], s[2:3] offset:16
-; SDAG-NEXT:    global_load_dwordx4 v[8:11], v12, s[0:1] offset:32
 ; SDAG-NEXT:    v_mul_lo_u32 v6, v6, v6
+; SDAG-NEXT:    global_load_dwordx4 v[8:11], v12, s[0:1] offset:32
 ; SDAG-NEXT:    v_mul_lo_u32 v5, v5, v5
 ; SDAG-NEXT:    v_mul_lo_u32 v4, v4, v4
 ; SDAG-NEXT:    s_waitcnt vmcnt(0)
@@ -581,6 +583,7 @@ define amdgpu_kernel void @test_sched_group_barrier_pipeline_alternating_READ_VA
 ; SDAG-NEXT:    v_mul_lo_u32 v11, v11, v11
 ; SDAG-NEXT:    v_mul_lo_u32 v10, v10, v10
 ; SDAG-NEXT:    global_store_dwordx4 v12, v[8:11], s[2:3] offset:32
+; SDAG-NEXT:    s_nop 0
 ; SDAG-NEXT:    global_load_dwordx4 v[8:11], v12, s[0:1] offset:48
 ; SDAG-NEXT:    ; sched_group_barrier mask(0x00000020) size(1) SyncID(0)
 ; SDAG-NEXT:    ; sched_group_barrier mask(0x00000002) size(2) SyncID(0)
@@ -638,6 +641,7 @@ define amdgpu_kernel void @test_sched_group_barrier_pipeline_alternating_READ_VA
 ; GISEL-NEXT:    v_mul_lo_u32 v6, v6, v6
 ; GISEL-NEXT:    v_mul_lo_u32 v7, v7, v7
 ; GISEL-NEXT:    global_store_dwordx4 v12, v[4:7], s[2:3] offset:80
+; GISEL-NEXT:    s_nop 0
 ; GISEL-NEXT:    global_load_dwordx4 v[4:7], v12, s[0:1]
 ; GISEL-NEXT:    s_waitcnt vmcnt(0)
 ; GISEL-NEXT:    v_mul_lo_u32 v4, v4, v4
@@ -647,48 +651,48 @@ define amdgpu_kernel void @test_sched_group_barrier_pipeline_alternating_READ_VA
 ; GISEL-NEXT:    v_mul_lo_u32 v10, v10, v10
 ; GISEL-NEXT:    v_mul_lo_u32 v11, v11, v11
 ; GISEL-NEXT:    global_store_dwordx4 v12, v[8:11], s[2:3] offset:96
-; GISEL-NEXT:    global_load_dwordx4 v[8:11], v12, s[0:1] offset:16
 ; GISEL-NEXT:    v_mul_lo_u32 v6, v6, v6
+; GISEL-NEXT:    global_load_dwordx4 v[8:11], v12, s[0:1] offset:16
 ; GISEL-NEXT:    v_mul_lo_u32 v7, v7, v7
 ; GISEL-NEXT:    global_store_dwordx4 v12, v[4:7], s[2:3]
+; GISEL-NEXT:    s_waitcnt vmcnt(1)
+; GISEL-NEXT:    v_mul_lo_u32 v8, v8, v8
 ; GISEL-NEXT:    global_load_dwordx4 v[4:7], v12, s[0:1] offset:32
 ; GISEL-NEXT:    v_mul_lo_u32 v2, v2, v2
 ; GISEL-NEXT:    v_mul_lo_u32 v3, v3, v3
-; GISEL-NEXT:    global_store_dwordx4 v12, v[0:3], s[2:3] offset:112
-; GISEL-NEXT:    global_load_dwordx4 v[0:3], v12, s[0:1] offset:48
-; GISEL-NEXT:    s_waitcnt vmcnt(4)
-; GISEL-NEXT:    v_mul_lo_u32 v8, v8, v8
 ; GISEL-NEXT:    v_mul_lo_u32 v9, v9, v9
 ; GISEL-NEXT:    v_mul_lo_u32 v10, v10, v10
 ; GISEL-NEXT:    v_mul_lo_u32 v11, v11, v11
-; GISEL-NEXT:    global_store_dwordx4 v12, v[8:11], s[2:3] offset:16
-; GISEL-NEXT:    global_load_dwordx4 v[8:11], v12, s[0:1] offset:64
-; GISEL-NEXT:    s_waitcnt vmcnt(4)
+; GISEL-NEXT:    global_store_dwordx4 v12, v[0:3], s[2:3] offset:112
+; GISEL-NEXT:    s_waitcnt vmcnt(1)
 ; GISEL-NEXT:    v_mul_lo_u32 v4, v4, v4
+; GISEL-NEXT:    global_load_dwordx4 v[0:3], v12, s[0:1] offset:48
 ; GISEL-NEXT:    v_mul_lo_u32 v5, v5, v5
+; GISEL-NEXT:    global_store_dwordx4 v12, v[8:11], s[2:3] offset:16
+; GISEL-NEXT:    v_mul_lo_u32 v6, v6, v6
+; GISEL-NEXT:    global_load_dwordx4 v[8:11], v12, s[0:1] offset:64
+; GISEL-NEXT:    v_mul_lo_u32 v7, v7, v7
+; GISEL-NEXT:    ; sched_group_barrier mask(0x00000020) size(1) SyncID(0)
+; GISEL-NEXT:    ; sched_group_barrier mask(0x00000002) size(2) SyncID(0)
 ; GISEL-NEXT:    s_waitcnt vmcnt(2)
 ; GISEL-NEXT:    v_mul_lo_u32 v2, v2, v2
-; GISEL-NEXT:    v_mul_lo_u32 v6, v6, v6
-; GISEL-NEXT:    v_mul_lo_u32 v7, v7, v7
 ; GISEL-NEXT:    v_mul_lo_u32 v0, v0, v0
 ; GISEL-NEXT:    v_mul_lo_u32 v1, v1, v1
 ; GISEL-NEXT:    v_mul_lo_u32 v3, v3, v3
-; GISEL-NEXT:    global_store_dwordx4 v12, v[0:3], s[2:3] offset:48
-; GISEL-NEXT:    global_store_dwordx4 v12, v[4:7], s[2:3] offset:32
-; GISEL-NEXT:    ; sched_group_barrier mask(0x00000020) size(1) SyncID(0)
-; GISEL-NEXT:    ; sched_group_barrier mask(0x00000002) size(2) SyncID(0)
-; GISEL-NEXT:    ; sched_group_barrier mask(0x00000040) size(1) SyncID(0)
-; GISEL-NEXT:    ; sched_group_barrier mask(0x00000020) size(1) SyncID(0)
-; GISEL-NEXT:    ; sched_group_barrier mask(0x00000002) size(2) SyncID(0)
-; GISEL-NEXT:    ; sched_group_barrier mask(0x00000040) size(1) SyncID(0)
-; GISEL-NEXT:    ; sched_group_barrier mask(0x00000020) size(1) SyncID(0)
-; GISEL-NEXT:    ; sched_group_barrier mask(0x00000002) size(2) SyncID(0)
-; GISEL-NEXT:    s_waitcnt vmcnt(2)
+; GISEL-NEXT:    s_waitcnt vmcnt(0)
 ; GISEL-NEXT:    v_mul_lo_u32 v8, v8, v8
 ; GISEL-NEXT:    v_mul_lo_u32 v9, v9, v9
 ; GISEL-NEXT:    v_mul_lo_u32 v10, v10, v10
 ; GISEL-NEXT:    v_mul_lo_u32 v11, v11, v11
+; GISEL-NEXT:    global_store_dwordx4 v12, v[0:3], s[2:3] offset:48
+; GISEL-NEXT:    global_store_dwordx4 v12, v[4:7], s[2:3] offset:32
 ; GISEL-NEXT:    global_store_dwordx4 v12, v[8:11], s[2:3] offset:64
+; GISEL-NEXT:    ; sched_group_barrier mask(0x00000040) size(1) SyncID(0)
+; GISEL-NEXT:    ; sched_group_barrier mask(0x00000020) size(1) SyncID(0)
+; GISEL-NEXT:    ; sched_group_barrier mask(0x00000002) size(2) SyncID(0)
+; GISEL-NEXT:    ; sched_group_barrier mask(0x00000040) size(1) SyncID(0)
+; GISEL-NEXT:    ; sched_group_barrier mask(0x00000020) size(1) SyncID(0)
+; GISEL-NEXT:    ; sched_group_barrier mask(0x00000002) size(2) SyncID(0)
 ; GISEL-NEXT:    ; sched_group_barrier mask(0x00000040) size(1) SyncID(0)
 ; GISEL-NEXT:    ; sched_group_barrier mask(0x00000020) size(1) SyncID(0)
 ; GISEL-NEXT:    ; sched_group_barrier mask(0x00000002) size(2) SyncID(0)
@@ -722,9 +726,9 @@ define amdgpu_kernel void @test_sched_group_barrier_pipeline_alternating_READ_VA
 ; EXACTCUTOFF-NEXT:    v_mul_lo_u32 v5, v5, v5
 ; EXACTCUTOFF-NEXT:    v_mul_lo_u32 v4, v4, v4
 ; EXACTCUTOFF-NEXT:    global_store_dwordx4 v12, v[4:7], s[2:3] offset:64
-; EXACTCUTOFF-NEXT:    global_load_dwordx4 v[4:7], v12, s[0:1] offset:112
-; EXACTCUTOFF-NEXT:    s_waitcnt vmcnt(2)
+; EXACTCUTOFF-NEXT:    s_waitcnt vmcnt(1)
 ; EXACTCUTOFF-NEXT:    v_mul_lo_u32 v9, v9, v9
+; EXACTCUTOFF-NEXT:    global_load_dwordx4 v[4:7], v12, s[0:1] offset:112
 ; EXACTCUTOFF-NEXT:    v_mul_lo_u32 v8, v8, v8
 ; EXACTCUTOFF-NEXT:    v_mul_lo_u32 v11, v11, v11
 ; EXACTCUTOFF-NEXT:    v_mul_lo_u32 v10, v10, v10
@@ -734,6 +738,7 @@ define amdgpu_kernel void @test_sched_group_barrier_pipeline_alternating_READ_VA
 ; EXACTCUTOFF-NEXT:    v_mul_lo_u32 v5, v5, v5
 ; EXACTCUTOFF-NEXT:    v_mul_lo_u32 v4, v4, v4
 ; EXACTCUTOFF-NEXT:    global_store_dwordx4 v12, v[4:7], s[2:3] offset:112
+; EXACTCUTOFF-NEXT:    s_nop 0
 ; EXACTCUTOFF-NEXT:    global_load_dwordx4 v[4:7], v12, s[0:1] offset:96
 ; EXACTCUTOFF-NEXT:    s_waitcnt vmcnt(0)
 ; EXACTCUTOFF-NEXT:    v_mul_lo_u32 v7, v7, v7
@@ -741,12 +746,13 @@ define amdgpu_kernel void @test_sched_group_barrier_pipeline_alternating_READ_VA
 ; EXACTCUTOFF-NEXT:    v_mul_lo_u32 v5, v5, v5
 ; EXACTCUTOFF-NEXT:    v_mul_lo_u32 v4, v4, v4
 ; EXACTCUTOFF-NEXT:    global_store_dwordx4 v12, v[4:7], s[2:3] offset:96
+; EXACTCUTOFF-NEXT:    s_nop 0
 ; EXACTCUTOFF-NEXT:    global_load_dwordx4 v[4:7], v12, s[0:1] offset:80
 ; EXACTCUTOFF-NEXT:    s_waitcnt vmcnt(0)
 ; EXACTCUTOFF-NEXT:    v_mul_lo_u32 v7, v7, v7
 ; EXACTCUTOFF-NEXT:    global_store_dwordx4 v12, v[8:11], s[2:3] offset:16
-; EXACTCUTOFF-NEXT:    global_load_dwordx4 v[8:11], v12, s[0:1] offset:32
 ; EXACTCUTOFF-NEXT:    v_mul_lo_u32 v6, v6, v6
+; EXACTCUTOFF-NEXT:    global_load_dwordx4 v[8:11], v12, s[0:1] offset:32
 ; EXACTCUTOFF-NEXT:    v_mul_lo_u32 v5, v5, v5
 ; EXACTCUTOFF-NEXT:    v_mul_lo_u32 v4, v4, v4
 ; EXACTCUTOFF-NEXT:    s_waitcnt vmcnt(0)
@@ -755,6 +761,7 @@ define amdgpu_kernel void @test_sched_group_barrier_pipeline_alternating_READ_VA
 ; EXACTCUTOFF-NEXT:    v_mul_lo_u32 v11, v11, v11
 ; EXACTCUTOFF-NEXT:    v_mul_lo_u32 v10, v10, v10
 ; EXACTCUTOFF-NEXT:    global_store_dwordx4 v12, v[8:11], s[2:3] offset:32
+; EXACTCUTOFF-NEXT:    s_nop 0
 ; EXACTCUTOFF-NEXT:    global_load_dwordx4 v[8:11], v12, s[0:1] offset:48
 ; EXACTCUTOFF-NEXT:    ; sched_group_barrier mask(0x00000020) size(1) SyncID(0)
 ; EXACTCUTOFF-NEXT:    ; sched_group_barrier mask(0x00000002) size(2) SyncID(0)
