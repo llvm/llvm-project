@@ -65,6 +65,12 @@ static bool isCSKYBareMetal(const llvm::Triple &Triple) {
   return Triple.isCSKY() && Triple.getOS() == llvm::Triple::UnknownOS;
 }
 
+/// Is the triple mips*-*-elf, with no OS?
+static bool isMIPSBareMetal(const llvm::Triple &Triple) {
+  return Triple.isMIPS() && Triple.getOS() == llvm::Triple::UnknownOS &&
+         Triple.getEnvironmentName() == "elf";
+}
+
 static bool findRISCVMultilibs(const Driver &D,
                                const llvm::Triple &TargetTriple,
                                const ArgList &Args, DetectedMultilibs &Result) {
@@ -227,7 +233,7 @@ static void addMultilibsFilePaths(const Driver &D, const MultilibSet &Multilibs,
 
 // GCC mutltilibs will only work for those targets that have their multlib
 // structure encoded into GCCInstallation. Of the targets supported by the
-// Baremetal toolchain only RISCV and CSKY have GCC multilibs hardcoded in
+// Baremetal toolchain only RISCV, CSKY and MIPS have GCC multilibs hardcoded in
 // GCCInstallation.
 BareMetal::BareMetal(const Driver &D, const llvm::Triple &Triple,
                      const ArgList &Args)
@@ -235,7 +241,8 @@ BareMetal::BareMetal(const Driver &D, const llvm::Triple &Triple,
   IsGCCInstallationValid = initGCCInstallation(Triple, Args);
   std::string ComputedSysRoot = computeSysRoot();
   if (IsGCCInstallationValid) {
-    if (!isRISCVBareMetal(Triple) && !isCSKYBareMetal(Triple))
+    if (!isRISCVBareMetal(Triple) && !isCSKYBareMetal(Triple) &&
+        !isMIPSBareMetal(Triple))
       D.Diag(clang::diag::warn_drv_multilib_not_available_for_target);
 
     Multilibs = GCCInstallation.getMultilibs();
@@ -298,7 +305,8 @@ bool BareMetal::handlesTarget(const llvm::Triple &Triple) {
   return arm::isARMEABIBareMetal(Triple) ||
          aarch64::isAArch64BareMetal(Triple) || isRISCVBareMetal(Triple) ||
          isPPCBareMetal(Triple) || isX86BareMetal(Triple) ||
-         isLoongArchBareMetal(Triple) || isCSKYBareMetal(Triple);
+         isLoongArchBareMetal(Triple) || isCSKYBareMetal(Triple) ||
+         isMIPSBareMetal(Triple);
 }
 
 Tool *BareMetal::buildLinker() const {
@@ -310,13 +318,15 @@ Tool *BareMetal::buildStaticLibTool() const {
 }
 
 ToolChain::CXXStdlibType BareMetal::GetDefaultCXXStdlibType() const {
-  if ((getTriple().isRISCV() || getTriple().isCSKY()) && IsGCCInstallationValid)
+  if ((getTriple().isRISCV() || getTriple().isCSKY() || getTriple().isMIPS()) &&
+      IsGCCInstallationValid)
     return ToolChain::CST_Libstdcxx;
   return ToolChain::CST_Libcxx;
 }
 
 ToolChain::RuntimeLibType BareMetal::GetDefaultRuntimeLibType() const {
-  if ((getTriple().isRISCV() || getTriple().isCSKY()) && IsGCCInstallationValid)
+  if ((getTriple().isRISCV() || getTriple().isCSKY() || getTriple().isMIPS()) &&
+      IsGCCInstallationValid)
     return ToolChain::RLT_Libgcc;
   return ToolChain::RLT_CompilerRT;
 }
@@ -325,7 +335,7 @@ ToolChain::RuntimeLibType BareMetal::GetDefaultRuntimeLibType() const {
 //       If valid, use `UNW_Libgcc`; otherwise, use `UNW_None`.
 ToolChain::UnwindLibType
 BareMetal::GetUnwindLibType(const llvm::opt::ArgList &Args) const {
-  if (getTriple().isRISCV() || getTriple().isCSKY())
+  if (getTriple().isRISCV() || getTriple().isCSKY() || getTriple().isMIPS())
     return ToolChain::UNW_None;
 
   return ToolChain::GetUnwindLibType(Args);
@@ -354,9 +364,10 @@ void BareMetal::AddClangSystemIncludeArgs(const ArgList &DriverArgs,
 
   const SmallString<128> SysRootDir(computeSysRoot());
   if (!SysRootDir.empty()) {
-    if (getTriple().isCSKY()) {
-      // CSKY GCC toolchains share their headers between multilibs and keep
-      // fixed headers in sys-include.
+    if (getTriple().isCSKY() ||
+        (getTriple().isMIPS() && IsGCCInstallationValid)) {
+      // CSKY and MIPS GCC toolchains share their headers between multilibs and
+      // keep fixed headers in sys-include.
       SmallString<128> Dir(SysRootDir);
       llvm::sys::path::append(Dir, "include");
       addSystemInclude(DriverArgs, CC1Args, Dir.str());
@@ -569,12 +580,19 @@ void baremetal::Linker::ConstructJob(Compilation &C, const JobAction &JA,
     CmdArgs.push_back("text");
   }
 
-  if (const char *LDMOption = getLDMOption(TC.getTriple(), Args)) {
-    CmdArgs.push_back("-m");
-    CmdArgs.push_back(LDMOption);
-  } else {
-    D.Diag(diag::err_target_unknown_triple) << Triple.str();
-    return;
+  // GNU ld for mips*-elf only has the elf32ebmip and elf32elmip emulations,
+  // which lld does not know, so give only -EB or -EL there, as GCC does.
+  bool IsMIPSElfLD =
+      Triple.isMIPS() && Triple.getVendor() != llvm::Triple::MipsTechnologies &&
+      Triple.getVendor() != llvm::Triple::ImaginationTechnologies;
+  if (!IsMIPSElfLD) {
+    if (const char *LDMOption = getLDMOption(TC.getTriple(), Args)) {
+      CmdArgs.push_back("-m");
+      CmdArgs.push_back(LDMOption);
+    } else {
+      D.Diag(diag::err_target_unknown_triple) << Triple.str();
+      return;
+    }
   }
 
   if (Triple.isLoongArch() || Triple.isRISCV()) {
@@ -590,21 +608,27 @@ void baremetal::Linker::ConstructJob(Compilation &C, const JobAction &JA,
     CmdArgs.push_back(IsBigEndian ? "-EB" : "-EL");
   } else if (Triple.isAArch64()) {
     CmdArgs.push_back(Arch == llvm::Triple::aarch64_be ? "-EB" : "-EL");
+  } else if (Triple.isMIPS()) {
+    CmdArgs.push_back(Triple.isLittleEndian() ? "-EL" : "-EB");
   }
 
   bool NeedCRTs =
       !Args.hasArg(options::OPT_nostdlib, options::OPT_nostartfiles);
+  bool HasGCC = TC.hasValidGCCInstallation() || detectGCCToolchainAdjacent(D);
+  // With a MIPS GCC toolchain, crt0.o and the C library come from the linker
+  // script given with -T, as with GCC.
+  bool IsMIPSGCC = Triple.isMIPS() && HasGCC;
 
   const char *CRTBegin, *CRTEnd;
   if (NeedCRTs) {
-    if (!Args.hasArg(options::OPT_r)) {
+    if (!Args.hasArg(options::OPT_r) && !IsMIPSGCC) {
       const char *crt = "crt0.o";
       if (IsStaticPIE)
         crt = "rcrt1.o";
       CmdArgs.push_back(Args.MakeArgString(TC.GetFilePath(crt)));
     }
-    if (TC.hasValidGCCInstallation() || detectGCCToolchainAdjacent(D)) {
-      if (Triple.isCSKY())
+    if (HasGCC) {
+      if (Triple.isCSKY() || Triple.isMIPS())
         CmdArgs.push_back(Args.MakeArgString(TC.GetFilePath("crti.o")));
       auto RuntimeLib = TC.GetRuntimeLibType(Args);
       switch (RuntimeLib) {
@@ -630,8 +654,15 @@ void baremetal::Linker::ConstructJob(Compilation &C, const JobAction &JA,
 
   Args.addAllArgs(CmdArgs, {options::OPT_L});
   TC.AddFilePathLibArgs(Args, CmdArgs);
-  Args.addAllArgs(CmdArgs, {options::OPT_u, options::OPT_T_Group,
-                            options::OPT_s, options::OPT_t, options::OPT_r});
+  // GCC for MIPS passes -T last, so that with GNU ld the INPUT() and GROUP()
+  // commands in the linker script come after the input files, as the libgloss
+  // MIPS scripts need.
+  if (Triple.isMIPS())
+    Args.addAllArgs(CmdArgs, {options::OPT_u, options::OPT_s, options::OPT_t,
+                              options::OPT_r});
+  else
+    Args.addAllArgs(CmdArgs, {options::OPT_u, options::OPT_T_Group,
+                              options::OPT_s, options::OPT_t, options::OPT_r});
 
   for (const auto &LibPath : TC.getLibraryPaths())
     CmdArgs.push_back(Args.MakeArgString(llvm::Twine("-L", LibPath)));
@@ -656,22 +687,24 @@ void baremetal::Linker::ConstructJob(Compilation &C, const JobAction &JA,
   if (!Args.hasArg(options::OPT_nostdlib, options::OPT_nodefaultlibs)) {
     CmdArgs.push_back("--start-group");
     AddRunTimeLibs(TC, D, CmdArgs, Args);
-    if (!Args.hasArg(options::OPT_nolibc))
+    if (!Args.hasArg(options::OPT_nolibc) && !IsMIPSGCC)
       CmdArgs.push_back("-lc");
     if (Triple.isCSKY())
       CmdArgs.push_back(Args.hasArg(options::OPT_msim) ? "-lsemi" : "-lnosys");
-    else if (TC.hasValidGCCInstallation() || detectGCCToolchainAdjacent(D))
+    else if (HasGCC && !Triple.isMIPS())
       CmdArgs.push_back("-lgloss");
     CmdArgs.push_back("--end-group");
   }
 
-  if ((TC.hasValidGCCInstallation() || detectGCCToolchainAdjacent(D)) &&
-      NeedCRTs) {
+  if (HasGCC && NeedCRTs) {
     if (CRTEnd)
       CmdArgs.push_back(Args.MakeArgString(TC.GetFilePath(CRTEnd)));
-    if (Triple.isCSKY())
+    if (Triple.isCSKY() || Triple.isMIPS())
       CmdArgs.push_back(Args.MakeArgString(TC.GetFilePath("crtn.o")));
   }
+
+  if (Triple.isMIPS())
+    Args.addAllArgs(CmdArgs, {options::OPT_T_Group});
 
   // The R_ARM_TARGET2 relocation must be treated as R_ARM_REL32 on arm*-*-elf
   // and arm*-*-eabi (the default is R_ARM_GOT_PREL, used on arm*-*-linux and
