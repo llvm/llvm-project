@@ -20,6 +20,7 @@
 #include "clang/StaticAnalyzer/Core/CheckerManager.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CallEvent.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CheckerContext.h"
+#include "llvm/ADT/STLExtras.h"
 
 using namespace clang;
 using namespace ento;
@@ -209,8 +210,10 @@ public:
                      ArrayRef<const MemRegion *> ExplicitRegions,
                      ArrayRef<const MemRegion *> Regions, const StackFrame *SF,
                      const CallEvent *Call) const {
-    if (isCallbackEnabled(State, "RegionChanges"))
-      llvm::errs() << "RegionChanges\n";
+    if (isCallbackEnabled(State, "RegionChanges")) {
+      llvm::interleaveComma(Regions, llvm::errs() << "RegionChanges: ");
+      llvm::errs() << '\n';
+    }
     return State;
   }
 

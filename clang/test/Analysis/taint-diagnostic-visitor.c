@@ -35,7 +35,7 @@ int taintDiagnosticOutOfBound(void) {
 }
 
 int taintDiagnosticDivZero(int operand) {
-  scanf("%d", &operand); // expected-note {{Value assigned to 'operand'}}
+  scanf("%d", &operand); // expected-note {{Value of 'operand' may have been changed by call to 'scanf'}}
                          // expected-note@-1 {{Taint originated here}}
                          // expected-note@-2 {{Taint propagated to the 2nd argument}}
   return 10 / operand; // expected-warning {{Division by a tainted value, possibly zero}}
@@ -44,7 +44,7 @@ int taintDiagnosticDivZero(int operand) {
 
 void taintDiagnosticVLA(void) {
   int x;
-  scanf("%d", &x); // expected-note {{Value assigned to 'x'}}
+  scanf("%d", &x); // expected-note {{Value of 'x' may have been changed by call to 'scanf'}}
                    // expected-note@-1 {{Taint originated here}}
                    // expected-note@-2 {{Taint propagated to the 2nd argument}}
   int vla[x]; // expected-warning {{Declared variable-length array (VLA) has tainted}}

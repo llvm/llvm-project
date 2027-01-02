@@ -21,6 +21,7 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/DynamicExtent.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/EntryPointStats.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ExprEngine.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/InvalidationCause.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/SaveAndRestore.h"
@@ -777,9 +778,13 @@ ProgramStateRef ExprEngine::bindReturnValue(const CallEvent &Call,
     RegionAndSymbolInvalidationTraits ITraits;
     ITraits.setTrait(TargetR,
         RegionAndSymbolInvalidationTraits::TK_DoNotInvalidateSuperRegion);
+    // FIXME: Passing the call invalidates the globals once more, although
+    // CallEvent::invalidateRegions has just done that.
+    // See invalidation-cause/conservative-call-return-record.cpp.
     State = State->invalidateRegions(TargetR, SF,
-                                     /* CausesPointerEscape=*/false, nullptr,
-                                     &Call, &ITraits);
+                                     /* CausesPointerEscape=*/false,
+                                     /*InvalidatedSymbols=*/nullptr, &Call,
+                                     &ITraits, Call.getInvalidationCause());
 
     R = State->getSVal(Target.castAs<Loc>(), E->getType());
   } else {

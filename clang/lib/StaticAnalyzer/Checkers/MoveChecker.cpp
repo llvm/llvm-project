@@ -567,8 +567,10 @@ bool MoveChecker::evalCall(const CallEvent &Call, CheckerContext &C) const {
   SVal ReturnVal = SVB.conjureSymbolVal(Call.getResultType());
   State = State->BindExpr(CE, C.getStackFrame(), ReturnVal);
 
-  State = State->invalidateRegions({DestRegion}, C.getStackFrame(),
-                                   /*CausesPointerEscape=*/false);
+  State = State->invalidateRegions(
+      {DestRegion}, C.getStackFrame(), /*CausesPointerEscape=*/false,
+      /*InvalidatedSymbols=*/nullptr,
+      /*Call=*/nullptr, /*ITraits=*/nullptr, Call.getInvalidationCause());
 
   if (shouldBeTracked(OK))
     State = State->set<TrackedContentsMap>(ContainerRegion,

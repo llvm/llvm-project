@@ -48,6 +48,7 @@ namespace ento {
 
 class CallEvent;
 class ConditionTruthVal;
+class InvalidationCause;
 class ProgramStateManager;
 class StoreRef;
 class SValBuilder {
@@ -194,6 +195,11 @@ public:
                                         ConstCFGElementRef elem,
                                         const StackFrame *SF, unsigned count);
   DefinedOrUnknownSVal conjureSymbolVal(QualType T, const void *Tag = nullptr);
+
+  /// Manufacture a value bound to a region during an invalidation event.
+  /// The resulting symbol is a SymbolConjured carrying \p Cause.
+  DefinedOrUnknownSVal conjureInvalidatedVal(QualType T, const void *Tag,
+                                             const InvalidationCause *Cause);
 
   /// Conjure a symbol representing heap allocated memory region.
   DefinedSVal getConjuredHeapSymbolVal(QualType T);

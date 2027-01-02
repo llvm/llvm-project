@@ -17,6 +17,7 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/CallEvent.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/DynamicType.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ExprEngine.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/ProgramStateTrait.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/Support/raw_ostream.h"
@@ -24,6 +25,10 @@
 
 using namespace clang;
 using namespace ento;
+
+// Maps a symbol conjured by an invalidation to the symbol it replaced.
+// This is per-path information, so it cannot live in the uniqued symbol.
+REGISTER_MAP_WITH_PROGRAMSTATE(InvalidationHistoryMap, SymbolRef, SymbolRef)
 
 void ProgramStateManager::freeState(ProgramState *State) {
   StateSet.erase(State);
@@ -100,6 +105,23 @@ ProgramStateRef ProgramStateManager::removeDeadBindingsFromEnvironmentAndStore(
   return getPersistentState(std::move(NewState));
 }
 
+ProgramStateRef
+ProgramStateManager::removeDeadInvalidationHistory(ProgramStateRef St,
+                                                   SymbolReaper &SymReaper) {
+  // The map does not keep its symbols alive; it only follows their liveness.
+  auto &F = St->get_context<InvalidationHistoryMap>();
+  InvalidationHistoryMapTy Map = St->get<InvalidationHistoryMap>();
+  for (auto [New, Prev] : Map)
+    if (!SymReaper.isLive(New) || !SymReaper.isLive(Prev))
+      Map = F.remove(Map, New);
+  return St->set<InvalidationHistoryMap>(Map);
+}
+
+SymbolRef ProgramState::getPreviousSymbol(SymbolRef Sym) const {
+  const SymbolRef *Prev = get<InvalidationHistoryMap>(Sym);
+  return Prev ? *Prev : nullptr;
+}
+
 ProgramStateRef ProgramState::bindLoc(Loc LV, SVal V, const StackFrame *SF,
                                       bool notifyChanges) const {
   ProgramStateManager &Mgr = getStateManager();
@@ -134,23 +156,27 @@ ProgramStateRef ProgramState::bindDefaultZero(SVal loc,
 using RegionList = ArrayRef<const MemRegion *>;
 using ValueList = ArrayRef<SVal>;
 
-ProgramStateRef ProgramState::invalidateRegions(
-    RegionList Regions, const StackFrame *SF, bool CausedByPointerEscape,
-    InvalidatedSymbols *IS, const CallEvent *Call,
-    RegionAndSymbolInvalidationTraits *ITraits) const {
+ProgramStateRef
+ProgramState::invalidateRegions(RegionList Regions, const StackFrame *SF,
+                                bool CausedByPointerEscape,
+                                InvalidatedSymbols *IS, const CallEvent *Call,
+                                RegionAndSymbolInvalidationTraits *ITraits,
+                                const InvalidationCause *Cause) const {
   auto ToSVal = [](const MemRegion *Reg) -> SVal {
     return loc::MemRegionVal(Reg);
   };
   auto Values = llvm::map_to_vector<8>(Regions, ToSVal);
 
-  return invalidateRegions(Values, SF, CausedByPointerEscape, IS, Call,
-                           ITraits);
+  return invalidateRegions(Values, SF, CausedByPointerEscape, IS, Call, ITraits,
+                           Cause);
 }
 
-ProgramStateRef ProgramState::invalidateRegions(
-    ValueList Values, const StackFrame *SF, bool CausedByPointerEscape,
-    InvalidatedSymbols *IS, const CallEvent *Call,
-    RegionAndSymbolInvalidationTraits *ITraits) const {
+ProgramStateRef
+ProgramState::invalidateRegions(ValueList Values, const StackFrame *SF,
+                                bool CausedByPointerEscape,
+                                InvalidatedSymbols *IS, const CallEvent *Call,
+                                RegionAndSymbolInvalidationTraits *ITraits,
+                                const InvalidationCause *Cause) const {
 
   ProgramStateManager &Mgr = getStateManager();
   ExprEngine &Eng = Mgr.getOwningEngine();
@@ -165,11 +191,14 @@ ProgramStateRef ProgramState::invalidateRegions(
 
   StoreManager::InvalidatedRegions TopLevelInvalidated;
   StoreManager::InvalidatedRegions Invalidated;
+  StoreManager::InvalidationHistory History;
   const StoreRef &NewStore = Mgr.StoreMgr->invalidateRegions(
       getStore(), Values, SF, Call, *IS, *ITraits, &TopLevelInvalidated,
-      &Invalidated);
+      &Invalidated, Cause, Cause ? &History : nullptr);
 
   ProgramStateRef NewState = makeWithStore(NewStore);
+  for (auto [New, Prev] : History)
+    NewState = NewState->set<InvalidationHistoryMap>(New, Prev);
 
   if (CausedByPointerEscape) {
     NewState = Eng.notifyCheckersOfPointerEscape(

@@ -43,6 +43,7 @@ class StackFrame;
 namespace ento {
 
 class CallEvent;
+class InvalidationCause;
 class ProgramStateManager;
 class ScanReachableSymbols;
 class SymbolReaper;
@@ -209,6 +210,9 @@ public:
 
   using InvalidatedRegions = SmallVector<const MemRegion *, 8>;
 
+  /// Pairs of a symbol conjured by an invalidation and the symbol it replaced.
+  using InvalidationHistory = SmallVector<std::pair<SymbolRef, SymbolRef>, 4>;
+
   /// invalidateRegions - Clears out the specified regions from the store,
   ///  marking their values as unknown. Depending on the store, this may also
   ///  invalidate additional regions that may have changed based on accessing
@@ -239,13 +243,17 @@ public:
   ///   invalidated. This should include any regions explicitly invalidated
   ///   even if they do not currently have bindings. Pass \c NULL if this
   ///   information will not be used.
-  virtual StoreRef invalidateRegions(Store store, ArrayRef<SVal> Values,
-                                     const StackFrame *SF,
-                                     const CallEvent *Call,
-                                     InvalidatedSymbols &IS,
-                                     RegionAndSymbolInvalidationTraits &ITraits,
-                                     InvalidatedRegions *TopLevelRegions,
-                                     InvalidatedRegions *Invalidated) = 0;
+  /// \param[in] Cause If non-null, the reason for the invalidation.
+  /// \param[in,out] History If non-null, filled with (conjured, previous)
+  ///   symbol pairs. Requires a non-null \p Cause.
+  virtual StoreRef
+  invalidateRegions(Store store, ArrayRef<SVal> Values, const StackFrame *SF,
+                    const CallEvent *Call, InvalidatedSymbols &IS,
+                    RegionAndSymbolInvalidationTraits &ITraits,
+                    InvalidatedRegions *TopLevelRegions,
+                    InvalidatedRegions *Invalidated,
+                    const InvalidationCause *Cause = nullptr,
+                    InvalidationHistory *History = nullptr) = 0;
 
   /// enterStackFrame - Let the StoreManager to do something when execution
   /// engine is about to execute into a callee.
