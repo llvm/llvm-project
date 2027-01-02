@@ -231,6 +231,31 @@ void FlatAffineValueConstraints::addAffineIfOpDomain(AffineIfOp ifOp) {
   append(*cst);
 }
 
+LogicalResult
+FlatAffineValueConstraints::addAffineIfOpElseDomain(AffineIfOp ifOp) {
+  IntegerSet set = ifOp.getIntegerSet();
+  // The complement of `e >= 0` is `-e - 1 >= 0`. That of an equality, or of a
+  // conjunction of constraints, is a union: not representable here.
+  if (set.getNumConstraints() != 1 || set.isEq(0))
+    return failure();
+  AffineExpr complement = -set.getConstraint(0) - 1;
+  IntegerSet complementSet =
+      IntegerSet::get(set.getNumDims(), set.getNumSymbols(), complement,
+                      /*eqFlags=*/false);
+  SmallVector<Value> operands(ifOp.getOperands());
+  canonicalizeSetAndOperands(&complementSet, &operands);
+
+  // A semi-affine condition has no flattened form.
+  FailureOr<FlatAffineValueConstraints> cst =
+      FlatAffineValueConstraints::create(complementSet, operands);
+  if (failed(cst))
+    return failure();
+
+  mergeAndAlignVarsWithOther(0, &*cst);
+  append(*cst);
+  return success();
+}
+
 LogicalResult FlatAffineValueConstraints::addBound(BoundType type, unsigned pos,
                                                    AffineMap boundMap,
                                                    ValueRange boundOperands) {
