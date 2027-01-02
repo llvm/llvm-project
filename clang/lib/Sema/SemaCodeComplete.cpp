@@ -6691,7 +6691,11 @@ QualType SemaCodeCompletion::ProduceConstructorSignatureHelp(
     OverloadCandidateSet CandidateSet(Loc,
                                       OverloadCandidateSet::CSK_CodeCompletion);
     for (NamedDecl *C : SemaRef.LookupConstructors(CRD)) {
-      if (auto *FD = dyn_cast<FunctionDecl>(C)) {
+      NamedDecl *Target = C;
+      if (auto *Shadow = dyn_cast<ConstructorUsingShadowDecl>(C))
+        Target = Shadow->getTargetDecl();
+
+      if (auto *FD = dyn_cast_or_null<FunctionDecl>(Target)) {
         // FIXME: we can't yet provide correct signature help for initializer
         //        list constructors, so skip them entirely.
         if (Braced && getLangOpts().CPlusPlus &&
@@ -6702,7 +6706,7 @@ QualType SemaCodeCompletion::ProduceConstructorSignatureHelp(
             /*SuppressUserConversions=*/false,
             /*PartialOverloading=*/true,
             /*AllowExplicit*/ true);
-      } else if (auto *FTD = dyn_cast<FunctionTemplateDecl>(C)) {
+      } else if (auto *FTD = dyn_cast<FunctionTemplateDecl>(Target)) {
         if (Braced && getLangOpts().CPlusPlus &&
             SemaRef.isInitListConstructor(FTD->getTemplatedDecl()))
           continue;

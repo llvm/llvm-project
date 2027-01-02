@@ -447,3 +447,22 @@ namespace dependent_auto_paren_init{
     // RUN: %clang_cc1 -fsyntax-only -code-completion-at=%s:445:7 %s
   }
 }
+
+namespace inherit_class_constructor{
+  struct Base {
+    Base(int width, int height);
+    template <typename T>
+    Base(T value, int scale);
+  };
+  struct Derived : Base {
+    using Base::Base;
+  };
+  Derived d(1, 2);
+  // RUN: %clang_cc1 -fsyntax-only -code-completion-at=%s:%(line-1):13 %s -o - | FileCheck -check-prefix=CHECK-INHERIT-CLASS %s
+  // CHECK-INHERIT-CLASS: OVERLOAD: Base(<#int width#>, int height)
+  // CHECK-INHERIT-CLASS: OVERLOAD: Base(<#const Base &#>)
+  // CHECK-INHERIT-CLASS: OVERLOAD: Base(<#Base &&#>)
+  // CHECK-INHERIT-CLASS: OVERLOAD: Derived(<#const Derived &#>)
+  // CHECK-INHERIT-CLASS: OVERLOAD: Derived(<#Derived &&#>)
+  // CHECK-INHERIT-CLASS: OVERLOAD: Base(<#T value#>, int scale)
+}
