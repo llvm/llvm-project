@@ -16,7 +16,6 @@
 #include "M68kSubtarget.h"
 
 #include "llvm/BinaryFormat/ELF.h"
-#include "llvm/IR/DataLayout.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/GlobalVariable.h"
 #include "llvm/MC/MCContext.h"

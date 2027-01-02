@@ -19,7 +19,6 @@
 #include "llvm/CodeGen/ScheduleDAGMutation.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include <algorithm>
-#include <array>
 #include <initializer_list>
 #include <memory>
 
