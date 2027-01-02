@@ -108,5 +108,18 @@ void test_incidental(void) { not_marked_inline(); }
 // CHECK: note: inlined by function 'test_incidental'
 // CHECK-NOT: :{{.*}}: note: inlined by function 'test_incidental'
 
+// Outer always_inline inlined before inner function.
+[[gnu::warning("always_inline outer")]]
+void __warn_always_outer(void);
+
+static inline void ai_inner(void) { __warn_always_outer(); }
+[[gnu::always_inline]] static void ai_middle(void) { ai_inner(); }
+
+void test_always_inline_outer(void) { ai_middle(); }
+// CHECK: warning: call to '__warn_always_outer' declared with 'warning' attribute: always_inline outer
+// CHECK: note: called by function 'ai_inner'
+// CHECK: :116:{{.*}}: note: inlined by function 'ai_middle'
+// CHECK: :118:{{.*}}: note: inlined by function 'test_always_inline_outer'
+
 // Fallback note should appear (no debug info).
 // CHECK: note: use '-gline-directives-only' (implied by '-g1') or higher for more accurate inlining chain locations
