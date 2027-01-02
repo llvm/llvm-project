@@ -82,17 +82,6 @@ enum class SwiftAsyncFramePointerMode {
   Never,
 };
 
-/// \brief Enumeration value for AMDGPU code object version, which is the
-/// code object version times 100.
-enum CodeObjectVersionKind {
-  COV_None,
-  COV_2 = 200, // Unsupported.
-  COV_3 = 300, // Unsupported.
-  COV_4 = 400,
-  COV_5 = 500,
-  COV_6 = 600,
-};
-
 class TargetOptions {
 public:
   TargetOptions()

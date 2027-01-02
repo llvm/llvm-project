@@ -399,6 +399,32 @@ namespace llvm {
     Dispatch = 2,
   };
 
+  /// Enumeration value for AMDGPU code object version, which is the
+  /// code object version times 100.
+  enum CodeObjectVersionKind {
+    COV_None,
+    COV_2 = 200, // Unsupported.
+    COV_3 = 300, // Unsupported.
+    COV_4 = 400,
+    COV_5 = 500,
+    COV_6 = 600,
+  };
+
+  enum class EmitDwarfUnwindType {
+    Always,          // Always emit dwarf unwind
+    NoCompactUnwind, // Only emit if compact unwind isn't available
+    DwarfOnly,       // Force compact unwind to reference DWARF
+    Default,         // Default behavior is based on the target
+  };
+
+  // For ELF targets, whether to adjust relocations referencing eligible local
+  // symbols to use section symbols.
+  enum class RelocSectionSymType {
+    All,      // For all eligible local symbols (default)
+    Internal, // For .L symbols
+    None,     // Never use section symbols
+  };
+
   } // namespace llvm
 
 #endif
