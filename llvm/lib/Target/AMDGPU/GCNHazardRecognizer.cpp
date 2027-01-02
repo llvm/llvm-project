@@ -1757,49 +1757,42 @@ int GCNHazardRecognizer::checkVALUHazards(MachineInstr *VALU) const {
       return MI.modifiesRegister(UseReg, TRI);
     };
 
-    for (const MachineOperand &Use : VALU->explicit_uses()) {
+    for (const MachineOperand &Use : VALU->uses()) {
       if (!Use.isReg())
         continue;
-
+      if (Use.isDef())
+        continue;
       UseReg = Use.getReg();
-      if (TRI->isSGPRReg(MRI, UseReg)) {
+
+      int WaitStates = VALUWriteSGPRVALUReadWaitstates;
+      bool SpecialCase = false;
+      switch (VALU->getOpcode()) {
+      case AMDGPU::V_READLANE_B32:
+      case AMDGPU::V_READFIRSTLANE_B32: {
+        if (&Use == TII.getNamedOperand(*VALU, AMDGPU::OpName::src0)) {
+          WaitStates = VALUWriteVGPRReadlaneRead;
+          SpecialCase = true;
+          break;
+        }
+        [[fallthrough]];
+      }
+      case AMDGPU::V_WRITELANE_B32: {
+        if (TRI->regsOverlap(UseReg, AMDGPU::EXEC)) {
+          WaitStates = VALUWriteEXECRWLane;
+          SpecialCase = true;
+        }
+        break;
+      }
+      }
+
+      // Explicit SGPR use, or VCC use, or special case.
+      bool IsExplicit = !Use.isImplicit();
+      if ((IsExplicit && TRI->isSGPRReg(MRI, UseReg)) ||
+          TRI->regsOverlap(UseReg, AMDGPU::VCC) || SpecialCase) {
         int WaitStatesNeededForDef =
-            VALUWriteSGPRVALUReadWaitstates -
-            getWaitStatesSince(IsVALUDefSGPRFn,
-                               VALUWriteSGPRVALUReadWaitstates);
+            WaitStates - getWaitStatesSince(IsVALUDefSGPRFn, WaitStates);
         WaitStatesNeeded = std::max(WaitStatesNeeded, WaitStatesNeededForDef);
       }
-    }
-
-    if (VALU->readsRegister(AMDGPU::VCC, TRI)) {
-      UseReg = AMDGPU::VCC;
-      int WaitStatesNeededForDef =
-          VALUWriteSGPRVALUReadWaitstates -
-          getWaitStatesSince(IsVALUDefSGPRFn, VALUWriteSGPRVALUReadWaitstates);
-      WaitStatesNeeded = std::max(WaitStatesNeeded, WaitStatesNeededForDef);
-    }
-
-    switch (VALU->getOpcode()) {
-    case AMDGPU::V_READLANE_B32:
-    case AMDGPU::V_READFIRSTLANE_B32: {
-      MachineOperand *Src = TII.getNamedOperand(*VALU, AMDGPU::OpName::src0);
-      UseReg = Src->getReg();
-      int WaitStatesNeededForDef =
-          VALUWriteVGPRReadlaneRead -
-          getWaitStatesSince(IsVALUDefSGPRFn, VALUWriteVGPRReadlaneRead);
-      WaitStatesNeeded = std::max(WaitStatesNeeded, WaitStatesNeededForDef);
-    }
-      [[fallthrough]];
-    case AMDGPU::V_WRITELANE_B32: {
-      UseReg = AMDGPU::EXEC;
-      int WaitStatesNeededForDef =
-          VALUWriteEXECRWLane -
-          getWaitStatesSince(IsVALUDefSGPRFn, VALUWriteEXECRWLane);
-      WaitStatesNeeded = std::max(WaitStatesNeeded, WaitStatesNeededForDef);
-      break;
-    }
-    default:
-      break;
     }
   }
 
