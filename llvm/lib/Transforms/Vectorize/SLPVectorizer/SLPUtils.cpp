@@ -786,8 +786,8 @@ unsigned getShufflevectorNumGroups(ArrayRef<Value *> VL) {
   if (!all_of(VL, IsaPred<ShuffleVectorInst>))
     return 0;
   auto *SV = cast<ShuffleVectorInst>(VL.front());
-  unsigned SVNumElements =
-      cast<FixedVectorType>(SV->getOperand(0)->getType())->getNumElements();
+  Type *SrcTy = SV->getOperand(0)->getType();
+  unsigned SVNumElements = getNumElements(SrcTy);
   unsigned ShuffleMaskSize = SV->getShuffleMask().size();
   if (SVNumElements % ShuffleMaskSize != 0)
     return 0;
@@ -798,6 +798,9 @@ unsigned getShufflevectorNumGroups(ArrayRef<Value *> VL) {
   for (size_t I = 0, E = VL.size(); I != E; I += GroupSize) {
     auto *SV = cast<ShuffleVectorInst>(VL[I]);
     Value *Src = SV->getOperand(0);
+    // The sources of all lanes are concatenated into one vector.
+    if (Src->getType() != SrcTy)
+      return 0;
     ArrayRef<Value *> Group = VL.slice(I, GroupSize);
     SmallBitVector ExpectedIndex(GroupSize);
     if (!all_of(Group, [&](Value *V) {
