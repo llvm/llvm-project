@@ -8803,11 +8803,6 @@ const SCEV *ScalarEvolution::BackedgeTakenInfo::getSymbolicMax(
                "We should only have known counts for exiting blocks that "
                "dominate latch!");
         ExitCounts.push_back(ExitCount);
-        if (Predicates)
-          append_range(*Predicates, ENT.Predicates);
-
-        assert((Predicates || ENT.hasAlwaysTruePredicate()) &&
-               "Predicate should be always true!");
       }
     }
     if (ExitCounts.empty())
@@ -8815,6 +8810,18 @@ const SCEV *ScalarEvolution::BackedgeTakenInfo::getSymbolicMax(
     else
       SymbolicMax =
           SE->getUMinFromMismatchedTypes(ExitCounts, /*Sequential*/ true);
+  }
+  if (Predicates) {
+    for (const auto &ENT : ExitNotTaken)
+      if (!isa<SCEVCouldNotCompute>(ENT.SymbolicMaxNotTaken))
+        append_range(*Predicates, ENT.Predicates);
+  } else {
+    assert(all_of(ExitNotTaken,
+                  [](const ExitNotTakenInfo &ENT) {
+                    return isa<SCEVCouldNotCompute>(ENT.SymbolicMaxNotTaken) ||
+                           ENT.hasAlwaysTruePredicate();
+                  }) &&
+           "Predicate should be always true!");
   }
   return SymbolicMax;
 }
