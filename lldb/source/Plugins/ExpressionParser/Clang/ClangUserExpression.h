@@ -13,7 +13,6 @@
 #include <vector>
 
 #include "ASTResultSynthesizer.h"
-#include "ASTStructExtractor.h"
 #include "ClangExpressionDeclMap.h"
 #include "ClangExpressionHelper.h"
 #include "ClangExpressionSourceCode.h"
@@ -88,10 +87,6 @@ public:
   private:
     Target &m_target;
     std::unique_ptr<ClangExpressionDeclMap> m_expr_decl_map_up;
-    std::unique_ptr<ASTStructExtractor> m_struct_extractor_up; ///< The class
-                                                               ///that generates
-                                                               ///the argument
-                                                               ///struct layout.
     std::unique_ptr<ASTResultSynthesizer> m_result_synthesizer_up;
     bool m_top_level;
   };

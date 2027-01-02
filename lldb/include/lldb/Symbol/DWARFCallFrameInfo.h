@@ -17,7 +17,6 @@
 #include "lldb/Core/dwarf.h"
 #include "lldb/Symbol/ObjectFile.h"
 #include "lldb/Symbol/UnwindPlan.h"
-#include "lldb/Utility/Flags.h"
 #include "lldb/Utility/RangeMap.h"
 #include "lldb/lldb-private.h"
 
@@ -161,7 +160,6 @@ private:
 
   ObjectFile &m_objfile;
   lldb::SectionSP m_section_sp;
-  Flags m_flags = 0;
   cie_map_t m_cie_map;
 
   DataExtractor m_cfi_data;

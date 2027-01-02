@@ -155,7 +155,6 @@ private:
       VMRangeToFileOffset;
 
   lldb::ModuleSP m_core_module_sp;
-  std::string m_dyld_plugin_name;
 
   // True if m_thread_contexts contains valid entries
   bool m_thread_data_valid = false;

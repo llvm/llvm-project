@@ -10,7 +10,6 @@
 #define LLDB_SOURCE_PLUGINS_PLATFORM_AIX_PLATFORMAIX_H
 
 #include "Plugins/Platform/POSIX/PlatformPOSIX.h"
-#include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
 
 namespace lldb_private::platform_aix {
 
@@ -55,9 +54,6 @@ public:
   CompilerType GetSiginfoType(const llvm::Triple &triple) override;
 
   std::vector<ArchSpec> m_supported_architectures;
-
-private:
-  std::unique_ptr<TypeSystemClang> m_type_system_up;
 };
 
 } // namespace lldb_private::platform_aix

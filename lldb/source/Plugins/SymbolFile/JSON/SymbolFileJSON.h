@@ -102,8 +102,6 @@ public:
 
 private:
   lldb::addr_t GetBaseFileAddress();
-
-  std::vector<std::pair<uint64_t, std::string>> m_symbols;
 };
 } // namespace lldb_private
 

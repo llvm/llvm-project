@@ -64,9 +64,6 @@ private:
   // The filesystem to use for realpath'ing.
   llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> m_fs;
 
-  // The optional Target instance to gather statistics.
-  lldb::TargetWP m_target;
-
   // Statistics that we temprarily hold here, to be gathered into TargetStats
   uint32_t m_source_realpath_attempt_count = 0;
   uint32_t m_source_realpath_compatible_count = 0;
