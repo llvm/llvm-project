@@ -203,6 +203,10 @@ public:
   bool isLSRCostLess(const TargetTransformInfo::LSRCost &C1,
                      const TargetTransformInfo::LSRCost &C2) const override;
   bool canMacroFuseCmp() const override;
+  bool enableOrderedReductions() const override {
+    return ST->hasAVX2() && ST->hasFastOrderedReductions();
+  }
+  bool preferLatencyCostForOrderedReductions() const override { return true; }
   bool
   isLegalMaskedLoad(Type *DataType, Align Alignment, unsigned AddressSpace,
                     TTI::MaskKind MaskKind =
