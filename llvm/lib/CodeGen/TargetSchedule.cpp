@@ -151,17 +151,43 @@ static unsigned findDefIdx(const MachineInstr *MI, unsigned DefOperIdx) {
 /// Find the use index of this operand. This is independent of the instruction's
 /// def operands.
 ///
-/// Note that uses are not determined by the operand's isUse property, which
-/// is simply the inverse of isDef. Here we consider any readsReg operand to be
-/// a "use". The machine model allows an operand to be both a Def and Use.
+/// This function should mimic InstrBuilder::populateReads, which is used by
+/// llvm-mca. Return the index used by ReadAdvance. The model describes what the
+/// hardware reads, so the index does not depend on the operands' flags.
+/// Explicit uses first, immediates included, then implicit uses, then variadic.
 static unsigned findUseIdx(const MachineInstr *MI, unsigned UseOperIdx) {
-  unsigned UseIdx = 0;
-  for (unsigned i = 0; i != UseOperIdx; ++i) {
-    const MachineOperand &MO = MI->getOperand(i);
-    if (MO.isReg() && MO.readsReg() && !MO.isDef())
-      ++UseIdx;
+  const MCInstrDesc &MCDesc = MI->getDesc();
+  const unsigned NumExplicitOperands = MCDesc.getNumOperands();
+  const unsigned NumImplicitUses = MCDesc.implicit_uses().size();
+  const unsigned NumExplicitAndVariadicOperands = MI->getNumExplicitOperands();
+  unsigned NumExplicitUses = NumExplicitOperands - MCDesc.getNumDefs();
+  if (MCDesc.hasOptionalDef())
+    --NumExplicitUses;
+
+  unsigned NumExplicitBefore = 0;
+  unsigned NumVariadicBefore = 0;
+  unsigned NumImplicitBefore = 0;
+  for (unsigned I = 0; I != UseOperIdx; ++I) {
+    const MachineOperand &MO = MI->getOperand(I);
+    if (MO.isReg() && MO.isDef())
+      continue;
+    if (I < NumExplicitOperands) {
+      ++NumExplicitBefore;
+      continue;
+    }
+    if (I < NumExplicitAndVariadicOperands) {
+      ++NumVariadicBefore;
+      continue;
+    }
+    if (MO.isReg())
+      ++NumImplicitBefore;
   }
-  return UseIdx;
+
+  if (UseOperIdx < NumExplicitOperands)
+    return NumExplicitBefore;
+  if (UseOperIdx < NumExplicitAndVariadicOperands)
+    return NumExplicitUses + NumImplicitUses + NumVariadicBefore;
+  return NumExplicitUses + NumImplicitBefore;
 }
 
 // Top-level API for clients that know the operand indices. This doesn't need to
