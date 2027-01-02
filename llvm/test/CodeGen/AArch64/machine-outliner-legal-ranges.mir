@@ -1,0 +1,84 @@
+# RUN: split-file %s %t
+# RUN: llc -mtriple=aarch64 -run-pass=machine-outliner -verify-machineinstrs -stats %t/block-end.mir -o /dev/null 2>&1 | FileCheck %s
+# RUN: llc -mtriple=aarch64 -run-pass=machine-outliner -verify-machineinstrs -stats %t/legal-terminator.mir -o /dev/null 2>&1 | FileCheck %s
+# RUN: llc -mtriple=aarch64 -run-pass=machine-outliner -verify-machineinstrs -stats %t/invisible.mir -o /dev/null 2>&1 | FileCheck %s --check-prefix=INVISIBLE
+# REQUIRES: asserts
+
+# Only the two-instruction range and its separator are mapped.
+# CHECK: 1 machine-outliner - Unoutlinable instructions mapped + number of sentinel values
+# CHECK: 2 machine-outliner - Outlinable instructions mapped
+# CHECK: 1 machine-outliner - Sentinel values inserted during mapping
+# CHECK: 3 machine-outliner - Total number of instructions mapped and saved to mapping vector
+
+#--- block-end.mir
+# The writes to LR and the block boundary separate the remaining ORRs.
+---
+name: block_end
+tracksRegLiveness: true
+machineFunctionInfo:
+  hasRedZone: false
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $lr
+    $w0 = ORRWri $wzr, 1
+    $w1 = ORRWri $wzr, 1
+    $lr = ORRXri $lr, 4
+    $w2 = ORRWri $wzr, 1
+    $lr = ORRXri $lr, 4
+    $w3 = ORRWri $wzr, 1
+
+  bb.1:
+    liveins: $lr
+    $w4 = ORRWri $wzr, 1
+    $lr = ORRXri $lr, 4
+    RET undef $lr
+...
+
+#--- legal-terminator.mir
+# Each call ends a range. Only the second call has a legal predecessor.
+--- |
+  declare void @callee()
+  define void @legal_terminator() { unreachable }
+...
+---
+name: legal_terminator
+tracksRegLiveness: true
+machineFunctionInfo:
+  hasRedZone: false
+body: |
+  bb.0:
+    BL @callee, csr_aarch64_aapcs, implicit-def $lr, implicit $sp
+    $w0 = ORRWri $wzr, 1
+    BL @callee, csr_aarch64_aapcs, implicit-def $lr, implicit $sp
+    $w1 = ORRWri $wzr, 1
+    $lr = ORRXri $lr, 4
+    RET undef $lr
+...
+
+#--- invisible.mir
+# IMPLICIT_DEF neither splits a legal range nor adds a second separator
+# between the two ranges.
+# INVISIBLE: 2 machine-outliner - Unoutlinable instructions mapped + number of sentinel values
+# INVISIBLE: 2 machine-outliner - Non-debug invisible instructions skipped during mapping
+# INVISIBLE: 5 machine-outliner - Outlinable instructions mapped
+# INVISIBLE: 1 machine-outliner - Sentinel values inserted during mapping
+# INVISIBLE: 7 machine-outliner - Total number of instructions mapped and saved to mapping vector
+---
+name: invisible
+tracksRegLiveness: true
+machineFunctionInfo:
+  hasRedZone: false
+body: |
+  bb.0:
+    liveins: $lr
+    $w0 = ORRWri $wzr, 1
+    $w9 = IMPLICIT_DEF
+    $w1 = ORRWri $wzr, 1
+    $lr = ORRXri $lr, 4
+    $w9 = IMPLICIT_DEF
+    $lr = ORRXri $lr, 4
+    $w2 = ORRWri $wzr, 1
+    $w3 = ORRWri $wzr, 1
+    RET undef $lr
+...
