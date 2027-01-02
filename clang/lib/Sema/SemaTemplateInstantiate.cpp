@@ -2328,9 +2328,14 @@ TemplateInstantiator::TransformTemplateParmRefExpr(DeclRefExpr *E,
     PackIndex = SemaRef.getPackIndex(Arg);
     Arg = SemaRef.getPackSubstitutedTemplateArgument(Arg);
   }
-  return SemaRef.BuildSubstNonTypeTemplateParmExpr(
+  ExprResult Result = SemaRef.BuildSubstNonTypeTemplateParmExpr(
       AssociatedDecl, NTTP->getPosition(), ParamType, E->getLocation(), Arg,
       PackIndex, Final);
+  if (Result.isUsable() && Arg.getKind() == TemplateArgument::StructuralValue &&
+      SemaRef.isImmediateEscalatingContext() &&
+      Arg.getAsStructuralValue().isConstevalOnly())
+    SemaRef.ExprEvalContexts.back().ReferenceToConsteval.insert(Result.get());
+  return Result;
 }
 
 const AnnotateAttr *

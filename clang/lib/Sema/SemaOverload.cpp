@@ -16325,7 +16325,8 @@ ExprResult Sema::BuildCallToMemberFunction(Scope *S, Expr *MemExprE,
     if (CheckOtherCall(call, proto))
       return ExprError();
 
-    return MaybeBindToTemporary(call);
+    return CheckForImmediateInvocation(MaybeBindToTemporary(call),
+                                       call->getDirectCallee());
   }
 
   // We only try to build a recovery expr at this level if we can preserve

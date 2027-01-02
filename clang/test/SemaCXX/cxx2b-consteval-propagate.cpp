@@ -1,21 +1,23 @@
-// RUN: %clang_cc1 -std=c++2a -Wno-unused-value %s -verify
-// RUN: %clang_cc1 -std=c++2a -Wno-unused-value %s -verify -fexperimental-new-constant-interpreter
-// RUN: %clang_cc1 -std=c++2b -Wno-unused-value %s -verify
-// RUN: %clang_cc1 -std=c++2b -Wno-unused-value %s -verify -fexperimental-new-constant-interpreter
-// RUN: %clang_cc1 -std=c++2b -Wno-unused-value %s -verify -fdelayed-template-parsing
+// RUN: %clang_cc1 -std=c++2a -Wno-unused-value %s -verify=expected,cxx20
+// RUN: %clang_cc1 -std=c++2a -Wno-unused-value %s -verify=expected,cxx20 -fexperimental-new-constant-interpreter
+// RUN: %clang_cc1 -std=c++2b -Wno-unused-value %s -verify=expected,cxx23
+// RUN: %clang_cc1 -std=c++2b -Wno-unused-value %s -verify=expected,cxx23 -fexperimental-new-constant-interpreter
+// RUN: %clang_cc1 -std=c++2b -Wno-unused-value %s -verify=expected,cxx23 -fdelayed-template-parsing
 
 consteval int id(int i) { return i; }
 constexpr char id(char c) { return c; }
 
 template <typename T>
-constexpr int f(T t) { // expected-note {{declared here}}
+constexpr int f(T t) { // cxx20-note {{declared here}} \
+                       // cxx23-note {{the address of immediate function 'f<int>' is a consteval-only value}}
     return t + id(t);  // expected-note 2{{'f<int>' is an immediate function because its body contains a call to a consteval function 'id' and that call is not a constant expression}}
 }
 
 namespace examples {
 
 auto a = &f<char>; // ok, f<char> is not an immediate function
-auto b = &f<int>;  // expected-error {{cannot take address of immediate function 'f<int>' outside of an immediate invocation}}
+auto b = &f<int>;  // cxx20-error {{cannot take address of immediate function 'f<int>' outside of an immediate invocation}} \
+                   // cxx23-error {{non-constexpr variable 'b' cannot be initialized with a consteval-only value}}
 
 static_assert(f(3) == 6); // ok
 
@@ -653,11 +655,11 @@ template <typename T> struct X {
 static_assert(X<int>::a == 2);
 const void *p = &X<int>::b;
 
-int n = 1;
+int n = 1; // #n
 struct NotConstant {
-  static inline int g = plus1_ptr()(n); // expected-error {{call to consteval function 'static_data_member::plus1_ptr' is not a constant expression}} \
-                                        // expected-note {{pointer to a consteval declaration is not a constant expression}} \
-                                        // expected-note@#plus1 {{declared here}}
+  static inline int g = plus1_ptr()(n); // expected-error {{call to consteval function 'static_data_member::plus1' is not a constant expression}} \
+                                        // expected-note {{read of non-const variable 'n' is not allowed in a constant expression}} \
+                                        // expected-note@#n {{declared here}}
 };
 
 struct Other { static int x; };

@@ -1,4 +1,4 @@
-// RUN: %clang_cc1 -std=c++23 -fsyntax-only -Wno-unused %s -verify=cxx20-cxx26
+// RUN: %clang_cc1 -std=c++23 -fsyntax-only -Wno-unused %s -verify=cxx23,cxx20-cxx26
 // RUN: %clang_cc1 -std=c++20 -fsyntax-only -Wno-unused %s -verify=cxx20,cxx20-cxx26
 // RUN: %clang_cc1 -std=c++17 -fsyntax-only -Wno-unused %s -verify=precxx20,cxx11-cxx17
 // RUN: %clang_cc1 -std=c++14 -fsyntax-only -Wno-unused %s -verify=precxx20,cxx11-cxx17
@@ -51,11 +51,13 @@ CONSTEXPR11 bool f1(T i) {  // #f1
 }
 
 bool(&fp1)(int) = f1<int>;
-// cxx20-cxx26-error@-1 {{cannot take address of immediate function 'f1<int>' outside of an immediate invocation}}
-//   cxx20-cxx26-note@#f1 {{declared here}}
+// cxx20-error@-1 {{cannot take address of immediate function 'f1<int>' outside of an immediate invocation}}
+//   cxx20-note@#f1 {{declared here}}
+// cxx23-error@-3 {{non-constexpr variable 'fp1' cannot be initialized with a consteval-only value}}
+//   cxx23-note@#f1 {{the address of immediate function 'f1<int>' is a consteval-only value}}
 //   cxx20-cxx26-note@#f1-consteval-call {{'f1<int>' is an immediate function because its body contains a call to a consteval function '__builtin_is_within_lifetime' and that call is not a constant expression}}
 // precxx20-error@#f1-consteval-call {{use of undeclared identifier '__builtin_is_within_lifetime'}}
-//   precxx20-note@-5 {{in instantiation of function template specialization 'f1<int>' requested here}}
+//   precxx20-note@-7 {{in instantiation of function template specialization 'f1<int>' requested here}}
 #else
 void f1(int i) {
   __builtin_is_within_lifetime(&i);

@@ -221,20 +221,3 @@ consteval bool f() {
   return true;
 }
 static_assert(f());
-
-// Check that it is a consteval (and consteval-propagating) function
-// (i.e., taking the address of below will fail because it will be an immediate function)
-template <typename T>
-constexpr void does_escalate(T p) {
-  (void)std::is_within_lifetime(p);
-}
-template <typename T, void (*)(T) = &does_escalate<T>>
-constexpr bool check_escalated(int) {
-  return false;
-}
-template <typename T>
-constexpr bool check_escalated(long) {
-  return true;
-}
-static_assert(check_escalated<int*>(0), "");
-static_assert(check_escalated<void*>(0), "");

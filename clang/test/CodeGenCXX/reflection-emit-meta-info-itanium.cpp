@@ -2,6 +2,6 @@
 // RUN:   -emit-llvm -o - %s -verify
 
 int main() {
-  (void)(^^int); // expected-error {{cannot compile this scalar expression yet}}
+  (void)(^^int); // expected-error {{reflection cannot be used outside of an immediate function context}}
   return 0;
 }

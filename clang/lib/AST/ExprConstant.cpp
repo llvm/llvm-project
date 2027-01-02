@@ -2305,14 +2305,6 @@ static bool CheckLValueConstantExpression(EvalInfo &Info, SourceLocation Loc,
     }
   }
 
-  if (auto *FD = dyn_cast_or_null<FunctionDecl>(BaseVD);
-      FD && FD->isImmediateFunction()) {
-    Info.FFDiag(Loc, diag::note_consteval_address_accessible)
-        << !Type->isAnyPointerType();
-    Info.Note(FD->getLocation(), diag::note_declared_at);
-    return false;
-  }
-
   // Check that the object is a global. Note that the fake 'this' object we
   // manufacture when checking potential constant expressions is conservatively
   // assumed to be global here.
@@ -2460,11 +2452,6 @@ static bool CheckMemberPointerConstantExpression(EvalInfo &Info,
   const auto *FD = dyn_cast_or_null<CXXMethodDecl>(Member);
   if (!FD)
     return true;
-  if (FD->isImmediateFunction()) {
-    Info.FFDiag(Loc, diag::note_consteval_address_accessible) << /*pointer*/ 0;
-    Info.Note(FD->getLocation(), diag::note_declared_at);
-    return false;
-  }
   return isForManglingOnly(Kind) || FD->isVirtual() ||
          !FD->hasAttr<DLLImportAttr>();
 }
@@ -8613,6 +8600,8 @@ static bool checkBitCastConstexprEligibilityType(SourceLocation Loc,
     return diag(2);
   if (Ty.isVolatileQualified())
     return diag(3);
+  if (Ty->isMetaInfoType())
+    return diag(5);
 
   if (RecordDecl *Record = Ty->getAsRecordDecl()) {
     if (auto *CXXRD = dyn_cast<CXXRecordDecl>(Record)) {
