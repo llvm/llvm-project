@@ -1772,6 +1772,13 @@ struct MinMaxRewriter : public evaluate::rewrite::Identity {
       if (!a) {
         continue;
       }
+      // TODO: A conditional argument (F2023 R1526) isn't an expression, so
+      // it can't be moved into the inner min/max. Leave the reference as it
+      // is, so that the argument isn't lost. Lowering reports a conditional
+      // argument of the update operation as not yet implemented.
+      if (a->isConditionalArg()) {
+        return Id::operator()(std::move(x), f);
+      }
       if (const SomeExpr *e{a->UnwrapExpr()}) {
         if (evaluate::IsSameOrConvertOf(*e, atom_)) {
           atomArg = e;

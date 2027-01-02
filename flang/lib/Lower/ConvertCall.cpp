@@ -16,6 +16,7 @@
 #include "flang/Lower/CUDA.h"
 #include "flang/Lower/ConvertExprToHLFIR.h"
 #include "flang/Lower/ConvertProcedureDesignator.h"
+#include "flang/Lower/ConvertType.h"
 #include "flang/Lower/ConvertVariable.h"
 #include "flang/Lower/CustomIntrinsicCall.h"
 #include "flang/Lower/HlfirIntrinsics.h"
@@ -1178,6 +1179,8 @@ static hlfir::EntityWithAttributes genStmtFunctionRef(
   for (auto [arg, bind] : llvm::zip(details.dummyArgs(), procRef.arguments())) {
     assert(arg && "alternate return in statement function");
     assert(bind && "optional argument in statement function");
+    if (bind->isConditionalArg())
+      TODO(loc, "conditional argument in a statement function reference");
     const auto *expr = bind->UnwrapExpr();
     // TODO: assumed type in statement function, that surprisingly seems
     // allowed, probably because nobody thought of restricting this usage.
@@ -2092,6 +2095,9 @@ void prepareUserCallArguments(
       caller.placeInput(arg, actual);
     } break;
     case PassBy::MutableBox: {
+      if (arg.entity->isConditionalArg())
+        TODO(loc, "conditional argument associated with a POINTER or "
+                  "ALLOCATABLE dummy argument");
       const Fortran::lower::SomeExpr *expr = arg.entity->UnwrapExpr();
       // C709 and C710.
       assert(expr && "cannot pass TYPE(*) to POINTER or ALLOCATABLE");
@@ -2493,8 +2499,14 @@ genIntrinsicRefCore(Fortran::lower::PreparedActualArguments &loweredActuals,
     // computed value that must be placed in memory (logicals are computed as
     // i1, but must be placed in memory as fir.logical).
     auto getActualFortranElementType = [&]() -> mlir::Type {
+      // The consequent-args of a conditional argument all have the same type
+      // (F2023 C1538), so GetArgExpr() gives it.
+      const auto &actualArgs = callContext.procRef.arguments();
+      const std::size_t i = arg.index();
       if (const Fortran::lower::SomeExpr *expr =
-              callContext.procRef.UnwrapArgExpr(arg.index())) {
+              i < actualArgs.size() && actualArgs[i]
+                  ? actualArgs[i]->GetArgExpr()
+                  : nullptr) {
 
         mlir::Type type = converter.genType(*expr);
         return hlfir::getFortranElementType(type);
@@ -3356,6 +3368,250 @@ genIsPresentIfArgMaybeAbsent(mlir::Location loc, hlfir::Entity actual,
       .getResult();
 }
 
+/// Is \p expr a designator of a VOLATILE object? Such a designator is lowered
+/// to a volatile reference.
+static bool isVolatileDesignator(const Fortran::lower::SomeExpr &expr) {
+  std::optional<Fortran::evaluate::DataRef> dataRef =
+      Fortran::evaluate::ExtractDataRef(expr, /*intoSubstring=*/true,
+                                        /*intoComplexPart=*/true);
+  if (!dataRef)
+    return false;
+  // The attribute may be local to the scope that accesses the object.
+  const Fortran::semantics::Symbol &symbol = dataRef->GetFirstSymbol();
+  if (symbol.attrs().test(Fortran::semantics::Attr::VOLATILE) ||
+      symbol.GetUltimate().attrs().test(Fortran::semantics::Attr::VOLATILE))
+    return true;
+  // Semantic analysis only gives an associate name the attribute if its
+  // selector is a whole object that has it. A subobject of a VOLATILE object
+  // is volatile too (F2023 8.5.20 p4).
+  if (const auto *association =
+          symbol.GetUltimate()
+              .detailsIf<Fortran::semantics::AssocEntityDetails>())
+    if (const auto &selector = association->expr())
+      return isVolatileDesignator(*selector);
+  return false;
+}
+
+/// Build the nested fir.if chain of a conditional argument (F2023 R1526),
+/// starting at \p node. A node has a condition, a consequent, and a tail,
+/// which is either the next node or the last consequent.
+///
+/// The chain yields the address of the chosen consequent-arg and not its
+/// value: a variable consequent-arg is itself the actual argument (F2023
+/// 15.5.2.3 p2), so the dummy argument must be associated with its storage.
+/// With \p withPresenceFlag, the chain also yields whether the actual argument
+/// is present.
+///
+/// Generated structure:
+///   %cond = <condition>
+///   %res:2 = fir.if %cond -> (!fir.ref<T>, i1) {
+///     fir.result <consequent-arg address>, <is present>
+///   } else {
+///     <chain of the next node, or last consequent>
+///   }
+static std::pair<mlir::Value, mlir::Value> buildConditionalArgIfChain(
+    mlir::Location loc, fir::FirOpBuilder &builder, CallContext &callContext,
+    mlir::Type resultType, bool withPresenceFlag,
+    const Fortran::evaluate::ActualArgument::ConditionalArg &node) {
+  using Consequent =
+      Fortran::evaluate::ActualArgument::ConditionalArg::Consequent;
+  llvm::SmallVector<mlir::Type, 2> ifResultTypes{resultType};
+  if (withPresenceFlag)
+    ifResultTypes.push_back(builder.getI1Type());
+
+  // Emit a fir.result with the given (address, isPresent) pair.
+  auto genResult = [&](std::pair<mlir::Value, mlir::Value> vals) {
+    llvm::SmallVector<mlir::Value, 2> results{vals.first};
+    if (withPresenceFlag)
+      results.push_back(vals.second);
+    fir::ResultOp::create(builder, loc, results);
+  };
+
+  // Lower a consequent to its (address, isPresent) pair.
+  auto lowerConsequent =
+      [&](const Consequent &cons) -> std::pair<mlir::Value, mlir::Value> {
+    if (!cons) {
+      assert(withPresenceFlag && ".NIL. consequent needs a presence flag");
+      return {builder.genAbsentOp(loc, resultType),
+              builder.createBool(loc, false)};
+    }
+    // The temporaries of a consequent-arg only exist in this region, so their
+    // clean-up must be emitted in this region too.
+    Fortran::lower::StatementContext consStmtCtx;
+    hlfir::Entity entity = Fortran::lower::convertExprToHLFIR(
+        loc, callContext.converter, cons->value(), callContext.symMap,
+        consStmtCtx);
+    if (entity.isMutableBox()) {
+      if (Fortran::evaluate::IsAllocatableOrPointerObject(cons->value()))
+        TODO(loc, "conditional argument with a POINTER or ALLOCATABLE "
+                  "consequent-arg");
+      // Lowering also keeps a descriptor for an object that is neither, such
+      // as a Cray pointee or a coarray. Such a consequent-arg denotes the
+      // object that the descriptor addresses.
+      entity = hlfir::derefPointersAndAllocatables(loc, builder, entity);
+    }
+    mlir::Value addr;
+    mlir::Value isPresent;
+    // Pass the storage of the entity only if the consequent-arg denotes it:
+    // a designator, which may be a subobject of a named constant, or a
+    // reference to a function with a data pointer result. Lowering may also
+    // keep the value of another expression in memory, such as an ALLOCATABLE
+    // function result, and the clean-up below may release that storage.
+    const bool denotesStorage =
+        Fortran::evaluate::IsVariable(cons->value()) ||
+        Fortran::evaluate::ExtractDataRef(cons->value(),
+                                          /*intoSubstring=*/true,
+                                          /*intoComplexPart=*/true);
+    if (entity.isVariable() && denotesStorage) {
+      addr = hlfir::genVariableRawAddress(loc, builder, entity);
+      if (withPresenceFlag)
+        if (std::optional<mlir::Value> maybePresent =
+                genIsPresentIfArgMaybeAbsent(
+                    loc, entity, cons->value(), callContext,
+                    /*passAsAllocatableOrPointer=*/false))
+          isPresent = *maybePresent;
+    } else {
+      // The value of an expression has no storage that outlives the clean-up
+      // below: copy it to a temporary. createTemporary hoists the alloca out
+      // of this region, so the address stays valid after it.
+      mlir::Type eleType = fir::unwrapRefType(resultType);
+      mlir::Value temp = builder.createTemporary(loc, eleType, ".cond.arg.tmp");
+      mlir::Value value = hlfir::loadTrivialScalar(loc, builder, entity);
+      fir::StoreOp::create(builder, loc,
+                           builder.createConvert(loc, eleType, value), temp);
+      addr = temp;
+    }
+    consStmtCtx.finalizeAndReset();
+    if (withPresenceFlag && !isPresent)
+      isPresent = builder.createBool(loc, true);
+    // Among the address types, only fir.ref can be volatile. The address of
+    // an object in an EQUIVALENCE, for example, is a fir.ptr.
+    if (!mlir::isa<fir::ReferenceType>(addr.getType()))
+      addr = builder.createConvert(
+          loc, builder.getRefType(fir::unwrapRefType(resultType)), addr);
+    // The caller chooses the result type before the consequent-args are
+    // lowered. The cast below would drop the volatility of an address whose
+    // consequent-arg it took for nonvolatile.
+    assert((!fir::isa_volatile_type(addr.getType()) ||
+            fir::isa_volatile_type(resultType)) &&
+           "result type misses the volatility of a consequent-arg");
+    return {builder.createConvertWithVolatileCast(loc, resultType, addr),
+            isPresent};
+  };
+
+  // The condition has its own statement context: the condition of an inner
+  // node is evaluated in the else region of the enclosing fir.if, and the
+  // clean-up of its temporaries must be emitted there too.
+  mlir::Value condition;
+  {
+    Fortran::lower::StatementContext condStmtCtx;
+    Fortran::lower::SomeExpr condExpr{Fortran::evaluate::AsGenericExpr(
+        Fortran::common::Clone(node.condition()))};
+    hlfir::EntityWithAttributes condEntity = Fortran::lower::convertExprToHLFIR(
+        loc, callContext.converter, condExpr, callContext.symMap, condStmtCtx);
+    mlir::Value loaded = hlfir::loadTrivialScalar(loc, builder, condEntity);
+    condition = builder.createConvert(loc, builder.getI1Type(), loaded);
+  }
+
+  auto ifOp = builder.genIfOp(loc, ifResultTypes, condition,
+                              /*withElseRegion=*/true);
+  ifOp.genThen([&]() { genResult(lowerConsequent(node.consequent())); });
+  ifOp.genElse([&]() {
+    node.VisitTail(
+        [&](const Fortran::evaluate::ActualArgument::ConditionalArg &inner) {
+          genResult(buildConditionalArgIfChain(
+              loc, builder, callContext, resultType, withPresenceFlag, inner));
+        },
+        [&](const Consequent &terminalCons) {
+          genResult(lowerConsequent(terminalCons));
+        });
+  });
+  auto results = ifOp.getResults();
+  return {results[0], withPresenceFlag ? results[1] : mlir::Value{}};
+}
+
+/// Lower a conditional argument (F2023 R1526) to a fir.if chain that evaluates
+/// the conditions in order (F2023 15.5.2.3 p1) and yields the address of the
+/// chosen consequent-arg.
+///
+/// \p handleDynamicOptional tells whether the dummy argument can be absent at
+/// run time. If it can, a consequent-arg that may be absent, such as an
+/// OPTIONAL dummy argument of the caller (F2023 15.5.2.13 p4), is tested for
+/// presence like any other actual argument. The returned argument has an
+/// isPresent value if the chosen consequent can be .NIL. or such a
+/// consequent-arg.
+static Fortran::lower::PreparedActualArgument lowerConditionalArg(
+    mlir::Location loc,
+    const Fortran::evaluate::ActualArgument::ConditionalArg &condArg,
+    CallContext &callContext, bool handleDynamicOptional) {
+  using Consequent =
+      Fortran::evaluate::ActualArgument::ConditionalArg::Consequent;
+  fir::FirOpBuilder &builder = callContext.getBuilder();
+
+  // F2023 C1538 and C1539: the consequent-args have the same declared type,
+  // kind type parameters, and rank, so the first one gives the type of the
+  // conditional argument.
+  const Fortran::lower::SomeExpr *firstExpr = condArg.FirstNonNilConsequent();
+  assert(firstExpr && "conditional argument without a consequent-arg");
+  mlir::Type eleType = Fortran::lower::translateSomeExprToFIRType(
+      callContext.converter, *firstExpr);
+  // Only scalars of numeric or logical type are supported so far. Their
+  // address is all that argument association needs, and the temporary that
+  // holds the value of an expression of such a type needs no clean-up.
+  if (!fir::isa_trivial(eleType))
+    TODO(loc, "conditional argument that is not a scalar of numeric or "
+              "logical type");
+
+  // .NIL. requires an OPTIONAL dummy argument (F2023 C1540), which is
+  // prepared according to the presence flag.
+  bool withPresenceFlag = condArg.HasNilConsequent();
+  // A VOLATILE consequent-arg makes the address volatile, so that an access
+  // in the caller, such as the copy for a VALUE dummy argument, is volatile.
+  bool isVolatile = false;
+  condArg.ForEachConsequent([&](const Consequent &cons) {
+    if (!cons)
+      return;
+    // A coarray without cosubscripts denotes the object on the executing
+    // image, like any other variable (F2023 5.4.7 p7). A coindexed object is
+    // on another image.
+    if (Fortran::evaluate::ExtractCoarrayRef(cons->value()))
+      TODO(loc, "conditional argument with a coindexed consequent-arg");
+    withPresenceFlag |=
+        handleDynamicOptional &&
+        Fortran::evaluate::MayBePassedAsAbsentOptional(cons->value());
+    isVolatile |= isVolatileDesignator(cons->value());
+  });
+
+  auto [addr, isPresent] = buildConditionalArgIfChain(
+      loc, builder, callContext, fir::ReferenceType::get(eleType, isVolatile),
+      withPresenceFlag, condArg);
+
+  // Declare the chosen storage, so that later passes read its properties from
+  // the declaration instead of guessing them from the fir.if that yields its
+  // address. It can only be absent if the chain has a presence flag. The type
+  // of the address already tells whether it is volatile.
+  fir::FortranVariableFlagsAttr attrs;
+  if (withPresenceFlag)
+    attrs = fir::FortranVariableFlagsAttr::get(
+        builder.getContext(), fir::FortranVariableFlagsEnum::optional);
+  fir::FortranVariableOpInterface chosen = hlfir::genDeclare(
+      loc, builder, fir::ExtendedValue{addr}, ".cond.arg", attrs);
+
+  return Fortran::lower::PreparedActualArgument{
+      hlfir::Entity{chosen},
+      isPresent ? std::optional<mlir::Value>{isPresent} : std::nullopt};
+}
+
+/// Is a consequent-arg of \p condArg a coarray?
+static bool hasCoarrayConsequent(
+    const Fortran::evaluate::ActualArgument::ConditionalArg &condArg) {
+  bool found = false;
+  condArg.ForEachConsequent([&](const auto &cons) {
+    found |= cons && Fortran::evaluate::IsCoarray(cons->value());
+  });
+  return found;
+}
+
 // Lower NEXT/PREVIOUS of an enumeration type (F2023 16.9.151 and 16.9.164).
 static std::optional<hlfir::EntityWithAttributes> genEnumerationNextOrPrevious(
     const Fortran::evaluate::SpecificIntrinsic &intrinsic,
@@ -3370,6 +3626,9 @@ static std::optional<hlfir::EntityWithAttributes> genEnumerationNextOrPrevious(
         parent->getParentOfType<hlfir::ForallOp>())
       TODO(loc, "NEXT/PREVIOUS with STAT= inside FORALL");
   }
+  // A is of enumeration type, which conditional arguments don't support yet.
+  if (!args.empty() && args[0] && args[0]->isConditionalArg())
+    TODO(loc, "conditional argument of enumeration type");
   const Fortran::lower::SomeExpr *argExpr =
       !args.empty() && args[0] ? args[0]->UnwrapExpr() : nullptr;
   assert(argExpr && "NEXT/PREVIOUS requires argument A");
@@ -3397,9 +3656,14 @@ static std::optional<hlfir::EntityWithAttributes> genEnumerationNextOrPrevious(
     loweredActuals.emplace_back(Fortran::lower::PreparedActualArgument{
         arg, /*isPresent=*/std::nullopt});
   }
+  const Fortran::evaluate::ActualArgument *statArg =
+      args.size() > 1 && args[1] ? &*args[1] : nullptr;
   const Fortran::lower::SomeExpr *statExpr =
-      args.size() > 1 && args[1] ? args[1]->UnwrapExpr() : nullptr;
-  if (!statExpr) {
+      statArg ? statArg->UnwrapExpr() : nullptr;
+  if (const auto *condArg = statArg ? statArg->GetConditionalArg() : nullptr) {
+    loweredActuals.emplace_back(lowerConditionalArg(
+        loc, *condArg, callContext, /*handleDynamicOptional=*/true));
+  } else if (!statExpr) {
     loweredActuals.emplace_back(std::nullopt);
   } else if (Fortran::evaluate::HasVectorSubscript(*statExpr)) {
     // Elemental INTENT(OUT): write through each element address (F2023
@@ -3574,6 +3838,14 @@ genIntrinsicRef(const Fortran::evaluate::SpecificIntrinsic *intrinsic,
   Fortran::lower::PreparedActualArguments loweredActuals;
   const fir::IntrinsicArgumentLoweringRules *argLowering =
       intrinsicEntry.getArgumentLoweringRules();
+  // arguments of bitwise comparison functions may not have nsw flag
+  // even if -fno-wrapv is enabled
+  auto isBitwiseComparison = [](const std::string intrinsicName) -> bool {
+    if (intrinsicName == "bge" || intrinsicName == "bgt" ||
+        intrinsicName == "ble" || intrinsicName == "blt")
+      return true;
+    return false;
+  };
   for (const auto &arg : llvm::enumerate(callContext.procRef.arguments())) {
 
     if (!arg.value()) {
@@ -3581,8 +3853,34 @@ genIntrinsicRef(const Fortran::evaluate::SpecificIntrinsic *intrinsic,
       loweredActuals.push_back(std::nullopt);
       continue;
     }
-    if (arg.value()->isConditionalArg())
-      TODO(loc, "lowering conditional arguments to HLFIR");
+    if (const auto *condArg = arg.value()->GetConditionalArg()) {
+      // Without lowering rules, an argument is lowered by value.
+      const fir::ArgLoweringRule argRules =
+          argLowering ? fir::lowerIntrinsicArgumentAs(*argLowering, arg.index())
+                      : fir::ArgLoweringRule{fir::LowerIntrinsicArgAs::Value,
+                                             /*handleDynamicOptional=*/false};
+      // The descriptor of an argument gets its corank from the argument's
+      // expression (see genIntrinsicRefCore), which a conditional argument
+      // doesn't have.
+      if (argRules.lowerAs == fir::LowerIntrinsicArgAs::Box &&
+          hasCoarrayConsequent(*condArg))
+        TODO(loc, "conditional argument with a coarray consequent-arg as an "
+                  "argument of an intrinsic that requires a descriptor");
+      // As for an expression, a consequent-arg may only be absent at run time
+      // where the intrinsic argument is lowered as dynamically optional, and
+      // the argument of a bitwise comparison gets no nsw flag.
+      mlir::arith::IntegerOverflowFlags iofBackup{};
+      if (isBitwiseComparison(callContext.getProcedureName())) {
+        iofBackup = callContext.getBuilder().getIntegerOverflowFlags();
+        callContext.getBuilder().setIntegerOverflowFlags(
+            mlir::arith::IntegerOverflowFlags::none);
+      }
+      loweredActuals.push_back(lowerConditionalArg(
+          loc, *condArg, callContext, argRules.handleDynamicOptional));
+      if (isBitwiseComparison(callContext.getProcedureName()))
+        callContext.getBuilder().setIntegerOverflowFlags(iofBackup);
+      continue;
+    }
     auto *expr =
         Fortran::evaluate::UnwrapExpr<Fortran::lower::SomeExpr>(arg.value());
     if (!expr) {
@@ -3606,15 +3904,7 @@ genIntrinsicRef(const Fortran::evaluate::SpecificIntrinsic *intrinsic,
           hlfir::Entity{*var}, /*isPresent=*/std::nullopt});
       continue;
     }
-    // arguments of bitwise comparison functions may not have nsw flag
-    // even if -fno-wrapv is enabled
     mlir::arith::IntegerOverflowFlags iofBackup{};
-    auto isBitwiseComparison = [](const std::string intrinsicName) -> bool {
-      if (intrinsicName == "bge" || intrinsicName == "bgt" ||
-          intrinsicName == "ble" || intrinsicName == "blt")
-        return true;
-      return false;
-    };
     if (isBitwiseComparison(callContext.getProcedureName())) {
       iofBackup = callContext.getBuilder().getIntegerOverflowFlags();
       callContext.getBuilder().setIntegerOverflowFlags(
@@ -3656,6 +3946,91 @@ genIntrinsicRef(const Fortran::evaluate::SpecificIntrinsic *intrinsic,
   return result;
 }
 
+/// Does \p procRef have a conditional argument (F2023 R1526)?
+static bool hasConditionalArg(const Fortran::evaluate::ProcedureRef &procRef) {
+  return llvm::any_of(procRef.arguments(), [](const auto &arg) {
+    return arg && arg->isConditionalArg();
+  });
+}
+
+/// Stop on a reference to an intrinsic procedure whose conditional argument
+/// (F2023 R1526) lowering can't handle yet.
+static void checkConditionalArgsOfIntrinsic(
+    mlir::Location loc, llvm::StringRef name,
+    const Fortran::evaluate::ProcedureRef &procRef) {
+  if (!hasConditionalArg(procRef))
+    return;
+  using Fortran::common::TypeCategory;
+  using Fortran::evaluate::DynamicType;
+  const Fortran::evaluate::ActualArguments &args = procRef.arguments();
+  auto isConditional = [&](std::size_t index) {
+    return index < args.size() && args[index] &&
+           args[index]->isConditionalArg();
+  };
+
+  // With DIM=, the result has one dimension less than ARRAY. Without it, the
+  // result is a vector with one element for each dimension of ARRAY. Shape
+  // analysis takes a conditional DIM= for an absent one, so the shape that it
+  // gives for an array result is wrong. The result is a scalar if ARRAY has
+  // rank one.
+  // TODO: remove when evaluate::GetShape() handles a conditional DIM=.
+  if ((name == "maxloc" || name == "minloc" || name == "findloc") &&
+      isConditional(name == "findloc" ? 2 : 1) && args[0] &&
+      args[0]->Rank() > 1)
+    TODO(loc, "conditional argument as DIM= of MAXLOC, MINLOC or FINDLOC");
+
+  // Semantic analysis doesn't fold a reference that has a conditional
+  // argument. Folding also gives a BOZ literal constant the type that its
+  // dummy argument needs, and it converts the arguments of the functions
+  // below to the types that their lowering relies on. So such a reference
+  // can only be lowered if no argument needs a conversion.
+  // TODO: convert the arguments in lowering.
+  auto isBOZ = [](const std::optional<Fortran::evaluate::ActualArgument> &arg) {
+    const Fortran::lower::SomeExpr *expr = arg ? arg->UnwrapExpr() : nullptr;
+    return expr &&
+           std::holds_alternative<Fortran::evaluate::BOZLiteralConstant>(
+               expr->u);
+  };
+  // Does an argument have a type that \p isExpected rejects?
+  auto hasArgToConvert =
+      [&](llvm::function_ref<bool(const DynamicType &)> isExpected) {
+        return llvm::any_of(args, [&](const auto &arg) {
+          const std::optional<DynamicType> type =
+              arg ? arg->GetType() : std::nullopt;
+          return type && !isExpected(*type);
+        });
+      };
+  const std::optional<DynamicType> resultType = procRef.proc().GetType();
+  bool needsConversion = llvm::any_of(args, isBOZ);
+  if (name == "cmplx") {
+    // CMPLX of a COMPLEX becomes a conversion.
+    needsConversion |= hasArgToConvert([](const DynamicType &type) {
+      return type.category() != TypeCategory::Complex;
+    });
+  } else if (name == "bessel_jn" || name == "bessel_yn") {
+    // The orders become INTEGER(4), which the runtime functions take.
+    const DynamicType int4{TypeCategory::Integer, 4};
+    needsConversion |= hasArgToConvert([&](const DynamicType &type) {
+      return type.category() != TypeCategory::Integer ||
+             int4.IsTkCompatibleWith(type);
+    });
+  } else if (name == "dim" || name == "iand" || name == "ieor" ||
+             name == "ior" || name == "max" || name == "min" || name == "mod" ||
+             name == "modulo" ||
+             (name == "sign" && resultType &&
+              resultType->category() == TypeCategory::Integer)) {
+    // The arguments get the type and kind of the result. Their kinds may
+    // differ as an extension and, for B of SIGN, by the standard. SIGN of a
+    // REAL isn't in this list: its lowering converts the arguments.
+    needsConversion |= hasArgToConvert([&](const DynamicType &type) {
+      return resultType && resultType->IsTkCompatibleWith(type);
+    });
+  }
+  if (needsConversion)
+    TODO(loc, "conditional argument of intrinsic " + llvm::Twine(name.upper()) +
+                  " when an argument requires a type conversion");
+}
+
 static std::optional<hlfir::EntityWithAttributes>
 genIntrinsicRef(const Fortran::evaluate::SpecificIntrinsic *intrinsic,
                 CallContext &callContext) {
@@ -3663,6 +4038,8 @@ genIntrinsicRef(const Fortran::evaluate::SpecificIntrinsic *intrinsic,
   auto &converter = callContext.converter;
   if (intrinsic && (intrinsic->name == "next" || intrinsic->name == "previous"))
     return genEnumerationNextOrPrevious(*intrinsic, callContext);
+  if (intrinsic)
+    checkConditionalArgsOfIntrinsic(loc, intrinsic->name, callContext.procRef);
   if (intrinsic && Fortran::lower::intrinsicRequiresCustomOptionalHandling(
                        callContext.procRef, *intrinsic, converter)) {
     if (callContext.isElementalProcWithArrayArgs())
@@ -3673,8 +4050,19 @@ genIntrinsicRef(const Fortran::evaluate::SpecificIntrinsic *intrinsic,
       fir::lookupIntrinsicHandler(callContext.getBuilder(),
                                   callContext.getProcedureName(),
                                   callContext.resultType);
-  if (!intrinsicEntry)
+  if (!intrinsicEntry) {
+    // Semantic analysis rewrites a reference to a function such as INT or
+    // AMAX1 into a conversion or into a reference to another function, so
+    // lowering has no handler for it. It leaves a reference that has a
+    // conditional argument (F2023 R1526) as it is.
+    // TODO: lower such a reference.
+    if (callContext.resultType && hasConditionalArg(callContext.procRef))
+      TODO(loc,
+           "conditional argument of intrinsic " +
+               llvm::Twine(
+                   llvm::StringRef(callContext.getProcedureName()).upper()));
     fir::crashOnMissingIntrinsic(loc, callContext.getProcedureName());
+  }
   return genIntrinsicRef(intrinsic, *intrinsicEntry, callContext);
 }
 
@@ -3703,6 +4091,21 @@ static bool mapOpenACCDeviceBindings(const Fortran::lower::SomeExpr &expr,
   for (const Fortran::semantics::Symbol &symbol :
        Fortran::evaluate::GetSymbolVector(expr))
     found |= symMap.copyDeviceBindingToCurrentScope(symbol);
+  return found;
+}
+
+/// Does a variable consequent-arg of \p condArg denote an object that is
+/// mapped by an enclosing structured OpenACC data construct?
+static bool hasOpenACCDeviceBinding(
+    const Fortran::evaluate::ActualArgument::ConditionalArg &condArg,
+    Fortran::lower::SymMap &symMap) {
+  bool found = false;
+  condArg.ForEachConsequent([&](const auto &cons) {
+    if (cons && Fortran::evaluate::IsVariable(cons->value()))
+      for (const Fortran::semantics::Symbol &symbol :
+           Fortran::evaluate::GetSymbolVector(cons->value()))
+        found |= static_cast<bool>(symMap.lookupDeviceSymbol(symbol));
+  });
   return found;
 }
 
@@ -3789,8 +4192,20 @@ genProcedureRef(CallContext &callContext) {
            Fortran::lower::CallerInterface>::PassedEntity &arg :
        caller.getPassedArguments())
     if (const auto *actual = arg.entity) {
-      if (actual->isConditionalArg())
-        TODO(loc, "lowering conditional arguments to HLFIR");
+      if (const auto *condArg = actual->GetConditionalArg()) {
+        // Inside an OpenACC data construct, a variable that is associated
+        // with a CUDA DEVICE dummy argument denotes its device copy (see
+        // below). A consequent-arg doesn't yet.
+        if (!isKernelLaunch && isCUDADeviceDummy(arg.characteristics) &&
+            !Fortran::lower::isInsideOpenACCComputeConstruct(builder) &&
+            hasOpenACCDeviceBinding(*condArg, callContext.symMap))
+          TODO(loc, "conditional argument associated with a CUDA DEVICE "
+                    "dummy argument inside an OpenACC data construct");
+        loweredActuals.push_back(
+            lowerConditionalArg(loc, *condArg, callContext,
+                                /*handleDynamicOptional=*/arg.isOptional()));
+        continue;
+      }
       const auto *expr = actual->UnwrapExpr();
       if (!expr) {
         // TYPE(*) actual argument.
@@ -3945,6 +4360,18 @@ std::optional<hlfir::EntityWithAttributes> Fortran::lower::convertCallToHLFIR(
     // Non elemental calls inside a where-assignment-stmt must be executed
     // exactly once without mask control. Lower them in a special region so that
     // this can be enforced whenscheduling forall/where expression evaluations.
+    //
+    // The scheduling only looks for hlfir.exactly_once among the operations
+    // of the masked expression region itself. A call that is lowered inside
+    // another operation of that region, such as the fir.if that chooses a
+    // consequent of a conditional argument (F2023 R1526) or a branch of a
+    // conditional expression (F2023 R1002), must also be executed at most
+    // once, but only if its consequent or branch is chosen.
+    // TODO(llvm-project#250682): schedule such a call.
+    if (!mlir::isa<hlfir::WhereOp, hlfir::ElseWhereOp, hlfir::RegionAssignOp>(
+            builder.getRegion().getParentOp()))
+      TODO(loc, "conditionally evaluated non-elemental function reference "
+                "inside WHERE");
     Fortran::lower::StatementContext localStmtCtx;
     mlir::Type bogusType = builder.getIndexType();
     auto exactlyOnce = hlfir::ExactlyOnceOp::create(builder, loc, bogusType);
