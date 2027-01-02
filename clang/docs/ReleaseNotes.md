@@ -1688,6 +1688,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   
 - Clang no longer rejects immediate-escalating expressions in constexpr member
   functions of class templates.
+- Fixed an assertion failure in `-Wrange-loop-construct` when the loop variable
+  is initialized through a conversion function with an explicit object
+  parameter. (#GH256380)
 
 - Fixed a crash when `__make_signed` or `__make_unsigned` is applied to an enumeration type 
   that is still incomplete. (#GH255964)
