@@ -316,6 +316,70 @@ class ModuleCacheBloomFilterTestcase(TestBase):
 
     @no_debug_info_test
     @skipIfWindows
+    def test_regex_searches_load_deferred_symbols_first(self):
+        """Test that a regex breakpoint and a function name completion load the
+        deferred symbols of every module before they search, which the Bloom
+        filters can't answer."""
+        exes = ["a.out", "b.out", "c.out"]
+        for exe in exes[1:]:
+            self.build(dictionary={"EXE": exe})
+
+        def create_modules():
+            target = self.createTestTarget(load_dependent_modules=False)
+            modules = [target.GetModuleAtIndex(0)]
+            for exe in exes[1:]:
+                module = target.AddModule(self.getBuildArtifact(exe), None, None)
+                self.assertTrue(module.IsValid(), exe)
+                modules.append(module)
+            return target, modules
+
+        def deferred_loads():
+            loads = {}
+            for module in self.get_stats()["modules"]:
+                for exe in exes:
+                    if module["path"].endswith(exe):
+                        loads[exe] = module["symbolTableDeferredLoad"]
+            self.assertEqual(len(loads), len(exes))
+            return loads
+
+        def lookup(modules):
+            for module in modules:
+                self.assertEqual(
+                    module.FindSymbols("bloom_filter_test_function").GetSize(), 1
+                )
+
+        # First session:  building the name indexes saves the Bloom filters.
+        target, modules = create_modules()
+        lookup(modules)
+
+        # Second session:  a regex breakpoint loads every module's symbols,
+        # then searches them.
+        target = modules = None
+        self.delete_target()
+        target, modules = create_modules()
+        self.assertEqual(self.get_stats()["totalSymbolTablesDeferred"], len(exes))
+        bkpt = target.BreakpointCreateByRegex("^bloom_filter_test_func")
+        self.assertEqual(bkpt.GetNumLocations(), len(exes))
+        for exe, load in deferred_loads().items():
+            self.assertTrue(load["loaded"], exe)
+            self.assertEqual(load["reason"], "ResolveBreakpoint", exe)
+
+        # Third session:  so does completing a function name, which matches
+        # the prefix by regular expression.
+        target = modules = bkpt = None
+        self.delete_target()
+        target, modules = create_modules()
+        self.assertEqual(self.get_stats()["totalSymbolTablesDeferred"], len(exes))
+        self.complete_from_to(
+            "breakpoint set --name bloom_filter_test_f",
+            "breakpoint set --name bloom_filter_test_function",
+        )
+        for exe, load in deferred_loads().items():
+            self.assertTrue(load["loaded"], exe)
+            self.assertEqual(load["reason"], "DoCompletion", exe)
+
+    @no_debug_info_test
+    @skipIfWindows
     @skipIfRemote
     def test_undefined_symbol_not_in_filter(self):
         """Test that a.out's Bloom filter rules out printf, which it calls."""

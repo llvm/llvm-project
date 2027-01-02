@@ -252,7 +252,10 @@ public:
   }
 
   void DoCompletion(SearchFilter *filter) override {
-    filter->Search(*this);
+    // The Bloom filters can't answer a regular expression, so the search
+    // needs the symbols of every module it reaches until it has enough
+    // completions.
+    filter->SearchLoadingDeferredSymbols(*this);
     collection::iterator pos = m_match_set.begin(), end = m_match_set.end();
     for (pos = m_match_set.begin(); pos != end; pos++)
       m_request.AddCompletion((*pos).GetCString());

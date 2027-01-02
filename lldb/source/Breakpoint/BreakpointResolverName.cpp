@@ -387,6 +387,25 @@ lldb::SearchDepth BreakpointResolverName::GetDepth() {
   return lldb::eSearchDepthModule;
 }
 
+// The Bloom filters can't answer a regular expression, so a regex breakpoint
+// needs the symbols of every module it searches.
+void BreakpointResolverName::ResolveBreakpoint(SearchFilter &filter) {
+  if (m_regex.IsValid())
+    filter.LoadDeferredSymbols();
+  BreakpointResolver::ResolveBreakpoint(filter);
+}
+
+void BreakpointResolverName::ResolveBreakpointInModules(SearchFilter &filter,
+                                                        ModuleList &modules) {
+  if (m_regex.IsValid())
+    modules.LoadDeferredSymbols(
+        GetBreakpoint()->GetTarget().GetParallelModuleLoad(),
+        [&filter](const ModuleSP &module_sp) {
+          return filter.ModulePasses(module_sp);
+        });
+  BreakpointResolver::ResolveBreakpointInModules(filter, modules);
+}
+
 void BreakpointResolverName::GetDescription(Stream *s) {
   if (m_match_type == Breakpoint::Regexp)
     s->Printf("regex = '%s'", m_regex.GetText().str().c_str());

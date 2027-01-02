@@ -18,6 +18,7 @@
 #include "lldb/Interpreter/Property.h"
 #include "lldb/Symbol/ObjectFile.h"
 #include "lldb/Symbol/SymbolContext.h"
+#include "lldb/Symbol/Symtab.h"
 #include "lldb/Symbol/TypeList.h"
 #include "lldb/Symbol/VariableList.h"
 #include "lldb/Target/Platform.h"
@@ -714,9 +715,16 @@ void ModuleList::FindFunctionSymbols(llvm::StringRef name,
   }
 }
 
+// A ModuleList doesn't know which Target it belongs to, if any, so its own
+// lookups follow the global target.parallel-module-load setting.
+static bool ParallelizeDeferredLoads() {
+  return Target::GetGlobalProperties().GetParallelModuleLoad();
+}
+
 void ModuleList::FindFunctions(const RegularExpression &name,
                                const ModuleFunctionSearchOptions &options,
                                SymbolContextList &sc_list) {
+  LoadDeferredSymbols(ParallelizeDeferredLoads());
   std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
   for (const ModuleSP &module_sp : m_modules)
     module_sp->FindFunctions(name, options, sc_list);
@@ -757,6 +765,7 @@ void ModuleList::FindSymbolsWithNameAndType(llvm::StringRef name,
 void ModuleList::FindSymbolsMatchingRegExAndType(
     const RegularExpression &regex, lldb::SymbolType symbol_type,
     SymbolContextList &sc_list) const {
+  LoadDeferredSymbols(ParallelizeDeferredLoads());
   std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
   for (const ModuleSP &module_sp : m_modules)
     module_sp->FindSymbolsMatchingRegExAndType(regex, symbol_type, sc_list);
@@ -1751,6 +1760,47 @@ void ModuleList::PreloadSymbols(bool parallelize) const {
                   1, std::memory_order_relaxed)) < m_modules.size())
         if (const ModuleSP &module_sp = m_modules[module_idx])
           module_sp->PreloadSymbols();
+    });
+  task_group.wait();
+}
+
+void ModuleList::LoadDeferredSymbols(
+    bool parallelize, llvm::function_ref<bool(const ModuleSP &)> filter,
+    const char *caller) const {
+  std::vector<ModuleSP> deferred;
+  {
+    std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
+    for (const ModuleSP &module_sp : m_modules) {
+      if (!module_sp || (filter && !filter(module_sp)))
+        continue;
+      Symtab *symtab = module_sp->GetSymtab(/*can_create=*/false);
+      if (symtab && !symtab->AreSymbolsLoaded())
+        deferred.push_back(module_sp);
+    }
+  }
+  auto load = [caller](const ModuleSP &module_sp) {
+    if (Symtab *symtab = module_sp->GetSymtab(/*can_create=*/false))
+      symtab->LoadSymbolsIfDeferred(caller);
+  };
+  if (!parallelize || deferred.size() < 2) {
+    for (const ModuleSP &module_sp : deferred)
+      load(module_sp);
+    return;
+  }
+
+  // One task per thread, as in PreloadSymbols(): a load can queue tasks of
+  // its own and wait for them.
+  llvm::ThreadPoolInterface &pool = Debugger::GetThreadPool();
+  llvm::ThreadPoolTaskGroup task_group(pool);
+  std::atomic<size_t> next_module_idx = 0;
+  const size_t num_tasks =
+      std::min<size_t>(pool.getMaxConcurrency(), deferred.size());
+  for (size_t i = 0; i < num_tasks; ++i)
+    task_group.async([&deferred, &next_module_idx, &load] {
+      size_t module_idx;
+      while ((module_idx = next_module_idx.fetch_add(
+                  1, std::memory_order_relaxed)) < deferred.size())
+        load(deferred[module_idx]);
     });
   task_group.wait();
 }

@@ -21,6 +21,7 @@
 #include "lldb/lldb-types.h"
 
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/Support/RWMutex.h"
 
 #include <functional>
@@ -558,6 +559,33 @@ public:
   /// \param[in] parallelize
   ///     If true, all modules will be preloaded in parallel.
   void PreloadSymbols(bool parallelize) const;
+
+  /// Load the symbols of every module whose symbol table a cached Bloom
+  /// filter deferred.
+  ///
+  /// A lookup that the Bloom filters can't answer, like one by regular
+  /// expression, needs every module's symbols.  Loading them one module at a
+  /// time, as the lookup reaches each one, takes much longer than loading
+  /// them multi-threaded, first.
+  ///
+  /// Each load locks its module's mutex, see Symtab::LoadSymbolsIfDeferred():
+  /// don't call this with a module's mutex locked.
+  ///
+  /// \param[in] parallelize
+  ///     If true, load them in parallel on Debugger::GetThreadPool().
+  ///     Callers pass the target.parallel-module-load setting, as they do to
+  ///     PreloadSymbols().
+  ///
+  /// \param[in] filter
+  ///     If set, only the modules it returns true for.
+  ///
+  /// \param[in] caller
+  ///     The function that needs the symbols, for the deferred loads' log
+  ///     and statistics.
+  void LoadDeferredSymbols(
+      bool parallelize,
+      llvm::function_ref<bool(const lldb::ModuleSP &)> filter = nullptr,
+      const char *caller = __builtin_FUNCTION()) const;
 
 protected:
   // Class typedefs.

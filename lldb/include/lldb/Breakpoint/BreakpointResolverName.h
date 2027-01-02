@@ -64,6 +64,11 @@ public:
 
   lldb::SearchDepth GetDepth() override;
 
+  void ResolveBreakpoint(SearchFilter &filter) override;
+
+  void ResolveBreakpointInModules(SearchFilter &filter,
+                                  ModuleList &modules) override;
+
   void GetDescription(Stream *s) override;
 
   void Dump(Stream *s) const override;

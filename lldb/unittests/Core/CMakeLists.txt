@@ -16,6 +16,7 @@ add_lldb_unittest(LLDBCoreTests
   PluginManagerTest.cpp
   ProgressReportTest.cpp
   RichManglingContextTest.cpp
+  SearchFilterTest.cpp
   SourceLocationSpecTest.cpp
   SourceManagerTest.cpp
   TelemetryTest.cpp
