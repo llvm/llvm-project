@@ -1008,6 +1008,13 @@ public:
            diag::Severity::Ignored;
   }
 
+  /// Determine whether a diagnostic pragma ignores the diagnostic at \p Loc.
+  bool isIgnoredByPragma(unsigned DiagID, SourceLocation Loc) const {
+    DiagnosticMapping Mapping = GetDiagStateForLoc(Loc)->lookupMapping(DiagID);
+    return Mapping.isPragma() &&
+           Mapping.getSeverity() == diag::Severity::Ignored;
+  }
+
   bool areAllIgnored(StringRef Group, SourceLocation Loc) const {
     llvm::SmallVector<diag::kind> diagsInGroup;
     bool Failed = Diags->getDiagnosticsInGroup(diag::Flavor::WarningOrError,
