@@ -720,6 +720,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Errors for invalid element types during instantiation of an `ext_vector_type`
   now include a source location, including in alias templates. (#GH229300)
 
+- Fixed missing, duplicate, and spurious keyword compatibility and extension
+  warnings in macro expansions. Ignored compatibility warnings no longer
+  suppress subsequent warnings for the same keyword.
+
 - Fixed `-Wheader-guard` warnings pointing at `if` instead of the macro name
   in `#if !defined(...)` header guards.
 
