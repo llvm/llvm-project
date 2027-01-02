@@ -300,7 +300,7 @@ bool BCECmpBlock::doesOtherWork() const {
   // TODO(courbet): Can we allow some other things ? This is very conservative.
   // We might be able to get away with anything does not have any side
   // effects outside of the basic block.
-  // Note: The GEPs and/or loads are not necessarily in the same block.
+  // GEPs may be defined in another block.
   for (const Instruction &Inst : *BB) {
     if (!BlockInsts.count(&Inst))
       return true;
@@ -372,8 +372,10 @@ visitCmpBlock(Value *const Val, BasicBlock *const Block,
   } else
     return std::nullopt;
 
+  // Recreating a comparison from another block could sink its loads past
+  // an intervening store.
   auto *CmpI = dyn_cast<ICmpInst>(Cond);
-  if (!CmpI)
+  if (!CmpI || CmpI->getParent() != Block)
     return std::nullopt;
   LLVM_DEBUG(dbgs() << "icmp\n");
 
