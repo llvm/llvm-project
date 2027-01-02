@@ -256,10 +256,7 @@ void CodeGenFunction::EmitIgnoredExpr(const Expr *E) {
   if (E->isPRValue())
     return (void)EmitAnyExpr(E, AggValueSlot::ignored(), true);
 
-  // if this is a bitfield-resulting conditional operator, we can special case
-  // emit this. The normal 'EmitLValue' version of this is particularly
-  // difficult to codegen for, since creating a single "LValue" for two
-  // different sized arguments here is not particularly doable.
+  // Avoid merging the addresses and bit-field layouts for a discarded result.
   if (const auto *CondOp = dyn_cast<AbstractConditionalOperator>(
           E->IgnoreParenNoopCasts(getContext()))) {
     if (CondOp->getObjectKind() == OK_BitField)
@@ -1747,6 +1744,15 @@ LValue CodeGenFunction::EmitCheckedLValue(const Expr *E, TypeCheckKind TCK) {
         SkippedChecks.set(SanitizerKind::Null, true);
     }
     EmitTypeCheck(TCK, E->getExprLoc(), LV, E->getType(), SkippedChecks);
+  } else if (LV.isConditional() && sanitizePerformTypeCheck() &&
+             llvm::any_of(LV.getConditionalArms(),
+                          [](const LValue &Arm) { return Arm.isSimple(); })) {
+    // Bit-field arms already had their base checked in EmitMemberExpr.
+    emitWithConcreteLValue(LV, [&](LValue Arm) -> llvm::Value * {
+      if (Arm.isSimple())
+        EmitTypeCheck(TCK, E->getExprLoc(), Arm, E->getType());
+      return nullptr;
+    });
   }
   return LV;
 }
@@ -1849,18 +1855,18 @@ LValue CodeGenFunction::EmitLValueHelper(const Expr *E,
     const auto *cleanups = cast<ExprWithCleanups>(E);
     RunCleanupsScope Scope(*this);
     LValue LV = EmitLValue(cleanups->getSubExpr(), IsKnownNonNull);
-    if (LV.isSimple()) {
-      // Defend against branches out of gnu statement expressions surrounded by
-      // cleanups.
+    if (LV.isSimple() || LV.isBitField() || LV.isConditional()) {
+      // A branch out of a GNU statement expression can force a shared
+      // cleanup. Both the selected address and tag must survive it.
       Address Addr = LV.getAddress();
       llvm::Value *V = Addr.getBasePointer();
-      Scope.ForceCleanup({&V});
+      if (LV.isConditional())
+        Scope.ForceCleanup({&V, &LV.getConditionalTag()});
+      else
+        Scope.ForceCleanup({&V});
       Addr.replaceBasePointer(V);
-      return LValue::MakeAddr(Addr, LV.getType(), getContext(),
-                              LV.getBaseInfo(), LV.getTBAAInfo());
+      LV.setAddress(Addr);
     }
-    // FIXME: Is it possible to create an ExprWithCleanups that produces a
-    // bitfield lvalue or some other non-simple lvalue?
     return LV;
   }
 
@@ -2538,10 +2544,56 @@ RValue CodeGenFunction::EmitLoadOfAnyValue(LValue LV, AggValueSlot Slot,
   llvm_unreachable("bad evaluation kind");
 }
 
+llvm::Value *CodeGenFunction::emitWithConcreteLValue(
+    LValue LV, llvm::function_ref<llvm::Value *(LValue)> Emit) {
+  if (!LV.isConditional())
+    return Emit(LV);
+
+  ArrayRef<LValue> Arms = LV.getConditionalArms();
+  assert(!Arms.empty() && "conditional l-value requires at least one arm");
+  unsigned Last = Arms.size() - 1;
+  auto *End = createBasicBlock("cond.lv.end");
+  auto *Default = createBasicBlock("cond.lv.arm");
+  auto *Switch = Builder.CreateSwitch(LV.getConditionalTag(), Default, Last);
+  llvm::PHINode *Result = nullptr;
+  for (unsigned I = 0; I <= Last; ++I) {
+    llvm::BasicBlock *BB = Default;
+    if (I != Last) {
+      BB = createBasicBlock("cond.lv.arm");
+      Switch->addCase(Builder.getInt32(I), BB);
+    }
+    EmitBlock(BB);
+    LValue Arm = Arms[I];
+    // Apply any qualification conversions on the conditional expression.
+    Arm.getQuals().setCVRQualifiers(LV.getQuals().getCVRQualifiers());
+    // The arm's own base pointer is only valid in the branch that defined it.
+    // Substitute the merged pointer, which dominates this use.
+    if (!Arm.isGlobalReg()) {
+      Address Addr = Arm.getAddress();
+      Addr.replaceBasePointer(LV.getAddress().getBasePointer());
+      Arm.setAddress(Addr);
+    }
+    if (llvm::Value *V = Emit(Arm)) {
+      if (!Result)
+        Result = llvm::PHINode::Create(V->getType(), Arms.size(), "cond.lv.res",
+                                       End);
+      Result->addIncoming(V, Builder.GetInsertBlock());
+    }
+    EmitBranch(End);
+  }
+  EmitBlock(End);
+  return Result;
+}
+
 /// EmitLoadOfLValue - Given an expression that represents a value lvalue, this
 /// method emits the address of the lvalue, then loads the result as an rvalue,
 /// returning the rvalue.
 RValue CodeGenFunction::EmitLoadOfLValue(LValue LV, SourceLocation Loc) {
+  if (LV.isConditional())
+    return RValue::get(emitWithConcreteLValue(LV, [&](LValue Arm) {
+      return EmitLoadOfLValue(Arm, Loc).getScalarVal();
+    }));
+
   // Load from __ptrauth.
   if (PointerAuthQualifier PtrAuth = LV.getQuals().getPointerAuth()) {
     LV.getQuals().removePointerAuth();
@@ -2795,6 +2847,14 @@ RValue CodeGenFunction::EmitLoadOfGlobalRegLValue(LValue LV) {
 /// is 'Ty'.
 void CodeGenFunction::EmitStoreThroughLValue(RValue Src, LValue Dst,
                                              bool isInit) {
+  if (Dst.isConditional()) {
+    emitWithConcreteLValue(Dst, [&](LValue Arm) -> llvm::Value * {
+      EmitStoreThroughLValue(Src, Arm, isInit);
+      return nullptr;
+    });
+    return;
+  }
+
   if (!Dst.isSimple()) {
     if (Dst.isVectorElt()) {
       if (getLangOpts().HLSL) {
@@ -6353,11 +6413,20 @@ LValue CodeGenFunction::EmitConditionalOperatorLValue(
         return EmitLValueOrThrowExpression(CGF, E);
       });
 
-  if ((Info.LHS && !Info.LHS->isSimple()) ||
-      (Info.RHS && !Info.RHS->isSimple()))
+  // Only a bit-field conditional is guaranteed never to require an object
+  // address (e.g., for reference binding or &). Keep diagnosing other
+  // non-simple operands.
+  if (!expr->refersToBitField() && ((Info.LHS && !Info.LHS->isSimple()) ||
+                                    (Info.RHS && !Info.RHS->isSimple())))
     return EmitUnsupportedLValue(expr, "conditional operator");
 
-  if (Info.LHS && Info.RHS) {
+  if (!Info.LHS || !Info.RHS) {
+    assert((Info.LHS || Info.RHS) &&
+           "both operands of glvalue conditional are throw-expressions?");
+    return Info.LHS ? *Info.LHS : *Info.RHS;
+  }
+
+  if (Info.LHS->isSimple() && Info.RHS->isSimple()) {
     Address lhsAddr = Info.LHS->getAddress();
     Address rhsAddr = Info.RHS->getAddress();
     Address result = mergeAddressesInConditionalExpr(
@@ -6370,11 +6439,45 @@ LValue CodeGenFunction::EmitConditionalOperatorLValue(
         Info.LHS->getTBAAInfo(), Info.RHS->getTBAAInfo());
     return MakeAddrLValue(result, expr->getType(), LValueBaseInfo(alignSource),
                           TBAAInfo);
-  } else {
-    assert((Info.LHS || Info.RHS) &&
-           "both operands of glvalue conditional are throw-expressions?");
-    return Info.LHS ? *Info.LHS : *Info.RHS;
   }
+
+  // Different bit-field layouts cannot be represented by a pointer alone.
+  // Merge the address as usual, and use a second PHI to select the layout.
+  auto *Tag = Builder.CreatePHI(Int32Ty, 2, "cond.tag");
+  SmallVectorImpl<LValue> &Arms = ConditionalLValueArms.emplace_front();
+  auto AddArm = [&](LValue LV, llvm::BasicBlock *BB) -> Address {
+    CGBuilderTy::InsertPointGuard Guard(Builder);
+    Builder.SetInsertPoint(BB->getTerminator());
+    llvm::Value *Index = Builder.getInt32(Arms.size());
+    if (LV.isConditional()) {
+      // Flatten nested conditionals by rebasing the inner tag.
+      Tag->addIncoming(Builder.CreateAdd(LV.getConditionalTag(), Index), BB);
+      llvm::append_range(Arms, LV.getConditionalArms());
+      return LV.getAddress();
+    }
+    Tag->addIncoming(Index, BB);
+    if (LV.isGlobalReg()) {
+      Arms.push_back(LV);
+      // A register arm never uses the merged pointer.
+      llvm::PointerType *PtrTy = llvm::PointerType::get(
+          getLLVMContext(), getTypes().getTargetAddressSpace(expr->getType()));
+      return Address(llvm::PoisonValue::get(PtrTy),
+                     ConvertTypeForMem(expr->getType()), CharUnits::One());
+    }
+    // Authenticate in the defining block, before merging the pointers.
+    Address A = LV.getAddress();
+    A = A.withPointer(A.emitRawPointer(*this), A.isKnownNonNull())
+            .setInvariant(A.isInvariant());
+    LV.setAddress(A);
+    Arms.push_back(LV);
+    return A;
+  };
+  Address LHS = AddArm(*Info.LHS, Info.lhsBlock);
+  Address RHS = AddArm(*Info.RHS, Info.rhsBlock);
+  Address Addr = mergeAddressesInConditionalExpr(
+      LHS, RHS, Info.lhsBlock, Info.rhsBlock, Builder.GetInsertBlock(),
+      expr->getType());
+  return LValue::MakeConditional(Addr, Tag, Arms, expr->getType());
 }
 
 /// EmitCastLValue - Casts are never lvalues unless that cast is to a reference
@@ -6943,43 +7046,16 @@ LValue CodeGenFunction::EmitBinaryOperatorLValue(const BinaryOperator *E) {
       break;
     }
 
-    // TODO: Can we de-duplicate this code with the corresponding code in
-    // CGExprScalar, similar to the way EmitCompoundAssignmentLValue works?
-    RValue RV;
-    llvm::Value *Previous = nullptr;
-    QualType SrcType = E->getRHS()->getType();
-    // Check if LHS is a bitfield, if RHS contains an implicit cast expression
-    // we want to extract that value and potentially (if the bitfield sanitizer
-    // is enabled) use it to check for an implicit conversion.
+    LValue LV;
     if (E->getLHS()->refersToBitField()) {
-      llvm::Value *RHS =
-          EmitWithOriginalRHSBitfieldAssignment(E, &Previous, &SrcType);
-      RV = RValue::get(RHS);
-    } else
-      RV = EmitAnyExpr(E->getRHS());
-
-    LValue LV = EmitCheckedLValue(E->getLHS(), TCK_Store);
-
-    if (RV.isScalar())
-      EmitNullabilityCheck(LV, RV.getScalarVal(), E->getExprLoc());
-
-    if (LV.isBitField()) {
-      llvm::Value *Result = nullptr;
-      // If bitfield sanitizers are enabled we want to use the result
-      // to check whether a truncation or sign change has occurred.
-      if (SanOpts.has(SanitizerKind::ImplicitBitfieldConversion))
-        EmitStoreThroughBitfieldLValue(RV, LV, &Result);
-      else
-        EmitStoreThroughBitfieldLValue(RV, LV);
-
-      // If the expression contained an implicit conversion, make sure
-      // to use the value before the scalar conversion.
-      llvm::Value *Src = Previous ? Previous : RV.getScalarVal();
-      QualType DstType = E->getLHS()->getType();
-      EmitBitfieldConversionCheck(Src, SrcType, Result, DstType,
-                                  LV.getBitFieldInfo(), E->getExprLoc());
-    } else
+      LV = EmitBitFieldAssignment(E);
+    } else {
+      RValue RV = EmitAnyExpr(E->getRHS());
+      LV = EmitCheckedLValue(E->getLHS(), TCK_Store);
+      if (RV.isScalar())
+        EmitNullabilityCheck(LV, RV.getScalarVal(), E->getExprLoc());
       EmitStoreThroughLValue(RV, LV);
+    }
 
     if (getLangOpts().OpenMP)
       CGM.getOpenMPRuntime().checkAndEmitLastprivateConditional(*this,

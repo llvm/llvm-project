@@ -8010,6 +8010,16 @@ static void emitOMPAtomicExpr(CodeGenFunction &CGF, OpenMPClauseKind Kind,
 }
 
 void CodeGenFunction::EmitOMPAtomicDirective(const OMPAtomicDirective &S) {
+  // Conditional bit-field l-values do not have a single static storage layout
+  // for atomic operations.
+  for (const Expr *Operand : {S.getX(), S.getV(), S.getR()}) {
+    if (Operand && Operand->refersToBitField() &&
+        !Operand->getSourceBitField()) {
+      ErrorUnsupported(Operand, "OpenMP atomic conditional bit-field");
+      return;
+    }
+  }
+
   llvm::AtomicOrdering AO = CGM.getOpenMPRuntime().getDefaultMemoryOrdering();
   // Fail Memory Clause Ordering.
   llvm::AtomicOrdering FailAO = llvm::AtomicOrdering::NotAtomic;

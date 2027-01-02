@@ -3327,6 +3327,12 @@ public:
 llvm::Value *
 ScalarExprEmitter::EmitScalarPrePostIncDec(const UnaryOperator *E, LValue LV,
                                            bool isInc, bool isPre) {
+  // Dispatch before the load so each arm gets its own conversion checks.
+  if (LV.isConditional())
+    return CGF.emitWithConcreteLValue(LV, [&](LValue Arm) {
+      return EmitScalarPrePostIncDec(E, Arm, isInc, isPre);
+    });
+
   ApplyAtomGroup Grp(CGF.getDebugInfo());
   OMPLastprivateConditionalUpdateRAII OMPRegion(CGF, E);
   QualType type = E->getSubExpr()->getType();
@@ -4203,10 +4209,10 @@ LValue ScalarExprEmitter::EmitCompoundAssignLValue(
 
   // Convert the result back to the LHS type,
   // potentially with Implicit Conversion sanitizer check.
-  // If LHSLV is a bitfield, use default ScalarConversionOpts
-  // to avoid emit any implicit integer checks.
+  // For a possible bit-field, check the conversion at the store instead.
+  bool IsBitField = LHSLV.isBitField() || LHSLV.isConditional();
   Value *Previous = nullptr;
-  if (LHSLV.isBitField()) {
+  if (IsBitField) {
     Previous = Result;
     Result = EmitScalarConversion(Result, PromotionTypeCR, LHSTy, Loc);
   } else if (const auto *atomicTy = LHSTy->getAs<AtomicType>()) {
@@ -4235,14 +4241,10 @@ LValue ScalarExprEmitter::EmitCompoundAssignLValue(
   // specially because the result is altered by the store, i.e., [C99 6.5.16p1]
   // 'An assignment expression has the value of the left operand after the
   // assignment...'.
-  if (LHSLV.isBitField()) {
-    Value *Src = Previous ? Previous : Result;
-    QualType SrcType = E->getRHS()->getType();
-    QualType DstType = E->getLHS()->getType();
-    CGF.EmitStoreThroughBitfieldLValue(RValue::get(Result), LHSLV, &Result);
-    CGF.EmitBitfieldConversionCheck(Src, SrcType, Result, DstType,
-                                    LHSLV.getBitFieldInfo(), E->getExprLoc());
-  } else
+  if (IsBitField)
+    Result =
+        CGF.EmitBitFieldStore(LHSLV, Result, Previous, PromotionTypeCR, Loc);
+  else
     CGF.EmitStoreThroughLValue(RValue::get(Result), LHSLV);
 
   if (CGF.getLangOpts().OpenMP)
@@ -5437,22 +5439,58 @@ Value *ScalarExprEmitter::EmitCompare(const BinaryOperator *E,
                               E->getExprLoc());
 }
 
-llvm::Value *CodeGenFunction::EmitWithOriginalRHSBitfieldAssignment(
-    const BinaryOperator *E, Value **Previous, QualType *SrcType) {
-  // In case we have the integer or bitfield sanitizer checks enabled
-  // we want to get the expression before scalar conversion.
-  if (auto *ICE = dyn_cast<ImplicitCastExpr>(E->getRHS())) {
-    CastKind Kind = ICE->getCastKind();
-    if (Kind == CK_IntegralCast || Kind == CK_LValueToRValue) {
-      *SrcType = ICE->getSubExpr()->getType();
-      *Previous = EmitScalarExpr(ICE->getSubExpr());
-      // Pass default ScalarConversionOpts to avoid emitting
-      // integer sanitizer checks as E refers to bitfield.
-      return EmitScalarConversion(*Previous, *SrcType, ICE->getType(),
-                                  ICE->getExprLoc());
+LValue CodeGenFunction::EmitBitFieldAssignment(const BinaryOperator *E,
+                                               Value **Result) {
+  // Evaluate the RHS before the LHS. Defer implicit integer sanitizer checks
+  // until we know which arm receives the converted value.
+  const Expr *RHS = E->getRHS();
+  if (const auto *Cast = dyn_cast<ImplicitCastExpr>(RHS);
+      Cast && (Cast->getCastKind() == CK_IntegralCast ||
+               Cast->getCastKind() == CK_LValueToRValue))
+    RHS = Cast->getSubExpr();
+  Value *Original = EmitScalarExpr(RHS);
+  Value *Val = Original;
+  if (RHS != E->getRHS())
+    Val = EmitScalarConversion(Original, RHS->getType(), E->getRHS()->getType(),
+                               E->getRHS()->getExprLoc());
+
+  LValue LV = EmitCheckedLValue(E->getLHS(), TCK_Store);
+  Value *Stored =
+      EmitBitFieldStore(LV, Val, Original, RHS->getType(), E->getExprLoc(),
+                        /*NeedResult=*/Result != nullptr);
+  if (Result)
+    *Result = Stored;
+  return LV;
+}
+
+Value *CodeGenFunction::EmitBitFieldStore(LValue LV, Value *Val,
+                                          Value *Original, QualType SrcTy,
+                                          SourceLocation Loc, bool NeedResult) {
+  QualType DstTy = LV.getType();
+  return emitWithConcreteLValue(LV, [&](LValue Arm) -> Value * {
+    Value *Result = Val;
+    if (Arm.isBitField()) {
+      // Bit-field assignments yield the value after truncation, and the
+      // bit-field sanitizer compares that against the pre-conversion value.
+      bool Check = SanOpts.has(SanitizerKind::ImplicitBitfieldConversion);
+      EmitStoreThroughBitfieldLValue(RValue::get(Val), Arm,
+                                     NeedResult || Check ? &Result : nullptr);
+      EmitBitfieldConversionCheck(Original, SrcTy, Result, DstTy,
+                                  Arm.getBitFieldInfo(), Loc);
+    } else {
+      // Restore integer checks on the ordinary arm. The initial conversion
+      // already checked trap types, and wrap types opt out of the checks.
+      if (!DstTy->hasBooleanConversionSemantics() &&
+          !DstTy->isOverflowBehaviorType() &&
+          !SrcTy->isOverflowBehaviorType()) {
+        ScalarExprEmitter Scalar(*this);
+        Scalar.EmitIntegerTruncationCheck(Original, SrcTy, Val, DstTy, Loc);
+        Scalar.EmitIntegerSignChangeCheck(Original, SrcTy, Val, DstTy, Loc);
+      }
+      EmitStoreThroughLValue(RValue::get(Val), Arm);
     }
-  }
-  return EmitScalarExpr(E->getRHS());
+    return NeedResult ? Result : nullptr;
+  });
 }
 
 Value *ScalarExprEmitter::VisitBinAssign(const BinaryOperator *E) {
@@ -5497,33 +5535,12 @@ Value *ScalarExprEmitter::VisitBinAssign(const BinaryOperator *E) {
     break;
 
   case Qualifiers::OCL_None:
-    // __block variables need to have the rhs evaluated first, plus
-    // this should improve codegen just a little.
-    Value *Previous = nullptr;
-    QualType SrcType = E->getRHS()->getType();
-    // Check if LHS is a bitfield, if RHS contains an implicit cast expression
-    // we want to extract that value and potentially (if the bitfield sanitizer
-    // is enabled) use it to check for an implicit conversion.
-    if (E->getLHS()->refersToBitField())
-      RHS = CGF.EmitWithOriginalRHSBitfieldAssignment(E, &Previous, &SrcType);
-    else
-      RHS = Visit(E->getRHS());
-
-    LHS = EmitCheckedLValue(E->getLHS(), CodeGenFunction::TCK_Store);
-
-    // Store the value into the LHS.  Bit-fields are handled specially
-    // because the result is altered by the store, i.e., [C99 6.5.16p1]
-    // 'An assignment expression has the value of the left operand after
-    // the assignment...'.
-    if (LHS.isBitField()) {
-      CGF.EmitStoreThroughBitfieldLValue(RValue::get(RHS), LHS, &RHS);
-      // If the expression contained an implicit conversion, make sure
-      // to use the value before the scalar conversion.
-      Value *Src = Previous ? Previous : RHS;
-      QualType DstType = E->getLHS()->getType();
-      CGF.EmitBitfieldConversionCheck(Src, SrcType, RHS, DstType,
-                                      LHS.getBitFieldInfo(), E->getExprLoc());
+    if (E->getLHS()->refersToBitField()) {
+      LHS = CGF.EmitBitFieldAssignment(E, &RHS);
     } else {
+      // __block variables need to have the RHS evaluated first.
+      RHS = Visit(E->getRHS());
+      LHS = EmitCheckedLValue(E->getLHS(), CodeGenFunction::TCK_Store);
       CGF.EmitNullabilityCheck(LHS, RHS, E->getExprLoc());
       CGF.EmitStoreThroughLValue(RValue::get(RHS), LHS);
     }

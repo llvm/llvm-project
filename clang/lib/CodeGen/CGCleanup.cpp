@@ -467,13 +467,10 @@ void CodeGenFunction::PopCleanupBlocks(
     Address Tmp =
         CreateDefaultAlignTempAlloca(Inst->getType(), "tmp.exprcleanup");
 
-    // Find an insertion point after Inst and spill it to the temporary.
-    llvm::BasicBlock::iterator InsertBefore;
-    if (auto *Invoke = dyn_cast<llvm::InvokeInst>(Inst))
-      InsertBefore = Invoke->getNormalDest()->getFirstInsertionPt();
-    else
-      InsertBefore = std::next(Inst->getIterator());
-    CGBuilderTy(CGM, &*InsertBefore).CreateStore(Inst, Tmp);
+    // Spill after the definition, keeping all PHIs in the block together.
+    auto InsertBefore = Inst->getInsertionPointAfterDef();
+    assert(InsertBefore && "expected a legal insertion point for the spill");
+    CGBuilderTy(CGM, &**InsertBefore).CreateStore(Inst, Tmp);
 
     // Reload the value at the current insertion point.
     *ReloadedValue = Builder.CreateLoad(Tmp);

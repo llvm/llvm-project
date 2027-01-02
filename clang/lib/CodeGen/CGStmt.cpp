@@ -30,6 +30,7 @@
 #include "clang/CodeGenUtils/StmtUtils.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/IR/Assumptions.h"
@@ -2966,8 +2967,7 @@ void AsmConstraintsInfo::EmitAsmStmt() {
           }
         }
 
-        CGF.EmitBranch(Dest);
-        CGF.EmitBlock(SynthBB);
+        CGF.CurFn->insert(CGF.CurFn->end(), SynthBB);
         CBR->setIndirectDest(I++, SynthBB);
       }
     }
@@ -2990,10 +2990,12 @@ void AsmConstraintsInfo::EmitAsmStmt() {
   // different insertion point; one for each indirect destination and with
   // CBRRegResults rather than RegResults.
   if (IsGCCAsmGoto && !CBRRegResults.empty()) {
-    for (llvm::BasicBlock *Succ : CBR->getIndirectDests()) {
+    for (auto [Succ, Dest] :
+         llvm::zip_equal(CBR->getIndirectDests(), IndirectDests)) {
       llvm::IRBuilderBase::InsertPointGuard IPG(Builder);
-      Builder.SetInsertPoint(--(Succ->end()));
+      Builder.SetInsertPoint(Succ);
       EmitAsmStores(CBRRegResults[Succ]);
+      CGF.EmitBranch(Dest);
     }
   }
 }

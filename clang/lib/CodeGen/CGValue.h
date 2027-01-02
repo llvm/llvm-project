@@ -20,6 +20,8 @@
 #include "EHScopeStack.h"
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/Type.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/IR/Type.h"
 #include "llvm/IR/Value.h"
 
@@ -188,7 +190,8 @@ class LValue {
     ExtVectorElt, // This is an extended vector subset, use getExtVectorComp
     GlobalReg,    // This is a register l-value, use getGlobalReg()
     MatrixElt,    // This is a matrix element, use getVector*
-    MatrixRow     // This is a matrix vector subset, use getVector*
+    MatrixRow,    // This is a matrix vector subset, use getVector*
+    Conditional   // This is a runtime-selected l-value, use getConditional*
   } LVType;
 
   union {
@@ -208,10 +211,18 @@ class LValue {
 
     // BitField start bit and size
     const CGBitFieldInfo *BitFieldInfo;
+
+    // Index of the selected arm of a conditional l-value.
+    llvm::Value *ConditionalTag;
   };
 
-  // Note: Only meaningful when isMatrixRow() and the row is swizzled.
-  llvm::Constant *MatrixRowElts = nullptr;
+  union {
+    // Only meaningful when isMatrixRow() and the row is swizzled.
+    llvm::Constant *MatrixRowElts = nullptr;
+
+    // Candidate arms of a conditional l-value, indexed by ConditionalTag.
+    const llvm::SmallVectorImpl<LValue> *ConditionalArms;
+  };
 
   QualType Type;
 
@@ -290,6 +301,7 @@ public:
   bool isGlobalReg() const { return LVType == GlobalReg; }
   bool isMatrixElt() const { return LVType == MatrixElt; }
   bool isMatrixRow() const { return LVType == MatrixRow; }
+  bool isConditional() const { return LVType == Conditional; }
   bool isMatrixRowSwizzle() const {
     return isMatrixRow() && MatrixRowElts != nullptr;
   }
@@ -457,6 +469,17 @@ public:
   // global register lvalue
   llvm::Value *getGlobalReg() const { assert(isGlobalReg()); return V; }
 
+  // conditional lvalue
+  llvm::ArrayRef<LValue> getConditionalArms() const {
+    assert(isConditional());
+    return *ConditionalArms;
+  }
+
+  llvm::Value *&getConditionalTag() {
+    assert(isConditional());
+    return ConditionalTag;
+  }
+
   static LValue MakeAddr(Address Addr, QualType type, ASTContext &Context,
                          LValueBaseInfo BaseInfo, TBAAAccessInfo TBAAInfo) {
     LValue R;
@@ -545,6 +568,28 @@ public:
     R.LVType = MatrixElt;
     R.VectorIdx = Idx;
     R.Initialize(type, type.getQualifiers(), matAddress, BaseInfo, TBAAInfo);
+    return R;
+  }
+
+  /// Create a new object to represent a runtime-selected conditional l-value.
+  ///
+  /// \param Addr - The merged base address shared by all pointer-backed arms.
+  /// \param Tag - An i32 index selecting the active element of Arms.
+  /// \param Arms - The candidate arms, none of which is itself conditional.
+  ///   Must outlive the l-value.
+  static LValue MakeConditional(Address Addr, llvm::Value *Tag,
+                                const llvm::SmallVectorImpl<LValue> &Arms,
+                                QualType Type) {
+    assert(!Arms.empty() && "conditional l-value requires at least one arm");
+    assert(Tag && Tag->getType()->isIntegerTy(32) && "expected i32 tag");
+    assert(llvm::none_of(Arms,
+                         [](const LValue &A) { return A.isConditional(); }) &&
+           "conditional l-value arms must be flattened");
+    LValue R;
+    R.LVType = Conditional;
+    R.ConditionalTag = Tag;
+    R.ConditionalArms = &Arms;
+    R.Initialize(Type, Type.getQualifiers(), Addr, LValueBaseInfo(), {});
     return R;
   }
 

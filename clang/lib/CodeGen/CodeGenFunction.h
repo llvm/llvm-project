@@ -47,6 +47,7 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Transforms/Utils/SanitizerStats.h"
 #include <array>
+#include <forward_list>
 #include <optional>
 
 namespace llvm {
@@ -3086,13 +3087,19 @@ public:
   /// expression and compare the result against zero, returning an Int1Ty value.
   llvm::Value *EvaluateExprAsBool(const Expr *E);
 
-  /// Retrieve the implicit cast expression of the rhs in a binary operator
-  /// expression by passing pointers to Value and QualType
-  /// This is used for implicit bitfield conversion checks, which
-  /// must compare with the value before potential truncation.
-  llvm::Value *EmitWithOriginalRHSBitfieldAssignment(const BinaryOperator *E,
-                                                     llvm::Value **Previous,
-                                                     QualType *SrcType);
+  /// Emit a simple assignment whose LHS refers to a bit-field (including a
+  /// conditional l-value), returning the LHS l-value and, if requested, the
+  /// stored value after any bit-field truncation.
+  LValue EmitBitFieldAssignment(const BinaryOperator *E,
+                                llvm::Value **Result = nullptr);
+
+  /// Store Val into a bit-field or conditional l-value. Original is the value,
+  /// of type SrcTy, before conversion. Emit any deferred sanitizer checks for
+  /// the selected destination. If NeedResult, return the stored value after
+  /// any bit-field truncation.
+  llvm::Value *EmitBitFieldStore(LValue LV, llvm::Value *Val,
+                                 llvm::Value *Original, QualType SrcTy,
+                                 SourceLocation Loc, bool NeedResult = true);
 
   /// Emit a check that an [implicit] conversion of a bitfield. It is not UB,
   /// so we use the value after conversion.
@@ -4600,6 +4607,17 @@ public:
   /// an assignment to the bit-field.
   void EmitStoreThroughBitfieldLValue(RValue Src, LValue Dst,
                                       llvm::Value **Result = nullptr);
+
+  /// Arms of the conditional l-values in this function. LValues point to the
+  /// elements, so their addresses must be stable.
+  std::forward_list<SmallVector<LValue, 2>> ConditionalLValueArms;
+
+  /// Invoke Emit on a concrete LValue. If LV is conditional, this switches on
+  /// its tag, invokes Emit once per arm and merges the results with a PHI. Emit
+  /// may return null if there is no result.
+  llvm::Value *
+  emitWithConcreteLValue(LValue LV,
+                         llvm::function_ref<llvm::Value *(LValue)> Emit);
 
   /// Emit an l-value for an assignment (simple or compound) of complex type.
   LValue EmitComplexAssignmentLValue(const BinaryOperator *E);
