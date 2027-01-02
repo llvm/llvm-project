@@ -1525,8 +1525,8 @@ void DwarfDebug::endModule() {
   for (DICompileUnit *CUNode : M->debug_compile_units()) {
     DwarfCompileUnit *CU = getDwarfCompileUnit(CUNode);
 
-    // If the CU hasn't been emitted yet, it must be empty. Skip it.
-    if (!CU)
+    // Other formats may need type metadata even for a line-only DWARF CU.
+    if (!CU || CUNode->getEmissionKind() != DICompileUnit::FullDebug)
       continue;
 
     // Emit Global Variables.
@@ -2916,7 +2916,10 @@ void DwarfDebug::endFunctionImpl(const MachineFunction *MF) {
   }
 
   DenseSet<InlinedEntity> Processed;
-  collectEntityInfo(TheCU, SP, Processed);
+  bool LineTablesOnly =
+      TheCU.getCUNode()->getEmissionKind() == DICompileUnit::LineTablesOnly;
+  if (!LineTablesOnly)
+    collectEntityInfo(TheCU, SP, Processed);
 
   // Add the range of this function to the list of ranges for the CU.
   // With basic block sections, add ranges for all basic block sections.
@@ -2926,8 +2929,7 @@ void DwarfDebug::endFunctionImpl(const MachineFunction *MF) {
   // Under -gmlt, skip building the subprogram if there are no inlined
   // subroutines inside it. But with -fdebug-info-for-profiling, the subprogram
   // is still needed as we need its source location.
-  if (!TheCU.getCUNode()->getDebugInfoForProfiling() &&
-      TheCU.getCUNode()->getEmissionKind() == DICompileUnit::LineTablesOnly &&
+  if (!TheCU.getCUNode()->getDebugInfoForProfiling() && LineTablesOnly &&
       LScopes.getAbstractScopesList().empty() && !IsDarwin) {
     for (const auto &R : Asm->MBBSectionRanges)
       addArangeLabel(SymbolCU(&TheCU, R.second.BeginLabel));
@@ -2943,7 +2945,9 @@ void DwarfDebug::endFunctionImpl(const MachineFunction *MF) {
 #endif
   for (LexicalScope *AScope : LScopes.getAbstractScopesList()) {
     const auto *SP = cast<DISubprogram>(AScope->getScopeNode());
-    for (const MDNode *N : SP->getRetainedNodes()) {
+    MDNodeArray Retained =
+        LineTablesOnly ? MDNodeArray() : SP->getRetainedNodes();
+    for (const MDNode *N : Retained) {
       const auto *LS = getRetainedNodeScope(N);
       // Ensure LexicalScope is created for the scope of this node.
       auto *LexS = LScopes.getOrCreateAbstractScope(LS);

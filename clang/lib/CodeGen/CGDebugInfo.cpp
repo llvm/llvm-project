@@ -150,7 +150,7 @@ static bool IsObjCSynthesizedPropertyExplicitParameter(VarDecl const *VD) {
 }
 
 CGDebugInfo::CGDebugInfo(CodeGenModule &CGM)
-    : CGM(CGM), DebugKind(CGM.getCodeGenOpts().getDebugInfo()),
+    : CGM(CGM), DebugKind(CGM.getCodeGenOpts().getDebugInfoForMetadata()),
       DebugTypeExtRefs(CGM.getCodeGenOpts().DebugTypeExtRefs),
       DBuilder(CGM.getModule()) {
   CreateCompileUnit();
@@ -900,7 +900,7 @@ void CGDebugInfo::CreateCompileUnit() {
     RuntimeVers = LO.ObjCRuntime.isNonFragile() ? 2 : 1;
 
   llvm::DICompileUnit::DebugEmissionKind EmissionKind;
-  switch (DebugKind) {
+  switch (CGM.getCodeGenOpts().getDebugInfo()) {
   case llvm::codegenoptions::NoDebugInfo:
   case llvm::codegenoptions::LocTrackingOnly:
     EmissionKind = llvm::DICompileUnit::NoDebug;
