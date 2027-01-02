@@ -2649,7 +2649,7 @@ bool GCNHazardRecognizer::fixReturnToEpilogVALUHazards(MachineInstr *MI) {
 
 bool GCNHazardRecognizer::fixVALUTransCoexecutionHazards(MachineInstr *MI) {
   if (!ST.hasTransCoexecutionHazard() || // Coexecution disabled.
-      !SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/true) ||
+      !SIInstrInfo::isVALU(*MI, /*AllowLDSDMA=*/false) ||
       SIInstrInfo::isTRANS(*MI))
     return false;
 
