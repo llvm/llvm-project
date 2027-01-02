@@ -1267,15 +1267,6 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       if (DemandedMask & fcPosInf)
         DemandedSrcMask |= fcPosInf;
 
-      // nsz can flip the sign of an input zero, so a demanded zero of either
-      // sign demands both source zeros.
-      if ((DemandedMask & fcZero) && HasNSZ) {
-        DemandedSrcMask |= fcZero;
-        // Any subnormal that can flush to either zero is also demanded.
-        if (Mode.inputsMayBeZero())
-          DemandedSrcMask |= fcSubnormal;
-      }
-
       KnownFPClass KnownSrc;
       if (SimplifyDemandedFPClass(I, 0, DemandedSrcMask, KnownSrc, SQ,
                                   Depth + 1))
@@ -1528,16 +1519,6 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
             SrcDemandedMask &= ~fcNegSubnormal;
         }
 
-        // nsz can flip the sign of a zero, so a demanded zero of either sign
-        // demands both source zeros.
-        const bool HasNSZ = FMF.noSignedZeros();
-        if ((DemandedMask & fcZero) && HasNSZ) {
-          SrcDemandedMask |= fcZero;
-          // Any subnormal that can flush to either zero is also demanded.
-          if (Mode != DenormalMode::getIEEE())
-            SrcDemandedMask |= fcSubnormal;
-        }
-
         KnownFPClass KnownSrc;
 
         // Simplify upstream operations before trying to simplify this call.
@@ -1546,6 +1527,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
           return I;
 
         // Perform the canonicalization to see if this folded to a constant.
+        const bool HasNSZ = FMF.noSignedZeros();
         Known = KnownFPClass::canonicalize(KnownSrc, Flt, Mode, HasNSZ);
         Known.knownNot(~DemandedMask);
 
