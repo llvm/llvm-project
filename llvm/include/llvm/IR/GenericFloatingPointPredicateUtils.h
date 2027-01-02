@@ -178,6 +178,14 @@ public:
     }
 
     const bool IsDenormalRHS = (OrigClass & fcSubnormal) == OrigClass;
+    if (IsDenormalRHS) {
+      // A subnormal RHS compares as a zero if input denormals are flushed, in
+      // which case none of the class tests below are exact.
+      // TODO: Handle DAZ by treating the compare as a compare with zero.
+      DenormalMode Mode = queryDenormalMode(F, LHS);
+      if (Mode.Input != DenormalMode::IEEE)
+        return {Invalid, fcAllFlags, fcAllFlags};
+    }
 
     const bool IsInf = (OrigClass & fcInf) == OrigClass;
     if (IsInf) {
