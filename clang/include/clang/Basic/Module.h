@@ -27,6 +27,7 @@
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/iterator_range.h"
+#include "llvm/Support/Allocator.h"
 #include <array>
 #include <cassert>
 #include <cstdint>
@@ -457,8 +458,9 @@ private:
   std::vector<ModuleRef> SubModules;
 
   /// A mapping from the submodule name to the index into the
-  /// \c SubModules vector at which that submodule resides.
-  llvm::StringMap<unsigned> SubModuleIndex;
+  /// \c SubModules vector at which that submodule resides. The entries are
+  /// allocated by the \c ModuleMap, which frees them all at once.
+  llvm::StringMap<unsigned, llvm::BumpPtrAllocator &> SubModuleIndex;
 
   /// The AST file name and key if this is a top-level module which has a
   /// corresponding serialized AST file, or null otherwise.
@@ -755,10 +757,11 @@ public:
   /// The list of conflicts.
   std::vector<Conflict> Conflicts;
 
-  /// Construct a new module or submodule.
-  Module(ModuleConstructorTag, StringRef Name, SourceLocation DefinitionLoc,
-         Module *Parent, bool IsFramework, bool IsExplicit,
-         unsigned VisibilityID);
+  /// Construct a new module or submodule. \p Alloc allocates the auxiliary
+  /// data of the module, and must outlive it.
+  Module(ModuleConstructorTag, llvm::BumpPtrAllocator &Alloc, StringRef Name,
+         SourceLocation DefinitionLoc, Module *Parent, bool IsFramework,
+         bool IsExplicit, unsigned VisibilityID);
 
   ~Module();
 
