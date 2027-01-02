@@ -342,14 +342,18 @@ spirv.module Physical64 OpenCL attributes {
 }
 
 // Data types of untyped variables contribute requirements.
-// CHECK: requires #spirv.vce<v1.0, [Float16, UntypedPointersKHR, Addresses, Kernel], [SPV_KHR_untyped_pointers]>
+// CHECK: requires #spirv.vce<v1.0, [Float16, UntypedPointersKHR, Int8, Addresses, Kernel], [SPV_KHR_untyped_pointers]>
 spirv.module Physical64 OpenCL attributes {
   spirv.target_env = #spirv.target_env<
-    #spirv.vce<v1.0, [Kernel, Addresses, Float16, UntypedPointersKHR], [SPV_KHR_untyped_pointers]>,
+    #spirv.vce<v1.0, [Kernel, Addresses, Float16, Int8, UntypedPointersKHR], [SPV_KHR_untyped_pointers]>,
     #spirv.resource_limits<>
   >
 } {
   spirv.GlobalVariable @var data_type(f16) : !spirv.untyped_ptr<Workgroup>
+  spirv.func @untyped_var() "None" {
+    %0 = spirv.KHR.UntypedVariable data_type(i8) : !spirv.untyped_ptr<Function>
+    spirv.Return
+  }
 }
 
 // Data type requirements use the variable storage class.
