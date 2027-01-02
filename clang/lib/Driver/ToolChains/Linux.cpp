@@ -642,6 +642,15 @@ std::string Linux::getDynamicLinker(const ArgList &Args) const {
         ArchName += "-sp";
       }
     }
+    if (Triple.isLoongArch()) {
+      StringRef ABIName =
+          tools::loongarch::getLoongArchABI(getDriver(), Args, Triple);
+      if (ABIName == "ilp32s" || ABIName == "lp64s") {
+        ArchName += "-sf";
+      } else if (ABIName == "ilp32f" || ABIName == "lp64f") {
+        ArchName += "-sp";
+      }
+    }
 
     return "/lib/ld-musl-" + ArchName + ".so.1";
   }
