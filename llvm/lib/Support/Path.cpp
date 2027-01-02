@@ -882,9 +882,18 @@ void createUniquePath(const Twine &Model, SmallVectorImpl<char> &ResultPath,
   ResultPath.pop_back();
 
   // Replace '%' with random chars.
+  unsigned R;
+  unsigned NibblesLeft = 0;
   for (unsigned i = 0, e = ModelStorage.size(); i != e; ++i) {
-    if (ModelStorage[i] == '%')
-      ResultPath[i] = "0123456789abcdef"[sys::Process::GetRandomNumber() & 15];
+    if (ModelStorage[i] != '%')
+      continue;
+    if (NibblesLeft == 0) {
+      R = sys::Process::GetRandomNumber();
+      NibblesLeft = 8; // 32 bits / 4 bits per hex digit
+    }
+    ResultPath[i] = "0123456789abcdef"[R & 0xF];
+    R >>= 4;
+    --NibblesLeft;
   }
 }
 
