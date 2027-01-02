@@ -80,3 +80,29 @@ TEST_F(LineEditorTest, ListCompleters) {
   EXPECT_EQ(LineEditor::CompletionAction::AK_Insert, CA.Kind);
   EXPECT_EQ("f", CA.Text);
 }
+
+TEST_F(LineEditorTest, NoPromptWhenInputIsNotATerminal) {
+  SmallString<64> InPath, OutPath;
+  ASSERT_FALSE(sys::fs::createTemporaryFile("in", "txt", InPath));
+  ASSERT_FALSE(sys::fs::createTemporaryFile("out", "txt", OutPath));
+  FILE *In = fopen(InPath.c_str(), "w+");
+  FILE *Out = fopen(OutPath.c_str(), "w+");
+  ASSERT_TRUE(In && Out);
+  fputs("a\nb\n", In);
+  rewind(In);
+  {
+    LineEditor FileLE("test", HistPath, In, Out);
+    EXPECT_EQ(FileLE.readLine(), "a");
+    EXPECT_EQ(FileLE.readLine(), "b");
+    EXPECT_EQ(FileLE.readLine(), std::nullopt);
+  }
+  rewind(Out);
+  char Buf[64];
+  size_t Len = fread(Buf, 1, sizeof(Buf), Out);
+  fclose(In);
+  fclose(Out);
+  sys::fs::remove(InPath);
+  sys::fs::remove(OutPath);
+  // No prompts, only the newline that the destructor writes.
+  EXPECT_EQ(StringRef(Buf, Len), "\n");
+}
