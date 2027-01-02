@@ -1,13 +1,31 @@
 # RUN: llc -o /dev/null %s -mtriple=aarch64-apple-ios -run-pass=aarch64-collect-loh -debug-only=aarch64-collect-loh 2>&1 | FileCheck %s --implicit-check-not=MCLOH_
 # REQUIRES: asserts
 
-# Check that we don't emit LOHs when there is a clobbering def of x8.
+# Check that we don't emit LOHs when a register that the linker may write earlier
+# or read later is accessed in between.
 --- |
   @sym2 = local_unnamed_addr global [10000000 x i32] zeroinitializer, align 8
   @sym = local_unnamed_addr global i32 zeroinitializer, align 8
 
   define i32 @adrp_add_ldr() { ret i32 0 }
   define i32 @adrp_add_str() { ret i32 0 }
+  define void @adrp_add_def() { ret void }
+  define void @adrp_add_subreg_def() { ret void }
+  define void @adrp_add_regmask() { ret void }
+  define void @adrp_add_ldr_def() { ret void }
+  define void @adrp_add_str_def() { ret void }
+  define void @adrp_ldr_got_def() { ret void }
+  define void @adrp_ldr_got_use() { ret void }
+  define void @adrp_ldr_got_ldr_def() { ret void }
+  define void @adrp_ldr_got_ldr_base() { ret void }
+  define void @adrp_ldr_got_str_def() { ret void }
+  define void @adrp_ldr_got_str_base() { ret void }
+  define void @adrp_ldr_def() { ret void }
+  define void @adrp_ldr_got_ldr_unrelated() { ret void }
+  define void @adrp_ldr_got_ldr_early_def() { ret void }
+  define void @adrp_ldr_got_ldr_other_early_def() { ret void }
+
+  declare void @extfunc()
 ...
 
 ---
@@ -40,5 +58,266 @@ body:             |
     renamable $x8 = ADDXri killed renamable $x21, 1, 0
     STRXui $x22, $x9, 0
 
+    RET undef $lr
+...
+
+---
+# x9 is redefined between the ADRP and the ADD.
+# CHECK-LABEL: Looking in function adrp_add_def
+name:            adrp_add_def
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $x0, $x1, $x2
+
+    $x8 = ADRP target-flags(aarch64-page) @sym
+    $x9 = LDRXui $x0, 0
+    STRXui killed $x9, $x1, 0
+    $x9 = ADDXri killed $x8, target-flags(aarch64-pageoff, aarch64-nc) @sym, 0
+    STRXui killed $x9, $x2, 0
+    RET undef $lr
+...
+
+---
+# x9 is redefined through its subregister.
+# CHECK-LABEL: Looking in function adrp_add_subreg_def
+name:            adrp_add_subreg_def
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $x0, $x1, $x2
+
+    $x8 = ADRP target-flags(aarch64-page) @sym
+    $w9 = LDRWui $x0, 0
+    STRWui killed $w9, $x1, 0
+    $x9 = ADDXri killed $x8, target-flags(aarch64-pageoff, aarch64-nc) @sym, 0
+    STRXui killed $x9, $x2, 0
+    RET undef $lr
+...
+
+---
+# x3 is clobbered by the call.
+# CHECK-LABEL: Looking in function adrp_add_regmask
+name:            adrp_add_regmask
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $x19
+
+    $x20 = ADRP target-flags(aarch64-page) @sym
+    BL @extfunc, csr_aarch64_aapcs, implicit-def dead $lr, implicit $sp
+    $x3 = ADDXri killed $x20, target-flags(aarch64-pageoff, aarch64-nc) @sym, 0
+    STRXui killed $x3, $x19, 0
+    RET undef $lr
+...
+
+---
+# x9 is redefined between the ADRP and the ADD.
+# CHECK-LABEL: Looking in function adrp_add_ldr_def
+name:            adrp_add_ldr_def
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $x0, $x1, $x2
+
+    $x8 = ADRP target-flags(aarch64-page) @sym
+    $x9 = LDRXui $x0, 0
+    STRXui killed $x9, $x1, 0
+    $x9 = ADDXri killed $x8, target-flags(aarch64-pageoff, aarch64-nc) @sym, 0
+    $w3 = LDRSBWui killed $x9, 0
+    RET undef $lr
+...
+
+---
+# x9 is redefined between the ADRP and the ADD.
+# CHECK-LABEL: Looking in function adrp_add_str_def
+name:            adrp_add_str_def
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $x0, $x1, $x2
+
+    $x8 = ADRP target-flags(aarch64-page) @sym
+    $x9 = LDRXui $x0, 0
+    STRXui killed $x9, $x1, 0
+    $x9 = ADDXri killed $x8, target-flags(aarch64-pageoff, aarch64-nc) @sym, 0
+    STRXui $x2, killed $x9, 0
+    RET undef $lr
+...
+
+---
+# The GOT load can be relaxed to an ADD. x9 is redefined before it.
+# CHECK-LABEL: Looking in function adrp_ldr_got_def
+name:            adrp_ldr_got_def
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $x0, $x1, $x2
+
+    $x8 = ADRP target-flags(aarch64-page, aarch64-got) @sym
+    $x9 = LDRXui $x0, 0
+    STRXui killed $x9, $x1, 0
+    $x9 = LDRXui killed $x8, target-flags(aarch64-pageoff, aarch64-got, aarch64-nc) @sym
+    STRXui killed $x9, $x2, 0
+    RET undef $lr
+...
+
+---
+# x9 is used between the ADRP and the GOT load.
+# CHECK-LABEL: Looking in function adrp_ldr_got_use
+name:            adrp_ldr_got_use
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $x0, $x1, $x2, $x9
+
+    $x8 = ADRP target-flags(aarch64-page, aarch64-got) @sym
+    STRXui killed $x9, $x1, 0
+    $x9 = LDRXui killed $x8, target-flags(aarch64-pageoff, aarch64-got, aarch64-nc) @sym
+    STRXui killed $x9, $x2, 0
+    RET undef $lr
+...
+
+---
+# x9 is redefined between the ADRP and the GOT load.
+# CHECK-LABEL: Looking in function adrp_ldr_got_ldr_def
+name:            adrp_ldr_got_ldr_def
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $x0, $x1, $x2
+
+    $x8 = ADRP target-flags(aarch64-page, aarch64-got) @sym
+    $x9 = LDRXui $x0, 0
+    STRXui killed $x9, $x1, 0
+    $x9 = LDRXui killed $x8, target-flags(aarch64-pageoff, aarch64-got, aarch64-nc) @sym
+    $w3 = LDRSBWui killed $x9, 0
+    RET undef $lr
+...
+
+---
+# x8 is redefined before the last load, which may be rewritten to use it.
+# CHECK-LABEL: Looking in function adrp_ldr_got_ldr_base
+name:            adrp_ldr_got_ldr_base
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $x0, $x1, $x2
+
+    $x8 = ADRP target-flags(aarch64-page, aarch64-got) @sym
+    $x9 = LDRXui killed $x8, target-flags(aarch64-pageoff, aarch64-got, aarch64-nc) @sym
+    $x8 = LDRXui $x0, 0
+    STRXui killed $x8, $x1, 0
+    $w3 = LDRSBWui killed $x9, 0
+    RET undef $lr
+...
+
+---
+# x9 is redefined between the ADRP and the GOT load.
+# CHECK-LABEL: Looking in function adrp_ldr_got_str_def
+name:            adrp_ldr_got_str_def
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $x0, $x1, $x2
+
+    $x8 = ADRP target-flags(aarch64-page, aarch64-got) @sym
+    $x9 = LDRXui $x0, 0
+    STRXui killed $x9, $x1, 0
+    $x9 = LDRXui killed $x8, target-flags(aarch64-pageoff, aarch64-got, aarch64-nc) @sym
+    STRXui $x2, killed $x9, 0
+    RET undef $lr
+...
+
+---
+# x8 is redefined before the store, which may be rewritten to use it.
+# CHECK-LABEL: Looking in function adrp_ldr_got_str_base
+name:            adrp_ldr_got_str_base
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $x0, $x1, $x2
+
+    $x8 = ADRP target-flags(aarch64-page, aarch64-got) @sym
+    $x9 = LDRXui killed $x8, target-flags(aarch64-pageoff, aarch64-got, aarch64-nc) @sym
+    $x8 = LDRXui $x0, 0
+    STRXui killed $x8, $x1, 0
+    STRXui $x2, killed $x9, 0
+    RET undef $lr
+...
+
+---
+# The ADRP is never rewritten to define x9, so the LOH is fine.
+# CHECK-LABEL: Looking in function adrp_ldr_def
+# CHECK: Adding MCLOH_AdrpLdr:
+name:            adrp_ldr_def
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $x0, $x1, $x2
+
+    $x8 = ADRP target-flags(aarch64-page) @sym
+    $x9 = LDRXui $x0, 0
+    STRXui killed $x9, $x1, 0
+    $x9 = LDRXui killed $x8, target-flags(aarch64-pageoff, aarch64-nc) @sym
+    STRXui killed $x9, $x2, 0
+    RET undef $lr
+...
+
+---
+# Instructions that do not touch x8 and x9 are fine.
+# CHECK-LABEL: Looking in function adrp_ldr_got_ldr_unrelated
+# CHECK: Adding MCLOH_AdrpLdrGotLdr:
+name:            adrp_ldr_got_ldr_unrelated
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $x0, $x1, $x2
+
+    $x8 = ADRP target-flags(aarch64-page, aarch64-got) @sym
+    $x10 = LDRXui $x0, 0
+    $x9 = LDRXui killed $x8, target-flags(aarch64-pageoff, aarch64-got, aarch64-nc) @sym
+    STRXui killed $x10, $x1, 0
+    $w3 = LDRSBWui killed $x9, 0
+    RET undef $lr
+...
+
+---
+# x9 is defined by the second ADRP if the AdrpAdd is applied, so only one of the
+# LOHs is fine.
+# CHECK-LABEL: Looking in function adrp_ldr_got_ldr_early_def
+# CHECK: Adding MCLOH_AdrpAdd:
+name:            adrp_ldr_got_ldr_early_def
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $x0, $x1, $x2
+
+    $x9 = ADRP target-flags(aarch64-page, aarch64-got) @sym
+    $x10 = LDRXui killed $x9, target-flags(aarch64-pageoff, aarch64-got, aarch64-nc) @sym
+    $x8 = ADRP target-flags(aarch64-page) @sym2
+    $w3 = LDRSBWui killed $x10, 0
+    $x9 = ADDXri killed $x8, target-flags(aarch64-pageoff, aarch64-nc) @sym2, 0
+    STRXui killed $x9, $x2, 0
+    RET undef $lr
+...
+
+---
+# x11 is defined by the second ADRP, which does not matter.
+# CHECK-LABEL: Looking in function adrp_ldr_got_ldr_other_early_def
+# CHECK: Adding MCLOH_AdrpAdd:
+# CHECK: Adding MCLOH_AdrpLdrGotLdr:
+name:            adrp_ldr_got_ldr_other_early_def
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $x0, $x1, $x2
+
+    $x9 = ADRP target-flags(aarch64-page, aarch64-got) @sym
+    $x10 = LDRXui killed $x9, target-flags(aarch64-pageoff, aarch64-got, aarch64-nc) @sym
+    $x8 = ADRP target-flags(aarch64-page) @sym2
+    $w3 = LDRSBWui killed $x10, 0
+    $x11 = ADDXri killed $x8, target-flags(aarch64-pageoff, aarch64-nc) @sym2, 0
+    STRXui killed $x11, $x2, 0
     RET undef $lr
 ...

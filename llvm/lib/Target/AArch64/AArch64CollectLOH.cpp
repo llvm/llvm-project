@@ -232,6 +232,21 @@ static bool areInstructionsConsecutive(const MachineInstr *First,
   return next_nodbg(It, EndIt) == Second->getIterator();
 }
 
+/// Returns \p true if a non-debug instruction between \p First and \p Second
+/// reads or writes \p Reg. \p EarlyDef is an instruction that the linker may
+/// rewrite to define \p Reg (if any).
+static bool isRegAccessedBetween(const MachineInstr &First,
+                                 const MachineInstr &Second, Register Reg,
+                                 const TargetRegisterInfo &TRI,
+                                 const MachineInstr *EarlyDef = nullptr) {
+  return any_of(instructionsWithoutDebug(std::next(First.getIterator()),
+                                         Second.getIterator()),
+                [&](const MachineInstr &MI) {
+                  return &MI == EarlyDef || MI.readsRegister(Reg, &TRI) ||
+                         MI.modifiesRegister(Reg, &TRI);
+                });
+}
+
 /// Number of GPR registers tracked by mapRegToGPRIndex()
 static const unsigned N_GPR_REGS = 31;
 /// Map register number to index from 0-30.
@@ -361,9 +376,11 @@ static bool handleMiddleInst(const MachineInstr &MI, LOHInfo &DefInfo,
   return false;
 }
 
-/// Update state when seeing and ADRP instruction.
+/// Update state when seeing and ADRP instruction. \p EarlyDefs tracks for each
+/// register the last ADRP that may be rewritten to define it.
 static void handleADRP(const MachineInstr &MI, AArch64FunctionInfo &AFI,
-                       LOHInfo &Info, LOHInfo *LOHInfos) {
+                       LOHInfo &Info, const MachineInstr **EarlyDefs,
+                       const TargetRegisterInfo &TRI) {
   if (Info.LastADRP != nullptr) {
     LLVM_DEBUG(dbgs() << "Adding MCLOH_AdrpAdrp:\n"
                       << '\t' << MI << '\t' << *Info.LastADRP);
@@ -371,27 +388,43 @@ static void handleADRP(const MachineInstr &MI, AArch64FunctionInfo &AFI,
     ++NumADRPSimpleCandidate;
   }
 
+  // The linker may rewrite the ADRP to write to the def register of the ADD or
+  // the GOT load (which can be relaxed to an ADD):
+  //   adrp x0, _sym@PAGE
+  //   add  x1, x0, _sym@PAGEOFF
+  //    ...into...
+  //   adr  x1, _sym
+  //   nop
+  // This is only valid if nothing in between uses or clobbers that register.
+  auto CanDefineAtADRP = [&](const MachineInstr &AddrMI) {
+    return !isRegAccessedBetween(MI, AddrMI, AddrMI.getOperand(0).getReg(),
+                                 TRI);
+  };
+  auto RecordEarlyDef = [&](const MachineInstr &AddrMI) {
+    int Idx = mapRegToGPRIndex(AddrMI.getOperand(0).getReg());
+    if (Idx >= 0)
+      EarlyDefs[Idx] = &MI;
+  };
+  // The linker may also remove the GOT load and use the result of the ADRP as
+  // the base register of the final load or store.
+  auto CanUseADRPAsBase = [&] {
+    Register Reg = MI.getOperand(0).getReg();
+    return !isRegAccessedBetween(*Info.MI1, *Info.MI0, Reg, TRI,
+                                 EarlyDefs[mapRegToGPRIndex(Reg)]);
+  };
+
   // Produce LOH directive if possible.
   if (Info.IsCandidate) {
     switch (Info.Type) {
-    case MCLOH_AdrpAdd: {
-      // ADRPs and ADDs for this candidate may be split apart if using
-      // GlobalISel instead of pseudo-expanded. If that happens, the
-      // def register of the ADD may have a use in between. Adding an LOH in
-      // this case can cause the linker to rewrite the ADRP to write to that
-      // register, clobbering the use.
-      const MachineInstr *AddMI = Info.MI0;
-      int DefIdx = mapRegToGPRIndex(MI.getOperand(0).getReg());
-      int OpIdx = mapRegToGPRIndex(AddMI->getOperand(0).getReg());
-      LOHInfo DefInfo = LOHInfos[OpIdx];
-      if (DefIdx != OpIdx && (DefInfo.OneUser || DefInfo.MultiUsers))
+    case MCLOH_AdrpAdd:
+      if (!CanDefineAtADRP(*Info.MI0))
         break;
       LLVM_DEBUG(dbgs() << "Adding MCLOH_AdrpAdd:\n"
                         << '\t' << MI << '\t' << *Info.MI0);
       AFI.addLOHDirective(MCLOH_AdrpAdd, {&MI, Info.MI0});
+      RecordEarlyDef(*Info.MI0);
       ++NumADRSimpleCandidate;
       break;
-    }
     case MCLOH_AdrpLdr:
       if (supportLoadFromLiteral(*Info.MI0)) {
         LLVM_DEBUG(dbgs() << "Adding MCLOH_AdrpLdr:\n"
@@ -417,43 +450,56 @@ static void handleADRP(const MachineInstr &MI, AArch64FunctionInfo &AFI,
       // FIXME: Implement proper liveness tracking for all registers. For now,
       // don't emit the LOH if there are any instructions between the add and
       // the ldr.
-      if (!areInstructionsConsecutive(Info.MI1, Info.MI0))
+      if (!areInstructionsConsecutive(Info.MI1, Info.MI0) ||
+          !CanDefineAtADRP(*Info.MI1))
         break;
       LLVM_DEBUG(dbgs() << "Adding MCLOH_AdrpAddLdr:\n"
                         << '\t' << MI << '\t' << *Info.MI1 << '\t'
                         << *Info.MI0);
       AFI.addLOHDirective(MCLOH_AdrpAddLdr, {&MI, Info.MI1, Info.MI0});
+      RecordEarlyDef(*Info.MI1);
       ++NumADDToLDR;
       break;
     case MCLOH_AdrpAddStr:
       if (!Info.MI1)
         break;
-      if (!areInstructionsConsecutive(Info.MI1, Info.MI0))
+      if (!areInstructionsConsecutive(Info.MI1, Info.MI0) ||
+          !CanDefineAtADRP(*Info.MI1))
         break;
       LLVM_DEBUG(dbgs() << "Adding MCLOH_AdrpAddStr:\n"
                         << '\t' << MI << '\t' << *Info.MI1 << '\t'
                         << *Info.MI0);
       AFI.addLOHDirective(MCLOH_AdrpAddStr, {&MI, Info.MI1, Info.MI0});
+      RecordEarlyDef(*Info.MI1);
       ++NumADDToSTR;
       break;
     case MCLOH_AdrpLdrGotLdr:
+      if (!CanDefineAtADRP(*Info.MI1) || !CanUseADRPAsBase())
+        break;
       LLVM_DEBUG(dbgs() << "Adding MCLOH_AdrpLdrGotLdr:\n"
                         << '\t' << MI << '\t' << *Info.MI1 << '\t'
                         << *Info.MI0);
       AFI.addLOHDirective(MCLOH_AdrpLdrGotLdr, {&MI, Info.MI1, Info.MI0});
+      RecordEarlyDef(*Info.MI1);
       ++NumLDRToLDR;
       break;
     case MCLOH_AdrpLdrGotStr:
+      if (!CanDefineAtADRP(*Info.MI1) || !CanUseADRPAsBase())
+        break;
       LLVM_DEBUG(dbgs() << "Adding MCLOH_AdrpLdrGotStr:\n"
                         << '\t' << MI << '\t' << *Info.MI1 << '\t'
                         << *Info.MI0);
       AFI.addLOHDirective(MCLOH_AdrpLdrGotStr, {&MI, Info.MI1, Info.MI0});
+      RecordEarlyDef(*Info.MI1);
       ++NumLDRToSTR;
       break;
     case MCLOH_AdrpLdrGot:
+      if (!CanDefineAtADRP(*Info.MI0))
+        break;
       LLVM_DEBUG(dbgs() << "Adding MCLOH_AdrpLdrGot:\n"
                         << '\t' << MI << '\t' << *Info.MI0);
       AFI.addLOHDirective(MCLOH_AdrpLdrGot, {&MI, Info.MI0});
+      RecordEarlyDef(*Info.MI0);
       break;
     case MCLOH_AdrpAdrp:
       llvm_unreachable("MCLOH_AdrpAdrp not used in state machine");
@@ -517,10 +563,13 @@ void runAArch64CollectLOH(MachineFunction &MF) {
                     << "Looking in function " << MF.getName() << '\n');
 
   LOHInfo LOHInfos[N_GPR_REGS];
+  const MachineInstr *EarlyDefs[N_GPR_REGS];
+  const TargetRegisterInfo &TRI = *MF.getSubtarget().getRegisterInfo();
   AArch64FunctionInfo &AFI = *MF.getInfo<AArch64FunctionInfo>();
   for (const MachineBasicBlock &MBB : MF) {
     // Reset register tracking state.
     memset(LOHInfos, 0, sizeof(LOHInfos));
+    fill(EarlyDefs, nullptr);
     // Live-out registers are used.
     for (const MachineBasicBlock *Succ : MBB.successors()) {
       for (const auto &LI : Succ->liveins()) {
@@ -555,7 +604,7 @@ void runAArch64CollectLOH(MachineFunction &MF) {
         const MachineOperand &Op0 = MI.getOperand(0);
         int Idx = mapRegToGPRIndex(Op0.getReg());
         if (Idx >= 0) {
-          handleADRP(MI, AFI, LOHInfos[Idx], LOHInfos);
+          handleADRP(MI, AFI, LOHInfos[Idx], EarlyDefs, TRI);
           continue;
         }
         break;
