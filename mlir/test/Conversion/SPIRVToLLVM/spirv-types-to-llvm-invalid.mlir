@@ -15,6 +15,14 @@ spirv.func @array_of_vec3_with_unnatural_stride(%arg: !spirv.array<4 x vector<3x
 
 // -----
 
+// The size of the inner array is 2^64 + 4 bytes.
+// expected-error@+1 {{failed to legalize operation 'spirv.func' that was explicitly marked illegal}}
+spirv.func @array_with_element_size_above_64_bits(%arg: !spirv.array<2 x !spirv.array<4611686018427387905 x f32>, stride=4>) -> () "None" {
+  spirv.Return
+}
+
+// -----
+
 // expected-error@+1 {{failed to legalize operation 'spirv.func' that was explicitly marked illegal}}
 spirv.func @runtime_array_of_unconvertible_element(%arg: !spirv.rtarray<!spirv.array<4 x f32, stride=8>>) -> () "None" {
   spirv.Return

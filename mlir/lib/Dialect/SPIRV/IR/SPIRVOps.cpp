@@ -649,10 +649,10 @@ static LogicalResult verifyConstantType(spirv::ConstantOp op, Attribute value,
              << opType << ") does not match value type (" << valueType
              << "), must be the same or spirv.array";
 
-    int numElements = arrayType.getNumElements();
+    uint64_t numElements = arrayType.getNumElements();
     auto opElemType = arrayType.getElementType();
     while (auto t = dyn_cast<spirv::ArrayType>(opElemType)) {
-      numElements *= t.getNumElements();
+      numElements = llvm::SaturatingMultiply(numElements, t.getNumElements());
       opElemType = t.getElementType();
     }
     if (!opElemType.isIntOrFloat() && !isa<::mlir::MXI8Type>(opElemType))
@@ -665,7 +665,7 @@ static LogicalResult verifyConstantType(spirv::ConstantOp op, Attribute value,
              << valueElemType << ")";
     }
 
-    if (numElements != shapedType.getNumElements()) {
+    if (numElements != static_cast<uint64_t>(shapedType.getNumElements())) {
       return op.emitOpError("result number of elements (")
              << numElements << ") does not match value number of elements ("
              << shapedType.getNumElements() << ")";

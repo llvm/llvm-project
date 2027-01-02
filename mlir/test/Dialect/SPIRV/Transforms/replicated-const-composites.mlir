@@ -13,6 +13,12 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, ReplicatedCompos
     spirv.ReturnValue %0 : !spirv.array<3 x i32>
   }
 
+  spirv.func @splat_array_with_64_bit_length() -> (!spirv.array<4294967297 x i32>) "None" {
+    // CHECK: {{%.*}} = spirv.EXT.ConstantCompositeReplicate [1 : i32] : !spirv.array<4294967297 x i32>
+    %0 = spirv.Constant dense<1> : tensor<4294967297xi32> : !spirv.array<4294967297 x i32>
+    spirv.ReturnValue %0 : !spirv.array<4294967297 x i32>
+  }
+
   spirv.func @splat_array_of_splat_array_of_i32() -> (!spirv.array<2 x !spirv.array<3 x i32>>) "None" {
     // CHECK: {{%.*}} = spirv.EXT.ConstantCompositeReplicate [3 : i32] : !spirv.array<2 x !spirv.array<3 x i32>>
     %0 = spirv.Constant [[3 : i32, 3 : i32, 3 : i32], [3 : i32, 3 : i32, 3 : i32]] : !spirv.array<2 x !spirv.array<3 x i32>>

@@ -337,19 +337,28 @@ static Type parseArrayType(SPIRVDialect const &dialect,
   if (parser.parseLess())
     return Type();
 
-  SmallVector<int64_t, 1> countDims;
+  // The length may exceed the int64_t range of parseDimensionList.
+  uint64_t count = 0;
+  uint64_t extraDim = 0;
   SMLoc countLoc = parser.getCurrentLocation();
-  if (parser.parseDimensionList(countDims, /*allowDynamic=*/false))
-    return Type();
-  if (countDims.size() != 1) {
+  auto emitCountError = [&] {
     parser.emitError(countLoc,
                      "expected single integer for array element count");
     return Type();
-  }
+  };
+  // parseOptionalDecimalInteger would wrap a negative length.
+  if (succeeded(parser.parseOptionalMinus()))
+    return emitCountError();
+  OptionalParseResult countResult = parser.parseOptionalDecimalInteger(count);
+  if (!countResult.has_value())
+    return emitCountError();
+  if (failed(*countResult) || parser.parseXInDimensionList())
+    return Type();
+  if (parser.parseOptionalDecimalInteger(extraDim).has_value())
+    return emitCountError();
 
   // According to the SPIR-V spec:
   // "Length is the number of elements in the array. It must be at least 1."
-  int64_t count = countDims[0];
   if (count == 0) {
     parser.emitError(countLoc, "expected array length greater than 0");
     return Type();

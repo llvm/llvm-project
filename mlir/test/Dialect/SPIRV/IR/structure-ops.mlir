@@ -188,6 +188,22 @@ func.func @value_result_num_elements_mismatch() -> () {
 
 // -----
 
+func.func @value_result_num_elements_mismatch_64_bit() -> () {
+  // expected-error @+1 {{result number of elements (4294967300) does not match value number of elements (4)}}
+  %0 = spirv.Constant dense<1> : tensor<4xi32> : !spirv.array<4294967300 x i32>
+  return
+}
+
+// -----
+
+func.func @value_result_num_elements_mismatch_above_64_bit() -> () {
+  // expected-error @+1 {{result number of elements (18446744073709551615) does not match value number of elements (0)}}
+  %0 = spirv.Constant dense<> : tensor<0xi32> : !spirv.array<4294967296 x !spirv.array<4294967296 x i32>>
+  return
+}
+
+// -----
+
 func.func @coop_matrix_const_non_splat() -> () {
     // expected-error @+1 {{expected a splat dense attribute for cooperative matrix constant, but found}}
     %0 = spirv.Constant dense<[[1.0, 2.0], [3.0, 4.0]]> : !spirv.coopmatrix<2x2xf32, Subgroup, MatrixAcc>

@@ -24,6 +24,9 @@ func.func private @scalar_array_type_f64(!spirv.array<16xf16>, !spirv.array<16xf
 // CHECK: func private @scalar_array_type_f8(!spirv.array<16 x f8E4M3FN>, !spirv.array<16 x f8E5M2>)
 func.func private @scalar_array_type_f8(!spirv.array<16xf8E4M3FN>, !spirv.array<16xf8E5M2>) -> ()
 
+// CHECK: func private @array_type_64_bit_length(!spirv.array<4294967298 x i8>, !spirv.array<18446744073709551615 x f32>)
+func.func private @array_type_64_bit_length(!spirv.array<4294967298 x i8>, !spirv.array<18446744073709551615xf32>) -> ()
+
 // -----
 
 // expected-error @+1 {{expected '<'}}
@@ -98,6 +101,11 @@ func.func private @array_type_zero_stride(!spirv.array<4xi32, stride=0>) -> ()
 
 // expected-error @+1 {{expected array length greater than 0}}
 func.func private @array_type_zero_length(!spirv.array<0xf32>) -> ()
+
+// -----
+
+// expected-error @+1 {{expected single integer for array element count}}
+func.func private @array_type_negative_length(!spirv.array<-1xf32>) -> ()
 
 // -----
 

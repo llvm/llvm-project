@@ -195,6 +195,15 @@ spirv.module Logical GLSL450 attributes {
   spirv.SpecConstant @sc_i64 = 1 : i64
 }
 
+// An array length above 32 bits is a 64-bit constant.
+// CHECK: requires #spirv.vce<v1.0, [Int64, Addresses, Kernel], []>
+spirv.module Physical64 OpenCL attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.0, [Kernel, Addresses, Int64], []>, #spirv.resource_limits<>>
+} {
+  spirv.GlobalVariable @array_i64_length : !spirv.ptr<!spirv.array<4294967298 x f32>, CrossWorkgroup>
+}
+
 // CHECK: requires #spirv.vce<v1.0, [Vector16, Shader, Kernel, Matrix], []>
 spirv.module Logical GLSL450 attributes {
   spirv.target_env = #spirv.target_env<

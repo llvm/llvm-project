@@ -16,6 +16,10 @@
 
 using namespace mlir;
 
+/// Cap for array sizes. Offset and ArrayStride are 32-bit literals, so larger
+/// sizes are equally unusable and would only risk wrapping around.
+static constexpr VulkanLayoutUtils::Size kOversized = uint64_t(1) << 32;
+
 spirv::StructType
 VulkanLayoutUtils::decorateType(spirv::StructType structType) {
   Size size = 0;
@@ -45,14 +49,12 @@ VulkanLayoutUtils::decorateType(spirv::StructType structType,
     Type memberType =
         decorateType(structType.getElementType(i), memberSize, memberAlignment);
     structMemberOffset = llvm::alignTo(structMemberOffset, memberAlignment);
+    // The Offset decoration is a 32-bit literal.
+    if (!memberType || !llvm::isUInt<32>(structMemberOffset))
+      return nullptr;
     memberTypes.push_back(memberType);
     offsetInfo.push_back(
         static_cast<spirv::StructType::OffsetInfo>(structMemberOffset));
-    // If the member's size is the max value, it must be the last member and it
-    // must be a runtime array.
-    assert(memberSize != std::numeric_limits<Size>().max() ||
-           (i + 1 == e &&
-            isa<spirv::RuntimeArrayType>(structType.getElementType(i))));
     // According to the Vulkan spec:
     // "A structure has a base alignment equal to the largest base alignment of
     // any of its members."
@@ -93,7 +95,7 @@ Type VulkanLayoutUtils::decorateType(Type type, VulkanLayoutUtils::Size &size,
   if (auto matrixType = dyn_cast<spirv::MatrixType>(type))
     return decorateType(matrixType, size, alignment);
   if (auto arrayType = dyn_cast<spirv::RuntimeArrayType>(type)) {
-    size = std::numeric_limits<Size>().max();
+    size = kOversized;
     return decorateType(arrayType, alignment);
   }
   if (isa<spirv::PointerType>(type)) {
@@ -125,16 +127,20 @@ Type VulkanLayoutUtils::decorateType(VectorType vectorType,
 Type VulkanLayoutUtils::decorateType(spirv::ArrayType arrayType,
                                      VulkanLayoutUtils::Size &size,
                                      VulkanLayoutUtils::Size &alignment) {
-  const unsigned numElements = arrayType.getNumElements();
+  const uint64_t numElements = arrayType.getNumElements();
   Type elementType = arrayType.getElementType();
   Size elementSize = 0;
   Size elementAlignment = 1;
 
   Type memberType = decorateType(elementType, elementSize, elementAlignment);
+  // The ArrayStride decoration is a 32-bit literal.
+  if (!memberType || !llvm::isUInt<32>(elementSize))
+    return nullptr;
   // According to the Vulkan spec:
   // "An array has a base alignment equal to the base alignment of its element
   // type."
-  size = elementSize * numElements;
+  size =
+      std::min(llvm::SaturatingMultiply(elementSize, numElements), kOversized);
   alignment = elementAlignment;
   return spirv::ArrayType::get(memberType, numElements, elementSize);
 }
@@ -164,6 +170,8 @@ Type VulkanLayoutUtils::decorateType(spirv::RuntimeArrayType arrayType,
   Size elementSize = 0;
 
   Type memberType = decorateType(elementType, elementSize, alignment);
+  if (!memberType || !llvm::isUInt<32>(elementSize))
+    return nullptr;
   return spirv::RuntimeArrayType::get(memberType, elementSize);
 }
 
