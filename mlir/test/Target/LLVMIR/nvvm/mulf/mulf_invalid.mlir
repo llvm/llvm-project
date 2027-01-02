@@ -63,3 +63,27 @@ llvm.func @mulf_invalid_mismatched_types(%a : f32, %b : f16) -> f32 {
   %f1 = "nvvm.mulf"(%a, %b) : (f32, f16) -> f32
   llvm.return %f1 : f32
 }
+
+// -----
+
+llvm.func @mulf_invalid_contractable_rnd_mode(%a : f32, %b : f32) -> f32 {
+  // expected-error@+1 {{only RN rounding mode is supported for contractable multiplications}}
+  %f1 = nvvm.mulf %a, %b rnd = <rz> ftz = true contractable = true : f32
+  llvm.return %f1 : f32
+}
+
+// -----
+
+llvm.func @mulf_invalid_contractable_no_ftz(%a : f32, %b : f32) -> f32 {
+  // expected-error@+1 {{FTZ is required for contractable multiplications}}
+  %f1 = nvvm.mulf %a, %b contractable = true : f32
+  llvm.return %f1 : f32
+}
+
+// -----
+
+llvm.func @mulf_invalid_contractable_sat(%a : f32, %b : f32) -> f32 {
+  // expected-error@+1 {{saturation is not supported for contractable multiplications}}
+  %f1 = nvvm.mulf %a, %b sat = <sat> ftz = true contractable = true : f32
+  llvm.return %f1 : f32
+}

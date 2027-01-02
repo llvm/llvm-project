@@ -10,6 +10,16 @@ llvm.func @subf_canonicalize(%arg0 : f32, %arg1 : f32) -> f32 {
 
 // -----
 
+// CHECK-LABEL: @subf_canonicalize_modifiers
+llvm.func @subf_canonicalize_modifiers(%arg0 : f32, %arg1 : f32) -> f32 {
+  // CHECK: %[[NEG_ARG1:.*]] = llvm.fneg %arg1 : f32
+  // CHECK: nvvm.addf %arg0, %[[NEG_ARG1]] ftz = true contractable = true : f32
+  %0 = nvvm.subf %arg0, %arg1 ftz = true contractable = true : f32
+  llvm.return %0 : f32
+}
+
+// -----
+
 // CHECK-LABEL: @mulf_commutative
 llvm.func @mulf_commutative(%arg0 : f32) -> f32 {
   // CHECK: %[[CST:.*]] = llvm.mlir.constant(2.000000e+00 : f32) : f32
