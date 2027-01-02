@@ -349,8 +349,11 @@ Instruction *InstCombinerImpl::simplifyMaskedStore(IntrinsicInst &II) {
   APInt DemandedElts = possiblyDemandedEltsInMask(ConstMask);
   APInt PoisonElts(DemandedElts.getBitWidth(), 0);
   if (Value *V = SimplifyDemandedVectorElts(II.getOperand(0), DemandedElts,
-                                            PoisonElts))
+                                            PoisonElts)) {
+    // Masked-off lanes may now be poison.
+    II.removeParamAttrs(0, AttributeFuncs::getUBImplyingAttributes());
     return replaceOperand(II, 0, V);
+  }
 
   return nullptr;
 }
@@ -432,11 +435,17 @@ Instruction *InstCombinerImpl::simplifyMaskedScatter(IntrinsicInst &II) {
   APInt DemandedElts = possiblyDemandedEltsInMask(ConstMask);
   APInt PoisonElts(DemandedElts.getBitWidth(), 0);
   if (Value *V = SimplifyDemandedVectorElts(II.getOperand(0), DemandedElts,
-                                            PoisonElts))
+                                            PoisonElts)) {
+    // Masked-off lanes may now be poison.
+    II.removeParamAttrs(0, AttributeFuncs::getUBImplyingAttributes());
     return replaceOperand(II, 0, V);
+  }
   if (Value *V = SimplifyDemandedVectorElts(II.getOperand(1), DemandedElts,
-                                            PoisonElts))
+                                            PoisonElts)) {
+    // Masked-off lanes may now be poison.
+    II.removeParamAttrs(1, AttributeFuncs::getUBImplyingAttributes());
     return replaceOperand(II, 1, V);
+  }
 
   return nullptr;
 }

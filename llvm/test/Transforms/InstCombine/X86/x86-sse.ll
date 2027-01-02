@@ -692,3 +692,14 @@ declare i32 @llvm.x86.sse.ucomigt.ss(<4 x float>, <4 x float>)
 declare i32 @llvm.x86.sse.ucomile.ss(<4 x float>, <4 x float>)
 declare i32 @llvm.x86.sse.ucomilt.ss(<4 x float>, <4 x float>)
 declare i32 @llvm.x86.sse.ucomineq.ss(<4 x float>, <4 x float>)
+
+; noundef removed when undemanded lanes of the operand are simplified
+define <4 x float> @min_ss_noundef(<4 x float> %x, <4 x float> %y, float %s) {
+; CHECK-LABEL: @min_ss_noundef(
+; CHECK-NEXT:    [[R:%.*]] = call <4 x float> @llvm.x86.sse.min.ss(<4 x float> [[X:%.*]], <4 x float> [[Y:%.*]])
+; CHECK-NEXT:    ret <4 x float> [[R]]
+;
+  %ins = insertelement <4 x float> %y, float %s, i64 3
+  %r = call <4 x float> @llvm.x86.sse.min.ss(<4 x float> %x, <4 x float> noundef %ins)
+  ret <4 x float> %r
+}

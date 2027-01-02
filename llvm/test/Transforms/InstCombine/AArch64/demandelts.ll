@@ -155,3 +155,15 @@ declare <4 x i16> @llvm.aarch64.neon.uqrshrn.v4i16(<4 x i32>, i32)
 declare <4 x i16> @llvm.aarch64.neon.uqshrn.v4i16(<4 x i32>, i32)
 declare <4 x i16> @llvm.aarch64.neon.uqxtn.v4i16(<4 x i32>)
 
+; noundef removed when undemanded lanes of the operand are simplified
+define i16 @sqxtn_noundef(<4 x i32> %x, i32 %s) {
+; CHECK-LABEL: @sqxtn_noundef(
+; CHECK-NEXT:    [[R:%.*]] = call <4 x i16> @llvm.aarch64.neon.sqxtn.v4i16(<4 x i32> [[X:%.*]])
+; CHECK-NEXT:    [[E:%.*]] = extractelement <4 x i16> [[R]], i64 0
+; CHECK-NEXT:    ret i16 [[E]]
+;
+  %ins = insertelement <4 x i32> %x, i32 %s, i64 3
+  %r = call noundef <4 x i16> @llvm.aarch64.neon.sqxtn.v4i16(<4 x i32> noundef %ins)
+  %e = extractelement <4 x i16> %r, i64 0
+  ret i16 %e
+}
