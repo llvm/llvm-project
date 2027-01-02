@@ -2920,6 +2920,12 @@ void ARMAsmPrinter::emitInstruction(const MachineInstr *MI) {
     return;
   }
 
+  case ARM::EHABI_PAD:
+    if (TM.getTargetTriple().isTargetEHABICompatible() &&
+        getModuleExceptionModel() == ExceptionHandling::ARM)
+      ATS.emitPad(MI->getOperand(0).getImm());
+    return;
+
   case ARM::SEH_StackAlloc:
     ATS.emitARMWinCFIAllocStack(MI->getOperand(0).getImm(),
                                 MI->getOperand(1).getImm());

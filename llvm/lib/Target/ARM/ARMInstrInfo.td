@@ -6071,6 +6071,43 @@ let usesCustomInserter = 1, Defs = [CPSR], hasNoSchedulingInfo = 1 in
   def WIN__DBZCHK : PseudoInst<(outs), (ins tGPR:$divisor), NoItinerary,
                                [(win__dbzchk tGPR:$divisor)]>;
 
+// Stack allocations that probe the stack inline, for functions with the
+// attribute "probe-stack"="inline-asm" (-fstack-clash-protection).
+def SDT_ARMProbedAlloca : SDTypeProfile<0, 1, [SDTCisVT<0, i32>]>;
+def ARMprobedalloca : SDNode<"ARMISD::PROBED_ALLOCA", SDT_ARMProbedAlloca,
+                             [SDNPHasChain, SDNPMayStore]>;
+
+let hasSideEffects = 1, Defs = [SP, CPSR], Uses = [SP],
+    hasNoSchedulingInfo = 1 in {
+  // Decrement SP by $size bytes, which is a multiple of the probe size, and
+  // probe each time it has moved by the probe size. $cfa_offset is the offset
+  // of the CFA from SP after the allocation, or 0 if the CFA is not based on
+  // SP. Emitted by the prologue and expanded by inlineStackProbe.
+  def PROBED_STACKALLOC
+      : PseudoInst<(outs rGPR:$scratch), (ins i32imm:$size, i32imm:$cfa_offset),
+                   NoItinerary, []>;
+
+  // Decrement SP to $target, which is at most at SP, probing each time it has
+  // moved by the probe size, and probe the new SP with a load into $target.
+  // Emitted by the prologue and expanded by inlineStackProbe.
+  def PROBED_STACKALLOC_VAR
+      : PseudoInst<(outs), (ins rGPR:$target), NoItinerary, []>;
+
+  // The same for a dynamic allocation, where the new SP is probed with a load
+  // into a new register. Expanded by a custom inserter.
+  let usesCustomInserter = 1 in
+  def PROBED_STACKALLOC_DYN
+      : PseudoInst<(outs), (ins rGPR:$target), NoItinerary,
+                   [(ARMprobedalloca rGPR:$target)]>;
+}
+
+// Emits the EHABI directive .pad for a stack allocation that the unwind
+// opcodes cannot be derived from, because no single frame setup instruction
+// makes it: a stack probing loop.
+let hasSideEffects = 1 in
+def EHABI_PAD : PseudoInst<(outs), (ins i32imm:$size), NoItinerary, []>,
+                Sched<[]>;
+
 //===----------------------------------------------------------------------===//
 // TLS Instructions
 //

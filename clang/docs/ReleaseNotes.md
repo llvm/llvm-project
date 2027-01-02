@@ -266,8 +266,7 @@ features cannot lower the translation-unit ABI level;
 - Templight support has been removed.
 
 - `-fstack-clash-protection` has been enabled implicitly by default for android
-  target triples (except 32b arm targets). Can be disabled via
-  `-fno-stack-clash-protection`.
+  target triples. Can be disabled via `-fno-stack-clash-protection`.
 
 - Clang no longer searches all subdirectories of header search paths
   for module maps by default when resolving a module import. The previous
@@ -1888,6 +1887,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - `__ARM_SIZEOF_WCHAR_T` now matches the size of `wchar_t`. It was 4 on Arm and
   AArch64 Windows, where `wchar_t` is 2 bytes.
+
+- `-fstack-clash-protection` is now supported on 32-bit Arm for Linux, FreeBSD
+  and Fuchsia targets.
 
 #### Android Support
 

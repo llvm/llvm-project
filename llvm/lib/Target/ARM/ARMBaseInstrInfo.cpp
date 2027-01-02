@@ -26,6 +26,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/CodeGen/CFIInstBuilder.h"
 #include "llvm/CodeGen/DFAPacketizer.h"
+#include "llvm/CodeGen/LivePhysRegs.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineConstantPool.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
@@ -6154,6 +6155,10 @@ outliner::InstrType ARMBaseInstrInfo::getOutliningTypeImpl(
   if ((MIFlags & ARMII::DomainMask) == ARMII::DomainMVE)
     return outliner::InstrType::Illegal;
 
+  // EHABI_PAD emits unwind information for the function that it is in.
+  if (Opc == ARM::EHABI_PAD)
+    return outliner::InstrType::Illegal;
+
   // Is this a terminator for a basic block?
   if (MI.isTerminator())
     // TargetInstrInfo::getOutliningType has already filtered out anything
@@ -6512,6 +6517,162 @@ bool ARMBaseInstrInfo::isReMaterializableImpl(
   // spill/restore and VPT predication.
   return (isVCTP(&MI) && !isPredicated(MI)) ||
          TargetInstrInfo::isReMaterializableImpl(MI);
+}
+
+void ARMBaseInstrInfo::emitStackProbe(MachineBasicBlock &MBB,
+                                      MachineBasicBlock::iterator MBBI,
+                                      const DebugLoc &DL,
+                                      Register LoadReg) const {
+  MachineFunction &MF = *MBB.getParent();
+  bool IsThumb = MF.getInfo<ARMFunctionInfo>()->isThumbFunction();
+  MachinePointerInfo PtrInfo = MachinePointerInfo::getUnknownStack(MF);
+
+  // The accesses are volatile so that they are not removed, and not merged
+  // with an update of SP or with other accesses. They are not marked as frame
+  // setup, because the EHABI unwind opcodes are derived from the instructions
+  // that are, and a probe changes nothing for the unwinder.
+  if (!LoadReg) {
+    // STR R0, [SP]
+    // The value that is stored does not matter.
+    BuildMI(MBB, MBBI, DL, get(IsThumb ? ARM::tSTRspi : ARM::STRi12))
+        .addReg(ARM::R0, RegState::Undef)
+        .addReg(ARM::SP)
+        .addImm(0)
+        .add(predOps(ARMCC::AL))
+        .addMemOperand(MF.getMachineMemOperand(
+            PtrInfo, MachineMemOperand::MOStore | MachineMemOperand::MOVolatile,
+            4, Align(4)));
+    return;
+  }
+
+  // LDR LoadReg, [SP]
+  // Thumb1 can only load into a low register.
+  bool IsThumb1 = MF.getInfo<ARMFunctionInfo>()->isThumb1OnlyFunction();
+  unsigned Opc = ARM::LDRi12;
+  if (IsThumb)
+    Opc = IsThumb1 ||
+                  (LoadReg.isPhysical() && ARM::tGPRRegClass.contains(LoadReg))
+              ? ARM::tLDRspi
+              : ARM::t2LDRi12;
+  BuildMI(MBB, MBBI, DL, get(Opc))
+      .addReg(LoadReg, RegState::Define | RegState::Dead)
+      .addReg(ARM::SP)
+      .addImm(0)
+      .add(predOps(ARMCC::AL))
+      .addMemOperand(MF.getMachineMemOperand(
+          PtrInfo, MachineMemOperand::MOLoad | MachineMemOperand::MOVolatile, 4,
+          Align(4)));
+}
+
+MachineBasicBlock::iterator
+ARMBaseInstrInfo::probedStackAlloc(MachineBasicBlock::iterator MBBI,
+                                   Register TargetReg,
+                                   Register ScratchReg) const {
+  assert(TargetReg != ARM::SP && "New top of stack cannot already be in SP");
+
+  MachineBasicBlock &MBB = *MBBI->getParent();
+  MachineFunction &MF = *MBB.getParent();
+  const ARMSubtarget &STI = MF.getSubtarget<ARMSubtarget>();
+  bool IsThumb = MF.getInfo<ARMFunctionInfo>()->isThumbFunction();
+  bool IsThumb1 = MF.getInfo<ARMFunctionInfo>()->isThumb1OnlyFunction();
+  int ProbeSize = STI.getTargetLowering()->getStackProbeSize(MF);
+  DebugLoc DL = MBB.findDebugLoc(MBBI);
+
+  MachineFunction::iterator MBBInsertPoint = std::next(MBB.getIterator());
+  MachineBasicBlock *LoopTestMBB =
+      MF.CreateMachineBasicBlock(MBB.getBasicBlock());
+  MF.insert(MBBInsertPoint, LoopTestMBB);
+  MachineBasicBlock *LoopBodyMBB =
+      MF.CreateMachineBasicBlock(MBB.getBasicBlock());
+  MF.insert(MBBInsertPoint, LoopBodyMBB);
+  MachineBasicBlock *ExitMBB = MF.CreateMachineBasicBlock(MBB.getBasicBlock());
+  MF.insert(MBBInsertPoint, ExitMBB);
+
+  // LoopTest:
+  //   SUB SP, SP, #ProbeSize
+  MachineBasicBlock::iterator LoopTestEnd = LoopTestMBB->end();
+  if (IsThumb1) {
+    // Thumb1 subtracts at most 508 from SP in an instruction. Using only
+    // these avoids the need for a register.
+    for (int Bytes = ProbeSize; Bytes > 0; Bytes -= 508)
+      BuildMI(*LoopTestMBB, LoopTestEnd, DL, get(ARM::tSUBspi), ARM::SP)
+          .addReg(ARM::SP)
+          .addImm(std::min(Bytes, 508) / 4)
+          .add(predOps(ARMCC::AL));
+  } else if (IsThumb)
+    emitT2RegPlusImmediate(*LoopTestMBB, LoopTestEnd, DL, ARM::SP, ARM::SP,
+                           -ProbeSize, ARMCC::AL, Register(), *this);
+  else
+    emitARMRegPlusImmediate(*LoopTestMBB, LoopTestEnd, DL, ARM::SP, ARM::SP,
+                            -ProbeSize, ARMCC::AL, Register(), *this);
+
+  //   CMP SP, TargetReg
+  unsigned CmpOpc = ARM::CMPrr, BccOpc = ARM::Bcc;
+  if (IsThumb1) {
+    CmpOpc = ARM::tCMPhir;
+    BccOpc = ARM::tBcc;
+  } else if (IsThumb) {
+    CmpOpc = ARM::t2CMPrr;
+    BccOpc = ARM::t2Bcc;
+  }
+  BuildMI(*LoopTestMBB, LoopTestMBB->end(), DL, get(CmpOpc))
+      .addReg(ARM::SP)
+      .addReg(TargetReg)
+      .add(predOps(ARMCC::AL));
+
+  //   BLS LoopExit
+  // The comparison is unsigned, because the stack can be in the upper half of
+  // the address space.
+  BuildMI(*LoopTestMBB, LoopTestMBB->end(), DL, get(BccOpc))
+      .addMBB(ExitMBB)
+      .addImm(ARMCC::LS)
+      .addReg(ARM::CPSR, RegState::Kill);
+
+  // LoopBody:
+  //   STR R0, [SP]
+  // SP is above TargetReg here, so the memory at SP is new.
+  emitStackProbe(*LoopBodyMBB, LoopBodyMBB->end(), DL);
+
+  //   B LoopTest
+  if (IsThumb)
+    BuildMI(*LoopBodyMBB, LoopBodyMBB->end(), DL,
+            get(IsThumb1 ? ARM::tB : ARM::t2B))
+        .addMBB(LoopTestMBB)
+        .add(predOps(ARMCC::AL));
+  else
+    BuildMI(*LoopBodyMBB, LoopBodyMBB->end(), DL, get(ARM::B))
+        .addMBB(LoopTestMBB);
+
+  // LoopExit:
+  //   MOV SP, TargetReg
+  if (IsThumb)
+    BuildMI(*ExitMBB, ExitMBB->end(), DL, get(ARM::tMOVr), ARM::SP)
+        .addReg(TargetReg)
+        .add(predOps(ARMCC::AL));
+  else
+    BuildMI(*ExitMBB, ExitMBB->end(), DL, get(ARM::MOVr), ARM::SP)
+        .addReg(TargetReg)
+        .add(predOps(ARMCC::AL))
+        .add(condCodeOp());
+
+  //   LDR ScratchReg, [SP]
+  // SP may not have moved, so the memory at SP may be in use. Without
+  // ScratchReg, the caller knows that it has moved, and the probe is a store.
+  emitStackProbe(*ExitMBB, ExitMBB->end(), DL, ScratchReg);
+
+  ExitMBB->splice(ExitMBB->end(), &MBB, std::next(MBBI), MBB.end());
+  ExitMBB->transferSuccessorsAndUpdatePHIs(&MBB);
+
+  LoopTestMBB->addSuccessor(ExitMBB);
+  LoopTestMBB->addSuccessor(LoopBodyMBB);
+  LoopBodyMBB->addSuccessor(LoopTestMBB);
+  MBB.addSuccessor(LoopTestMBB);
+
+  // Update liveins.
+  if (MF.getRegInfo().reservedRegsFrozen())
+    fullyRecomputeLiveIns({ExitMBB, LoopBodyMBB, LoopTestMBB});
+
+  return ExitMBB->begin();
 }
 
 unsigned llvm::getBLXOpcode(const MachineFunction &MF) {

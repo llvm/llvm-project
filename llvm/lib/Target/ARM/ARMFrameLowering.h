@@ -9,6 +9,7 @@
 #ifndef LLVM_LIB_TARGET_ARM_ARMFRAMELOWERING_H
 #define LLVM_LIB_TARGET_ARM_ARMFRAMELOWERING_H
 
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/CodeGen/TargetFrameLowering.h"
 #include "llvm/Support/TypeSize.h"
 
@@ -17,6 +18,33 @@ namespace llvm {
 class ARMSubtarget;
 class CalleeSavedInfo;
 class MachineFunction;
+
+namespace ARM {
+// With inline stack probing, the maximum number of bytes above SP that may be
+// left unprobed at a call. It is what GCC assumes on the targets where it
+// supports -fstack-clash-protection (STACK_CLASH_CALLER_GUARD), and what LLVM
+// uses for AArch64 and RISC-V.
+const unsigned StackProbeMaxUnprobedStack = 1024;
+
+// With inline stack probing, the maximum number of probes of a fixed size
+// allocation that are emitted without a loop.
+const unsigned StackProbeMaxLoopUnroll = 4;
+
+/// Decrement SP by \p NumBytes for a function whose stack is probed inline, so
+/// that SP is never more than \p ProbeSize bytes below an address that has
+/// been probed. \p Unprobed is the number of bytes above SP that may not have
+/// been probed; it is updated, and the caller decides whether the new SP is
+/// probed. \p Allocate decrements SP by a number of bytes that is at most
+/// \p ProbeSize. \p Probe probes SP with a store: SP has just been
+/// decremented, so the memory at SP is new. \p AllocateInLoop, if it is given,
+/// decrements SP by a multiple of \p ProbeSize, with a probe each time SP has
+/// moved by \p ProbeSize.
+void emitProbedSPUpdate(unsigned NumBytes, unsigned ProbeSize,
+                        unsigned &Unprobed,
+                        function_ref<void(unsigned)> Allocate,
+                        function_ref<void()> Probe,
+                        function_ref<void(unsigned)> AllocateInLoop = nullptr);
+} // namespace ARM
 
 class ARMFrameLowering : public TargetFrameLowering {
 protected:
@@ -71,6 +99,13 @@ public:
   void adjustForSegmentedStacks(MachineFunction &MF,
                                 MachineBasicBlock &MBB) const override;
 
+  /// Replace the stack probing pseudo-instructions of the prologue with the
+  /// actual probing loops.
+  void inlineStackProbe(MachineFunction &MF,
+                        MachineBasicBlock &PrologueMBB) const override;
+
+  bool canUseAsPrologue(const MachineBasicBlock &MBB) const override;
+
   /// Returns true if the target will correctly handle shrink wrapping.
   bool enableShrinkWrapping(const MachineFunction &MF) const override;
 
@@ -90,6 +125,10 @@ public:
 
 protected:
   bool hasFPImpl(const MachineFunction &MF) const override;
+
+  /// With inline stack probing, returns true if the prologue has to probe SP
+  /// when \p Unprobed bytes above it may not have been probed.
+  bool needsProbedSP(const MachineFunction &MF, unsigned Unprobed) const;
 
 private:
   void emitPushInst(MachineBasicBlock &MBB, MachineBasicBlock::iterator MI,
