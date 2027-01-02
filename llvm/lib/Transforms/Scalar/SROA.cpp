@@ -6554,9 +6554,9 @@ bool SROA::deleteDeadInstructions(
     // If the instruction is an alloca, find the possible dbg.declare connected
     // to it, and remove it too. We must do this before calling RAUW or we will
     // not be able to find it.
-    if (AllocaInst *AI = dyn_cast<AllocaInst>(I)) {
-      DeletedAllocas.insert(AI);
-      for (DbgVariableRecord *OldDII : findDVRDeclares(AI))
+    if (AllocaInst *DeadAlloca = dyn_cast<AllocaInst>(I)) {
+      DeletedAllocas.insert(DeadAlloca);
+      for (DbgVariableRecord *OldDII : findDVRDeclares(DeadAlloca))
         OldDII->eraseFromParent();
     }
 
