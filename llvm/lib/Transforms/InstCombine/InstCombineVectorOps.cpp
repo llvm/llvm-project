@@ -37,6 +37,7 @@
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Transforms/InstCombine/InstCombiner.h"
+#include <array>
 #include <cassert>
 #include <cstdint>
 #include <iterator>
@@ -2974,14 +2975,46 @@ static Instruction *foldShuffleWithInsert(ShuffleVectorInst &Shuf,
   return nullptr;
 }
 
+/// Return true if \p Shuf widens its first operand with poison padding at a
+/// single constant offset, e.g.:
+///   shufflevector <4 x i8> %x, poison,
+///                 <poison, poison, 0, 1, 2, 3, poison, poison>
+///
+/// SROA produces this pattern when inserting narrow subvectors into the upper
+/// half of a wider vector (leading poison instead of trailing poison). All
+/// non-poison lanes must come from operand 0 in identity order, and the entire
+/// source vector must fit inside the widened result at that offset.
+static bool isShiftedIdentityWithPadding(const ShuffleVectorInst &Shuf) {
+  auto *Ty = dyn_cast<FixedVectorType>(Shuf.getOperand(0)->getType());
+  if (!Ty || !Shuf.increasesLength() || !match(Shuf.getOperand(1), m_Undef()))
+    return false;
+
+  int NumElts = Ty->getNumElements();
+  ArrayRef<int> Mask = Shuf.getShuffleMask();
+  // Require a single identity slide from operand 0 (no second slide).
+  std::array<std::pair<int, int>, 2> Slides;
+  if (!isMaskedSlidePair(Mask, NumElts, Slides) || Slides[0].first != 0 ||
+      Slides[1].first != -1)
+    return false;
+  int Offset = Slides[0].second;
+  return Offset >= 0 && Offset <= static_cast<int>(Mask.size()) - NumElts;
+}
+
 static Instruction *foldIdentityPaddedShuffles(ShuffleVectorInst &Shuf) {
-  // Match the operands as identity with padding (also known as concatenation
-  // with undef) shuffles of the same source type. The backend is expected to
-  // recreate these concatenations from a shuffle of narrow operands.
+  // Match a shuffle of two widening identity-with-padding shuffles over narrow
+  // operands of the same type, allowing non-zero offsets (e.g. a lower half
+  // padded with trailing poison combined with an upper half padded with
+  // leading poison):
+  //   %lo = shufflevector <4 x i8> %X, poison, <0, 1, 2, 3, p, p, p, p>
+  //   %hi = shufflevector <4 x i8> %Y, poison, <p, p, p, p, 0, 1, 2, 3>
+  //   shufflevector <8 x i8> %lo, %hi, <0, 1, 2, 3, 12, 13, 14, 15>
+  //     --> shufflevector <4 x i8> %X, %Y, <0, 1, 2, 3, 4, 5, 6, 7>
+  // The backend is expected to recreate any needed widening from the direct
+  // shuffle of narrow operands.
   auto *Shuffle0 = dyn_cast<ShuffleVectorInst>(Shuf.getOperand(0));
   auto *Shuffle1 = dyn_cast<ShuffleVectorInst>(Shuf.getOperand(1));
-  if (!Shuffle0 || !Shuffle0->isIdentityWithPadding() ||
-      !Shuffle1 || !Shuffle1->isIdentityWithPadding())
+  if (!Shuffle0 || !isShiftedIdentityWithPadding(*Shuffle0) || !Shuffle1 ||
+      !isShiftedIdentityWithPadding(*Shuffle1))
     return nullptr;
 
   // We limit this transform to power-of-2 types because we expect that the
@@ -2998,9 +3031,6 @@ static Instruction *foldIdentityPaddedShuffles(ShuffleVectorInst &Shuf) {
       !isPowerOf2_32(cast<FixedVectorType>(X->getType())->getNumElements()) ||
       match(X, m_Undef()) || match(Y, m_Undef()))
     return nullptr;
-  assert(match(Shuffle0->getOperand(1), m_Undef()) &&
-         match(Shuffle1->getOperand(1), m_Undef()) &&
-         "Unexpected operand for identity shuffle");
 
   // This is a shuffle of 2 widening shuffles. We can shuffle the narrow source
   // operands directly by adjusting the shuffle mask to account for the narrower
@@ -3010,32 +3040,18 @@ static Instruction *foldIdentityPaddedShuffles(ShuffleVectorInst &Shuf) {
   int WideElts = cast<FixedVectorType>(Shuffle0->getType())->getNumElements();
   assert(WideElts > NarrowElts && "Unexpected types for identity with padding");
 
+  // Map each selected lane through the widening operand back to X or Y.
+  // Selecting a padded (poison) lane stays poison in the new mask.
   ArrayRef<int> Mask = Shuf.getShuffleMask();
-  SmallVector<int, 16> NewMask(Mask.size(), -1);
-  for (int i = 0, e = Mask.size(); i != e; ++i) {
-    if (Mask[i] == -1)
+  SmallVector<int, 16> NewMask(Mask.size(), PoisonMaskElem);
+  for (auto [I, M] : enumerate(Mask)) {
+    if (M == PoisonMaskElem)
       continue;
-
-    // If this shuffle is choosing an undef element from 1 of the sources, that
-    // element is undef.
-    if (Mask[i] < WideElts) {
-      if (Shuffle0->getMaskValue(Mask[i]) == -1)
-        continue;
-    } else {
-      if (Shuffle1->getMaskValue(Mask[i] - WideElts) == -1)
-        continue;
-    }
-
-    // If this shuffle is choosing from the 1st narrow op, the mask element is
-    // the same. If this shuffle is choosing from the 2nd narrow op, the mask
-    // element is offset down to adjust for the narrow vector widths.
-    if (Mask[i] < WideElts) {
-      assert(Mask[i] < NarrowElts && "Unexpected shuffle mask");
-      NewMask[i] = Mask[i];
-    } else {
-      assert(Mask[i] < (WideElts + NarrowElts) && "Unexpected shuffle mask");
-      NewMask[i] = Mask[i] - (WideElts - NarrowElts);
-    }
+    bool IsRHS = M >= WideElts;
+    int Lane = IsRHS ? Shuffle1->getMaskValue(M - WideElts)
+                     : Shuffle0->getMaskValue(M);
+    if (Lane != PoisonMaskElem)
+      NewMask[I] = Lane + (IsRHS ? NarrowElts : 0);
   }
   return new ShuffleVectorInst(X, Y, NewMask);
 }
