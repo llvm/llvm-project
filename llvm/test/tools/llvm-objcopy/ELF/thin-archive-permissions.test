@@ -1,0 +1,41 @@
+## Thin members are external files. Use their actual permissions even if the
+## archive header was normalized (-D) or their modes have since changed.
+# UNSUPPORTED: system-windows
+
+# RUN: rm -rf %t.dir && mkdir -p %t.dir/src && cd %t.dir/src
+# RUN: yaml2obj %s -o a.o
+# RUN: cp a.o b.o
+# RUN: chmod 0600 a.o b.o
+# RUN: llvm-ar crsDT lib.a a.o b.o
+# RUN: chmod 0640 a.o
+# RUN: chmod 0751 b.o
+
+## A separate archive in the same directory still rewrites the same members.
+## The umask must not remove any of their ordinary permission bits.
+# RUN: umask 077
+# RUN: llvm-objcopy -D lib.a copy.a
+# RUN: ls -l a.o b.o | FileCheck %s --check-prefix=SAME
+# SAME:      -rw-r-----{{.*}} a.o
+# SAME-NEXT: -rwxr-x--x{{.*}} b.o
+
+## Record the original modes, then change the files before copying them to a
+## different directory. Only the new files should be subject to the umask.
+# RUN: llvm-ar crsUT other.a a.o b.o
+# RUN: chmod 0755 a.o
+# RUN: chmod 0664 b.o
+# RUN: cd ..
+# RUN: umask 027
+# RUN: llvm-objcopy -U src/other.a out.a
+# RUN: ls -l a.o b.o | FileCheck %s --check-prefix=COPY
+# RUN: ls -l src/a.o src/b.o | FileCheck %s --check-prefix=SOURCE
+# COPY:        -rwxr-x---{{.*}} a.o
+# COPY-NEXT:   -rw-r-----{{.*}} b.o
+# SOURCE:      -rwxr-xr-x{{.*}} src/a.o
+# SOURCE-NEXT: -rw-rw-r--{{.*}} src/b.o
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_REL
+  Machine: EM_X86_64
