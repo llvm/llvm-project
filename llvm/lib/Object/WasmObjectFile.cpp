@@ -700,6 +700,10 @@ Error WasmObjectFile::parseLinkingSection(ReadContext &Ctx) {
     case wasm::WASM_TARGET_ARCH:
       LinkingData.TargetArch = readString(Ctx);
       break;
+    case wasm::WASM_CUSTOM_SECTION_INFO:
+      if (Error Err = parseLinkingSectionCustomSectionInfo(Ctx))
+        return Err;
+      break;
     default:
       Ctx.Ptr += Size;
       break;
@@ -1000,6 +1004,31 @@ Error WasmObjectFile::parseLinkingSectionComdat(ReadContext &Ctx) {
         break;
       }
     }
+  }
+  return Error::success();
+}
+
+Error WasmObjectFile::parseLinkingSectionCustomSectionInfo(ReadContext &Ctx) {
+  uint32_t Count = readVaruint32(Ctx);
+  SmallSet<uint32_t, 4> SeenIndices;
+  while (Count--) {
+    uint32_t Index = readVaruint32(Ctx);
+    uint32_t Flags = readVaruint32(Ctx);
+    // The referenced section must precede the "linking" section, so it has
+    // already been parsed.
+    if (Index >= Sections.size())
+      return make_error<GenericBinaryError>(
+          "custom section info index out of range", object_error::parse_failed);
+    WasmSection &Section = Sections[Index];
+    if (Section.Type != wasm::WASM_SEC_CUSTOM)
+      return make_error<GenericBinaryError>(
+          "custom section info refers to a non-custom section",
+          object_error::parse_failed);
+    if (!SeenIndices.insert(Index).second)
+      return make_error<GenericBinaryError>(
+          "duplicate custom section info for section " + Twine(Index),
+          object_error::parse_failed);
+    Section.Flags = Flags;
   }
   return Error::success();
 }

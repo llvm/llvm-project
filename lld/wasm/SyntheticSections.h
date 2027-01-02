@@ -340,9 +340,13 @@ public:
   }
   void writeBody() override;
   void addToSymtab(Symbol *sym);
+  void addCustomSectionInfo(const OutputSection *sec, uint32_t flags) {
+    customSectionInfos.emplace_back(sec, flags);
+  }
 
 protected:
   std::vector<const Symbol *> symtabEntries;
+  std::vector<std::pair<const OutputSection *, uint32_t>> customSectionInfos;
   llvm::StringMap<uint32_t> sectionSymbolIndices;
   const std::vector<WasmInitEntry> &initFunctions;
   const std::vector<OutputSegment *> &dataSegments;

@@ -8098,12 +8098,13 @@ declare !callback !0 dso_local void @__kmpc_fork_call(ptr, i32, ptr, ...)
 
 `exclude` metadata may be attached to a global variable to signify that its
 section should not be included in the final executable or shared library. This
-option is only valid for global variables with an explicit section targeting ELF
-or COFF. This is done using the `SHF_EXCLUDE` flag on ELF targets and the
-`IMAGE_SCN_LNK_REMOVE` and `IMAGE_SCN_MEM_DISCARDABLE` flags for COFF
-targets. Additionally, this metadata is only used as a flag, so the associated
-node must be empty. The explicit section should not conflict with any other
-sections that the user does not want removed after linking.
+option is only valid for global variables with an explicit section targeting
+ELF, COFF or Wasm. This is done using the `SHF_EXCLUDE` flag on ELF targets, the
+`IMAGE_SCN_LNK_REMOVE` and `IMAGE_SCN_MEM_DISCARDABLE` flags for COFF targets,
+and a custom section with the `WASM_SECTION_FLAG_EXCLUDE` flag on Wasm targets.
+Additionally, this metadata is only used as a flag, so the associated node must
+be empty. The explicit section should not conflict with any other sections that
+the user does not want removed after linking.
 
 ```text
 @object = private constant [1 x i8] c"\00", section ".foo" !exclude !0
