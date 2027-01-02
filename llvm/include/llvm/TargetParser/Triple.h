@@ -329,6 +329,7 @@ public:
     CUDA,   // NVIDIA CUDA
     NVCL,   // NVIDIA OpenCL
     AMDHSA, // AMD HSA Runtime
+    PS2,
     PS4,
     PS5,
     ELFIAMCU,
@@ -899,6 +900,17 @@ public:
     return getArch() == Triple::wasm32 && isOSLinux() &&
            getEnvironment() == Triple::MuslWALI;
   }
+
+  /// Tests whether the target is the PS2 platform.
+  bool isPS2() const {
+    return getVendor() == Triple::SCEI && getOS() == Triple::PS2;
+  }
+
+  /// Tests whether the target is the PS2 Emotion Engine.
+  bool isPS2EE() const { return isPS2() && getArch() == Triple::mips64el; }
+
+  /// Tests whether the target is the PS2 I/O Processor.
+  bool isPS2IOP() const { return isPS2() && getArch() == Triple::mipsel; }
 
   /// Tests whether the target is the PS4 platform.
   bool isPS4() const {
