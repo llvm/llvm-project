@@ -8863,3 +8863,11 @@ bool NVPTXTargetLowering::SimplifyDemandedBitsForTargetNode(
   computeKnownBitsForTargetNode(Op, Known, DemandedElts, TLO.DAG, Depth);
   return false;
 }
+
+EVT NVPTXTargetLowering::getOptimalMemOpType(
+    LLVMContext &Context, const MemOp &Op,
+    const AttributeList &FuncAttributes) const {
+  if (Op.size() >= 16 && Op.isAligned(Align(16)))
+    return MVT::v4i32;
+  return MVT::Other;
+}
