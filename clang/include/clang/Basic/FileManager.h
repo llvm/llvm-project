@@ -310,6 +310,11 @@ public:
   bool makeAbsolutePath(SmallVectorImpl<char> &Path,
                         bool Canonicalize = false) const;
 
+  /// Whether a file is known at \p Filename, spelled this way: an earlier
+  /// lookup found it, or it was added as a virtual file. The file system is
+  /// not asked.
+  bool hasSeenFile(StringRef Filename) const;
+
   /// Retrieve the canonical name for a given directory.
   ///
   /// This is a very expensive operation, despite its results being cached,
