@@ -71,17 +71,17 @@ define i96 @umulh_i96(i96 %x, i96 %y) nounwind {
 ; CHECK-GI-NEXT:    umulh x8, x0, x2
 ; CHECK-GI-NEXT:    mul x10, x0, x9
 ; CHECK-GI-NEXT:    umulh x12, x11, x2
-; CHECK-GI-NEXT:    umulh x13, x0, x9
+; CHECK-GI-NEXT:    umulh x9, x0, x9
 ; CHECK-GI-NEXT:    adds x8, x8, x10
-; CHECK-GI-NEXT:    mul x14, x11, x2
-; CHECK-GI-NEXT:    add x10, x12, x13
-; CHECK-GI-NEXT:    umaddl x9, w11, w9, x10
+; CHECK-GI-NEXT:    mul x11, x11, x2
 ; CHECK-GI-NEXT:    cset w10, hs
-; CHECK-GI-NEXT:    adds x8, x8, x14
 ; CHECK-GI-NEXT:    and x10, x10, #0x1
+; CHECK-GI-NEXT:    add x9, x12, x9
+; CHECK-GI-NEXT:    umaddl x9, w1, w3, x9
+; CHECK-GI-NEXT:    adds x8, x8, x11
 ; CHECK-GI-NEXT:    cset w11, hs
-; CHECK-GI-NEXT:    add x9, x9, x10
 ; CHECK-GI-NEXT:    and x11, x11, #0x1
+; CHECK-GI-NEXT:    add x9, x9, x10
 ; CHECK-GI-NEXT:    add x9, x9, x11
 ; CHECK-GI-NEXT:    lsr x1, x9, #32
 ; CHECK-GI-NEXT:    extr x0, x9, x8, #32
