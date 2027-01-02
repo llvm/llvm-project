@@ -1261,9 +1261,11 @@ void TypePrinter::printTypeSpec(NamedDecl *D, raw_ostream &OS) {
 
 void TypePrinter::printUnresolvedUsingBefore(const UnresolvedUsingType *T,
                                              raw_ostream &OS) {
-  OS << TypeWithKeyword::getKeywordName(T->getKeyword());
-  if (T->getKeyword() != ElaboratedTypeKeyword::None)
-    OS << ' ';
+  if (!Policy.SuppressTagKeyword) {
+    OS << TypeWithKeyword::getKeywordName(T->getKeyword());
+    if (T->getKeyword() != ElaboratedTypeKeyword::None)
+      OS << ' ';
+  }
   auto *D = T->getDecl();
   if (Policy.FullyQualifiedName || T->isCanonicalUnqualified()) {
     D->printNestedNameSpecifier(OS, Policy);
@@ -1278,9 +1280,11 @@ void TypePrinter::printUnresolvedUsingAfter(const UnresolvedUsingType *T,
                                             raw_ostream &OS) {}
 
 void TypePrinter::printUsingBefore(const UsingType *T, raw_ostream &OS) {
-  OS << TypeWithKeyword::getKeywordName(T->getKeyword());
-  if (T->getKeyword() != ElaboratedTypeKeyword::None)
-    OS << ' ';
+  if (!Policy.SuppressTagKeyword) {
+    OS << TypeWithKeyword::getKeywordName(T->getKeyword());
+    if (T->getKeyword() != ElaboratedTypeKeyword::None)
+      OS << ' ';
+  }
   auto *D = T->getDecl();
   if (Policy.FullyQualifiedName) {
     D->printNestedNameSpecifier(OS, Policy);
@@ -1294,9 +1298,11 @@ void TypePrinter::printUsingBefore(const UsingType *T, raw_ostream &OS) {
 void TypePrinter::printUsingAfter(const UsingType *T, raw_ostream &OS) {}
 
 void TypePrinter::printTypedefBefore(const TypedefType *T, raw_ostream &OS) {
-  OS << TypeWithKeyword::getKeywordName(T->getKeyword());
-  if (T->getKeyword() != ElaboratedTypeKeyword::None)
-    OS << ' ';
+  if (!Policy.SuppressTagKeyword) {
+    OS << TypeWithKeyword::getKeywordName(T->getKeyword());
+    if (T->getKeyword() != ElaboratedTypeKeyword::None)
+      OS << ' ';
+  }
   auto *D = T->getDecl();
   if (Policy.FullyQualifiedName) {
     D->printNestedNameSpecifier(OS, Policy);
@@ -1437,7 +1443,8 @@ void TypePrinter::printAutoAfter(const AutoType *T, raw_ostream &OS) {
 void TypePrinter::printDeducedTemplateSpecializationBefore(
     const DeducedTemplateSpecializationType *T, raw_ostream &OS) {
   if (ElaboratedTypeKeyword Keyword = T->getKeyword();
-      T->getKeyword() != ElaboratedTypeKeyword::None)
+      T->getKeyword() != ElaboratedTypeKeyword::None &&
+      !Policy.SuppressTagKeyword)
     OS << KeywordHelpers::getKeywordName(Keyword) << ' ';
 
   TemplateName Name = T->getTemplateName();
@@ -1565,10 +1572,12 @@ void TypePrinter::printTagType(const TagType *T, raw_ostream &OS) {
       OS << ' ';
     }
   } else {
-    OS << TypeWithKeyword::getKeywordName(T->getKeyword());
-    if (T->getKeyword() != ElaboratedTypeKeyword::None) {
-      PrintedKindDecoration = true;
-      OS << ' ';
+    if (!Policy.SuppressTagKeyword) {
+      OS << TypeWithKeyword::getKeywordName(T->getKeyword());
+      if (T->getKeyword() != ElaboratedTypeKeyword::None) {
+        PrintedKindDecoration = true;
+        OS << ' ';
+      }
     }
   }
 
@@ -1749,7 +1758,7 @@ void TypePrinter::printTemplateId(const TemplateSpecializationType *T,
   IncludeStrongLifetimeRAII Strong(Policy);
 
   if (ElaboratedTypeKeyword K = T->getKeyword();
-      K != ElaboratedTypeKeyword::None)
+      K != ElaboratedTypeKeyword::None && !Policy.SuppressTagKeyword)
     OS << TypeWithKeyword::getKeywordName(K) << ' ';
 
   TemplateDecl *TD =
