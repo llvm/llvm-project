@@ -225,7 +225,7 @@ static StringRef getControlFlowString(const Stmt &Stmt) {
   if (isa<CXXThrowExpr>(Stmt))
     return "'throw'";
   if (isa<CallExpr>(Stmt))
-    return "calling a function that doesn't return";
+    return "calling a function that does not return";
   llvm_unreachable("Unknown control flow interrupter");
 }
 

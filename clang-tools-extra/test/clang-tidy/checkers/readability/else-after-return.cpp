@@ -488,7 +488,7 @@ void testNoReturn() {
   if (true) {
     noReturn();
   } else { // comment-30
-    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: do not use 'else' after calling a function that doesn't return
+    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: do not use 'else' after calling a function that does not return
     // CHECK-FIXES: {{^}}  } // comment-30
     f(0);
   }
@@ -497,7 +497,7 @@ void testNoReturn() {
     NoReturnMember f;
     f.noReturn();
   } else { // comment-31
-    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: do not use 'else' after calling a function that doesn't return
+    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: do not use 'else' after calling a function that does not return
     // CHECK-FIXES: {{^}}  } // comment-31
     f(0);
   }

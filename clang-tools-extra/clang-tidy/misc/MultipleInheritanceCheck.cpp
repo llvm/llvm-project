@@ -89,7 +89,7 @@ void MultipleInheritanceCheck::check(const MatchFinder::MatchResult &Result) {
       });
 
   if (NumConcrete > 1)
-    diag(D.getBeginLoc(), "inheriting multiple classes that aren't "
+    diag(D.getBeginLoc(), "inheriting multiple classes that are not "
                           "pure virtual is discouraged");
 }
 

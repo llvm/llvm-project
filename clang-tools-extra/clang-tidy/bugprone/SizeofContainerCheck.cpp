@@ -36,7 +36,7 @@ void SizeofContainerCheck::check(const MatchFinder::MatchResult &Result) {
       Result.Nodes.getNodeAs<UnaryExprOrTypeTraitExpr>("sizeof");
 
   const auto Diag =
-      diag(SizeOf->getBeginLoc(), "sizeof() doesn't return the size of the "
+      diag(SizeOf->getBeginLoc(), "sizeof() does not return the size of the "
                                   "container; did you mean .size()?");
 }
 

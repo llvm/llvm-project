@@ -11,22 +11,22 @@ typedef enum EStatus {
 } Status;
 
 bool testEnumConversion(EStatus value) {
-  // CHECK-MESSAGES: :[[@LINE+1]]:10: warning: conversion of 'EStatus' into 'bool' will always return 'true', enum doesn't have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
+  // CHECK-MESSAGES: :[[@LINE+1]]:10: warning: conversion of 'EStatus' into 'bool' will always return 'true', enum does not have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
   return value;
 }
 
 bool testTypedefConversion(Status value) {
-  // CHECK-MESSAGES: :[[@LINE+1]]:10: warning: conversion of 'EStatus' into 'bool' will always return 'true', enum doesn't have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
+  // CHECK-MESSAGES: :[[@LINE+1]]:10: warning: conversion of 'EStatus' into 'bool' will always return 'true', enum does not have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
   return value;
 }
 
 bool testExplicitConversion(EStatus value) {
-  // CHECK-MESSAGES: :[[@LINE+1]]:28: warning: conversion of 'EStatus' into 'bool' will always return 'true', enum doesn't have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
+  // CHECK-MESSAGES: :[[@LINE+1]]:28: warning: conversion of 'EStatus' into 'bool' will always return 'true', enum does not have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
   return static_cast<bool>(value);
 }
 
 bool testInIfConversion(EStatus value) {
-  // CHECK-MESSAGES: :[[@LINE+1]]:7: warning: conversion of 'EStatus' into 'bool' will always return 'true', enum doesn't have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
+  // CHECK-MESSAGES: :[[@LINE+1]]:7: warning: conversion of 'EStatus' into 'bool' will always return 'true', enum does not have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
   if (value) {
     return false;
   }
@@ -34,7 +34,7 @@ bool testInIfConversion(EStatus value) {
 }
 
 bool testWithNegation(EStatus value) {
-  // CHECK-MESSAGES: :[[@LINE+1]]:14: warning: conversion of 'EStatus' into 'bool' will always return 'true', enum doesn't have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
+  // CHECK-MESSAGES: :[[@LINE+1]]:14: warning: conversion of 'EStatus' into 'bool' will always return 'true', enum does not have a zero-value enumerator [bugprone-non-zero-enum-to-bool-conversion]
   return not value;
 }
 
