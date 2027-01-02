@@ -27,6 +27,7 @@
 #include "llvm/Support/Error.h"
 #include "llvm/Support/MemoryBufferRef.h"
 #include "llvm/TargetParser/Triple.h"
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -261,9 +262,12 @@ public:
   llvm::Expected<RootParameterView>
   getParameter(const dxbc::RTS0::v1::RootParameterHeader &Header) const {
     size_t DataSize;
-    size_t EndOfSectionByte = getNumStaticSamplers() == 0
-                                  ? PartData.size()
-                                  : getStaticSamplersOffset();
+    // StaticSamplersOffset is file-controlled, so clamp it to the part
+    // size before using it as the end-of-section bound.
+    size_t EndOfSectionByte =
+        getNumStaticSamplers() == 0
+            ? PartData.size()
+            : std::min<size_t>(getStaticSamplersOffset(), PartData.size());
 
     if (!dxbc::isValidParameterType(Header.ParameterType))
       return parseFailed("invalid parameter type");
