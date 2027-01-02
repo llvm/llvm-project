@@ -196,14 +196,13 @@ define <1 x i64> @vqabs_sat_v1i64(<1 x i64> %A) {
 ; CHECK-GI:       // %bb.0: // %entry
 ; CHECK-GI-NEXT:    fmov x9, d0
 ; CHECK-GI-NEXT:    mov x8, #-9223372036854775808 // =0x8000000000000000
-; CHECK-GI-NEXT:    negs x9, x9
-; CHECK-GI-NEXT:    cset w10, vs
-; CHECK-GI-NEXT:    add x8, x8, x9, asr #63
-; CHECK-GI-NEXT:    tst w10, #0x1
-; CHECK-GI-NEXT:    fmov x10, d0
-; CHECK-GI-NEXT:    csel x8, x8, x9, ne
+; CHECK-GI-NEXT:    negs x10, x9
+; CHECK-GI-NEXT:    cset w11, vs
+; CHECK-GI-NEXT:    add x8, x8, x10, asr #63
+; CHECK-GI-NEXT:    tst w11, #0x1
+; CHECK-GI-NEXT:    csel x8, x8, x10, ne
+; CHECK-GI-NEXT:    cmp x9, #0
 ; CHECK-GI-NEXT:    fmov d1, x8
-; CHECK-GI-NEXT:    cmp x10, #0
 ; CHECK-GI-NEXT:    fcsel d0, d0, d1, gt
 ; CHECK-GI-NEXT:    ret
 entry:
