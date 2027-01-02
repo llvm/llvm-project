@@ -593,7 +593,7 @@ InstrBuilder::createInstrDescImpl(const MCInst &MCI,
   ID->NumMicroOps = SCDesc.NumMicroOps;
   ID->SchedClassID = SchedClassID;
 
-  bool IsCall = MCIA->isCall(MCI);
+  bool IsCall = MCIA ? MCIA->isCall(MCI) : MCDesc.isCall();
   if (IsCall && FirstCallInst) {
     // We don't correctly model calls.
     WithColor::warning() << "found a call in the input assembly sequence.\n";
@@ -602,7 +602,8 @@ InstrBuilder::createInstrDescImpl(const MCInst &MCI,
     FirstCallInst = false;
   }
 
-  if (MCIA->isReturn(MCI) && FirstReturnInst) {
+  bool IsReturn = MCIA ? MCIA->isReturn(MCI) : MCDesc.isReturn();
+  if (IsReturn && FirstReturnInst) {
     WithColor::warning() << "found a return instruction in the input"
                          << " assembly sequence.\n";
     WithColor::note() << "program counter updates are ignored.\n";
