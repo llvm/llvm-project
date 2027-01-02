@@ -982,6 +982,28 @@ AliasResult BasicAAResult::alias(const MemoryLocation &LocA,
   return aliasCheck(LocA.Ptr, LocA.Size, LocB.Ptr, LocB.Size, AAQI, CtxI);
 }
 
+// Return true for an Argument or extractvalue(Argument). These are all known
+// to not alias with FunctionLocal objects and can come up from coerced function
+// arguments.
+static bool isArgumentOrArgumentLike(const Value *V) {
+  if (isa<Argument>(V))
+    return true;
+  auto *E = dyn_cast<ExtractValueInst>(V);
+  return E && isa<Argument>(E->getOperand(0));
+}
+
+static bool areDistinctUnderlyingObjects(const Value *O1, const Value *O2) {
+  if (O1 == O2)
+    return false;
+  // If V1/V2 point to two different objects, we know that we have no alias.
+  if (isIdentifiedObject(O1) && isIdentifiedObject(O2))
+    return true;
+  // Function arguments can't alias with things that are known to be
+  // unambiguously identified at the function level.
+  return (isArgumentOrArgumentLike(O1) && isIdentifiedFunctionLocal(O2)) ||
+         (isArgumentOrArgumentLike(O2) && isIdentifiedFunctionLocal(O1));
+}
+
 /// Checks to see if the specified callsite can clobber the specified memory
 /// object.
 ///
@@ -1012,6 +1034,14 @@ ModRefInfo BasicAAResult::getModRefInfo(const CallBase *Call,
   if (auto *AI = dyn_cast<AllocaInst>(Object))
     if (!AI->isStaticAlloca() && isIntrinsicCall(Call, Intrinsic::stackrestore))
       return ModRefInfo::Mod;
+
+  // Lifetime markers without operand bundles only access their alloca. Skip
+  // the generic argument handling below if Loc is based on a different object.
+  if (Call->isLifetimeStartOrEnd() && !Call->hasOperandBundles()) {
+    const Value *Marked = Call->getArgOperand(0);
+    if (isa<AllocaInst>(Marked) && areDistinctUnderlyingObjects(Marked, Object))
+      return ModRefInfo::NoModRef;
+  }
 
   // We can completely ignore inaccessible memory here, because MemoryLocations
   // can only reference accessible memory.
@@ -1561,16 +1591,6 @@ AliasResult BasicAAResult::aliasPHI(const PHINode *PN, LocationSize PNSize,
   return Alias;
 }
 
-// Return true for an Argument or extractvalue(Argument). These are all known
-// to not alias with FunctionLocal objects and can come up from coerced function
-// arguments.
-static bool isArgumentOrArgumentLike(const Value *V) {
-  if (isa<Argument>(V))
-    return true;
-  auto *E = dyn_cast<ExtractValueInst>(V);
-  return E && isa<Argument>(E->getOperand(0));
-}
-
 /// Provides a bunch of ad-hoc rules to disambiguate in common cases, such as
 /// array references.
 AliasResult BasicAAResult::aliasCheck(const Value *V1, LocationSize V1Size,
@@ -1614,14 +1634,7 @@ AliasResult BasicAAResult::aliasCheck(const Value *V1, LocationSize V1Size,
       return AliasResult::NoAlias;
 
   if (O1 != O2) {
-    // If V1/V2 point to two different objects, we know that we have no alias.
-    if (isIdentifiedObject(O1) && isIdentifiedObject(O2))
-      return AliasResult::NoAlias;
-
-    // Function arguments can't alias with things that are known to be
-    // unambigously identified at the function level.
-    if ((isArgumentOrArgumentLike(O1) && isIdentifiedFunctionLocal(O2)) ||
-        (isArgumentOrArgumentLike(O2) && isIdentifiedFunctionLocal(O1)))
+    if (areDistinctUnderlyingObjects(O1, O2))
       return AliasResult::NoAlias;
 
     // If one pointer is the result of a call/invoke or load and the other is a
