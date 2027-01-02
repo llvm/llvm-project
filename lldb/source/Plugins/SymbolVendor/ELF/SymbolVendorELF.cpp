@@ -159,6 +159,12 @@ SymbolVendorELF::CreateInstance(const lldb::ModuleSP &module_sp,
     }
   }
 
+  // If the debug file's .symtab is now the module's, a symbol table that was
+  // deferred with the stripped file's Bloom filter must switch to the debug
+  // file's filter, or load the symbols.  Do this before the symbol file is
+  // created, which might look at the symbol table.
+  obj_file->SymtabSourcesChanged();
+
   symbol_vendor->AddSymbolFileRepresentation(dsym_objfile_sp);
   return symbol_vendor;
 }

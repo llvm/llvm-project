@@ -551,7 +551,9 @@ public:
   /// Atomically swaps the contents of this module list with \a other.
   void Swap(ModuleList &other);
 
-  /// For each module in this ModuleList, preload its symbols.
+  /// For each module in this ModuleList, preload its symbols.  Symbols that a
+  /// cached Bloom filter deferred stay deferred, unless the module's symbol
+  /// file adds symbols, which loads them.
   ///
   /// \param[in] parallelize
   ///     If true, all modules will be preloaded in parallel.

@@ -1425,7 +1425,10 @@ void Module::PreloadSymbols() {
     return;
 
   // Load the object file symbol table and any symbols from the SymbolFile that
-  // get appended using SymbolFile::AddOrModifySymbols(...).
+  // get appended using SymbolFile::AddOrModifySymbols(...).  Symbols that a
+  // Bloom filter in the index cache deferred stay deferred, unless the
+  // SymbolFile appends some: their first use loads them, which locks this
+  // module's mutex.
   if (Symtab *symtab = sym_file->GetSymtab())
     symtab->PreloadSymbols();
 

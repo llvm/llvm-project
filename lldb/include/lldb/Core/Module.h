@@ -644,6 +644,11 @@ public:
   ///
   /// If the symbol table has already been loaded, this function returns it.
   /// Otherwise, it will only be loaded when can_create is true.
+  ///
+  /// The symbols may not be loaded yet, see Symtab::AreSymbolsLoaded().  The
+  /// first Symtab method that needs them loads them, which locks this module's
+  /// mutex, so don't call such a method with only the symbol table's mutex
+  /// locked, see Symtab::GetMutex().
   Symtab *GetSymtab(bool can_create = true);
 
   /// Like GetSymtab, but the returned handle holds the Module mutex for its
