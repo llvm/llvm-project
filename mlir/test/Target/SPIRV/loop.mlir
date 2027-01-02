@@ -430,3 +430,123 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage], []> {
     spirv.Return
   }
 }
+
+// -----
+
+// Loop backedge using a value yielded from a nested selection region
+
+spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage], []> {
+// CHECK-LABEL: @loop_selection_yield_backedge
+  spirv.func @loop_selection_yield_backedge(%count : i32, %cond : i1) -> () "None" {
+    %zero = spirv.Constant 0 : i32
+    %one = spirv.Constant 1 : i32
+    %two = spirv.Constant 2 : i32
+    %var = spirv.Variable init(%zero) : !spirv.ptr<i32, Function>
+
+// CHECK:      %[[LOOP_RES:.+]] = spirv.mlir.loop -> i32 {
+    %res = spirv.mlir.loop -> i32 {
+// CHECK-NEXT:   spirv.Branch ^[[HEADER:.+]](%{{.+}}, %{{.+}} : i32, i32)
+      spirv.Branch ^header(%zero, %zero : i32, i32)
+
+// CHECK-NEXT: ^[[HEADER]](%[[I:.+]]: i32, %[[ACC:.+]]: i32):
+    ^header(%i : i32, %acc : i32):
+      %cmp = spirv.SLessThan %i, %count : i32
+      spirv.BranchConditional %cmp, ^body, ^merge
+
+    ^body:
+// CHECK:        %[[SEL_RES:.+]] = spirv.mlir.selection -> i32 {
+      %next_acc = spirv.mlir.selection -> i32 {
+        spirv.BranchConditional %cond, ^then, ^else
+      ^then:
+        %a = spirv.IAdd %acc, %one : i32
+        spirv.Branch ^sel_merge(%a : i32)
+      ^else:
+        %b = spirv.IAdd %acc, %two : i32
+        spirv.Branch ^sel_merge(%b : i32)
+      ^sel_merge(%merged : i32):
+// CHECK:          spirv.mlir.merge %{{.+}} : i32
+        spirv.mlir.merge %merged : i32
+// CHECK-NEXT:   }
+      }
+      spirv.Branch ^continue
+
+    ^continue:
+      %next_i = spirv.IAdd %i, %one : i32
+// CHECK:        spirv.Branch ^[[HEADER]](%{{.+}}, %[[SEL_RES]] : i32, i32)
+      spirv.Branch ^header(%next_i, %next_acc : i32, i32)
+
+    ^merge:
+// CHECK:        spirv.mlir.merge %[[ACC]] : i32
+      spirv.mlir.merge %acc : i32
+// CHECK-NEXT: }
+    }
+
+// CHECK-NEXT: spirv.Store "Function" %{{.+}}, %[[LOOP_RES]] : i32
+    spirv.Store "Function" %var, %res : i32
+// CHECK-NEXT: spirv.Return
+    spirv.Return
+  }
+}
+
+// -----
+
+// Loop backedge using a value yielded from a nested loop region
+
+spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage], []> {
+// CHECK-LABEL: @loop_nested_loop_yield_backedge
+  spirv.func @loop_nested_loop_yield_backedge(%count : i32) -> () "None" {
+    %zero = spirv.Constant 0 : i32
+    %one = spirv.Constant 1 : i32
+    %var = spirv.Variable init(%zero) : !spirv.ptr<i32, Function>
+
+// CHECK:      %[[OUTER_RES:.+]] = spirv.mlir.loop -> i32 {
+    %res = spirv.mlir.loop -> i32 {
+// CHECK-NEXT:   spirv.Branch ^[[HEADER:.+]](%{{.+}}, %{{.+}} : i32, i32)
+      spirv.Branch ^header(%zero, %zero : i32, i32)
+
+// CHECK-NEXT: ^[[HEADER]](%[[I:.+]]: i32, %[[ACC:.+]]: i32):
+    ^header(%i : i32, %acc : i32):
+      %cmp = spirv.SLessThan %i, %count : i32
+      spirv.BranchConditional %cmp, ^body, ^merge
+
+    ^body:
+// CHECK:        %[[INNER_RES:.+]] = spirv.mlir.loop -> i32 {
+      %next_acc = spirv.mlir.loop -> i32 {
+        spirv.Branch ^inner_header(%zero, %acc : i32, i32)
+
+      ^inner_header(%j : i32, %inner_acc : i32):
+        %inner_cmp = spirv.SLessThan %j, %count : i32
+        spirv.BranchConditional %inner_cmp, ^inner_body, ^inner_merge
+
+      ^inner_body:
+        spirv.Branch ^inner_continue
+
+      ^inner_continue:
+        %next_j = spirv.IAdd %j, %one : i32
+        %inc_acc = spirv.IAdd %inner_acc, %one : i32
+        spirv.Branch ^inner_header(%next_j, %inc_acc : i32, i32)
+
+      ^inner_merge:
+// CHECK:          spirv.mlir.merge %{{.+}} : i32
+        spirv.mlir.merge %inner_acc : i32
+// CHECK-NEXT:   }
+      }
+      spirv.Branch ^continue
+
+    ^continue:
+      %next_i = spirv.IAdd %i, %one : i32
+// CHECK:        spirv.Branch ^[[HEADER]](%{{.+}}, %[[INNER_RES]] : i32, i32)
+      spirv.Branch ^header(%next_i, %next_acc : i32, i32)
+
+    ^merge:
+// CHECK:        spirv.mlir.merge %[[ACC]] : i32
+      spirv.mlir.merge %acc : i32
+// CHECK-NEXT: }
+    }
+
+// CHECK-NEXT: spirv.Store "Function" %{{.+}}, %[[OUTER_RES]] : i32
+    spirv.Store "Function" %var, %res : i32
+// CHECK-NEXT: spirv.Return
+    spirv.Return
+  }
+}
