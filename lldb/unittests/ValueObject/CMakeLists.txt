@@ -3,6 +3,7 @@ add_lldb_unittest(LLDBValueObjectTests
   DILLexerTests.cpp
   DynamicValueObjectLocalBuffer.cpp
   GetPointeeDataTest.cpp
+  ValueObjectFromAPIntTest.cpp
 
   LINK_COMPONENTS
     Support
