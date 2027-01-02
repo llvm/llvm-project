@@ -1,0 +1,64 @@
+# RUN: llc -mtriple=arm-- -run-pass=machine-outliner -verify-machineinstrs \
+# RUN:   -simplify-mir %s -o - | FileCheck %s
+# RUN: sed 's/4088/4084/g' %s | llc -mtriple=arm-- -x mir -run-pass=machine-outliner \
+# RUN:   -verify-machineinstrs -simplify-mir -o - | FileCheck %s --check-prefix=FIT
+
+# LR is dead until the reload. The last sequence needs a stack save because
+# all available registers are used. Adjusting 4088 by 8 would exceed the
+# 12-bit offset, so only the first two sequences can share an outlined body.
+# CHECK-LABEL: name: lr_redef_sp
+# CHECK:       BL @[[FN:OUTLINED_FUNCTION_[0-9]+]]
+# CHECK-NEXT:  BL @[[FN]]
+# CHECK-NEXT:  $lr = LDRi12 $sp, 32
+# CHECK-NOT:   BL
+# CHECK:       STRi12 $r3, $sp, 4088
+# CHECK-NEXT:  BX_RET
+# CHECK:       name: [[FN]]
+# CHECK:       STRi12 $r0, $sp, 0,
+# CHECK:       STRi12 $r3, $sp, 4088
+
+# With an encodable offset all three calls can adjust SP.
+# FIT-LABEL:   name: lr_redef_sp
+# FIT-COUNT-3: BL @OUTLINED_FUNCTION_
+# FIT-LABEL:   name: OUTLINED_FUNCTION_
+# FIT:         STRi12 $r0, $sp, 8,
+# FIT:         STRi12 $r3, $sp, 4092
+
+---
+name: lr_redef_sp
+body: |
+  bb.0:
+    liveins: $r0, $r1, $r2, $r3, $r4, $r5, $r6, $r7, $r8, $r9, $r10, $r11
+
+    STRi12 $r0, $sp, 0, 14, $noreg
+    STRi12 $r1, $sp, 4, 14, $noreg
+    STRi12 $r2, $sp, 8, 14, $noreg
+    STRi12 $r3, $sp, 12, 14, $noreg
+    $r0 = ADDrr $r4, $r5, 14, $noreg, $noreg
+    $r1 = ADDrr $r6, $r7, 14, $noreg, $noreg
+    $r2 = ADDrr $r8, $r9, 14, $noreg, $noreg
+    $r3 = ADDrr $r10, $r11, 14, $noreg, $noreg
+    STRi12 $r3, $sp, 4088, 14, $noreg
+
+    STRi12 $r0, $sp, 0, 14, $noreg
+    STRi12 $r1, $sp, 4, 14, $noreg
+    STRi12 $r2, $sp, 8, 14, $noreg
+    STRi12 $r3, $sp, 12, 14, $noreg
+    $r0 = ADDrr $r4, $r5, 14, $noreg, $noreg
+    $r1 = ADDrr $r6, $r7, 14, $noreg, $noreg
+    $r2 = ADDrr $r8, $r9, 14, $noreg, $noreg
+    $r3 = ADDrr $r10, $r11, 14, $noreg, $noreg
+    STRi12 $r3, $sp, 4088, 14, $noreg
+
+    $lr = LDRi12 $sp, 32, 14, $noreg
+    STRi12 $r0, $sp, 0, 14, $noreg
+    STRi12 $r1, $sp, 4, 14, $noreg
+    STRi12 $r2, $sp, 8, 14, $noreg
+    STRi12 $r3, $sp, 12, 14, $noreg
+    $r0 = ADDrr $r4, $r5, 14, $noreg, $noreg
+    $r1 = ADDrr $r6, $r7, 14, $noreg, $noreg
+    $r2 = ADDrr $r8, $r9, 14, $noreg, $noreg
+    $r3 = ADDrr $r10, $r11, 14, $noreg, $noreg
+    STRi12 $r3, $sp, 4088, 14, $noreg
+    BX_RET 14, $noreg
+...

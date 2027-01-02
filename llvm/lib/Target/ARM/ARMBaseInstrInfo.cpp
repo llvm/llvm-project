@@ -5907,11 +5907,20 @@ ARMBaseInstrInfo::getOutliningCandidateInfo(
         NumBytesNoStackCalls += SequenceSize;
     }
 
-    // If there are no places where we have to save LR, then note that we don't
-    // have to update the stack. Otherwise, give every candidate the default
-    // call type
-    if (NumBytesNoStackCalls <=
-        RepeatedSequenceLocs.size() * Costs.CallDefault) {
+    // LR can be dead on block entry but live across the sequence after a
+    // redefinition. If we skipped the stack checks when mapping instructions,
+    // check the shared sequence before choosing stack saves for all callers.
+    auto CanFixupStack = [this](outliner::Candidate &C) {
+      if (C.Flags & (LRUnavailableSomewhere | HasCalls))
+        return true;
+      return llvm::all_of(C, [this](MachineInstr &MI) {
+        return MI.isDebugInstr() || canFixupStackAccess(MI);
+      });
+    };
+    const size_t NumBytesStackCalls =
+        RepeatedSequenceLocs.size() * Costs.CallDefault;
+    if (NumBytesNoStackCalls <= NumBytesStackCalls ||
+        !CanFixupStack(RepeatedSequenceLocs.front())) {
       RepeatedSequenceLocs = CandidatesWithoutStackFixups;
       FrameID = MachineOutlinerNoLRSave;
       if (RepeatedSequenceLocs.size() < MinRepeats)
@@ -5942,6 +5951,16 @@ ARMBaseInstrInfo::getOutliningCandidateInfo(
 
   return std::make_unique<outliner::OutlinedFunction>(
       RepeatedSequenceLocs, SequenceSize, NumBytesToCreateFrame, FrameID);
+}
+
+bool ARMBaseInstrInfo::canFixupStackAccess(MachineInstr &MI) const {
+  // Saving and restoring LR must use the same SP, including for return
+  // address signing and authentication.
+  // FIXME: We could handle some instructions which add a constant offset to
+  // SP, with a bit more work.
+  return !MI.modifiesRegister(ARM::SP, &getRegisterInfo()) &&
+         checkAndUpdateStackOffset(&MI, Subtarget.getStackAlignment().value(),
+                                   /*Updt=*/false);
 }
 
 bool ARMBaseInstrInfo::checkAndUpdateStackOffset(MachineInstr *MI,
@@ -6078,8 +6097,6 @@ bool ARMBaseInstrInfo::isFunctionSafeToOutlineFrom(
 
 bool ARMBaseInstrInfo::isMBBSafeToOutlineFrom(MachineBasicBlock &MBB,
                                               unsigned &Flags) const {
-  // Check if LR is available through all of the MBB. If it's not, then set
-  // a flag.
   assert(MBB.getParent()->getRegInfo().tracksLiveness() &&
          "Suitable Machine Function for outlining must track liveness");
 
@@ -6112,8 +6129,8 @@ bool ARMBaseInstrInfo::isMBBSafeToOutlineFrom(MachineBasicBlock &MBB,
   if (any_of(MBB, [](MachineInstr &MI) { return MI.isCall(); }))
     Flags |= MachineOutlinerMBBFlags::HasCalls;
 
-  // LR liveness is overestimated in return blocks.
-
+  // Avoid overestimating LR liveness in return blocks. This backward scan
+  // only tells us whether LR is live on entry to the block.
   bool LRIsAvailable =
       MBB.isReturnBlock() && !MBB.back().isCall()
           ? isLRAvailable(getRegisterInfo(), MBB.rbegin(), MBB.rend())
@@ -6221,39 +6238,12 @@ outliner::InstrType ARMBaseInstrInfo::getOutliningTypeImpl(
 
   // Does this use the stack?
   if (MI.modifiesRegister(ARM::SP, TRI) || MI.readsRegister(ARM::SP, TRI)) {
-    // True if there is no chance that any outlined candidate from this range
-    // could require stack fixups. That is, both
-    // * LR is available in the range (No save/restore around call)
-    // * The range doesn't include calls (No save/restore in outlined frame)
-    // are true.
-    // These conditions also ensure correctness of the return address
-    // authentication - we insert sign and authentication instructions only if
-    // we save/restore LR on stack, but then this condition ensures that the
-    // outlined range does not modify the SP, therefore the SP value used for
-    // signing is the same as the one used for authentication.
-    // FIXME: This is very restrictive; the flags check the whole block,
-    // not just the bit we will try to outline.
-    bool MightNeedStackFixUp =
-        (Flags & (MachineOutlinerMBBFlags::LRUnavailableSomewhere |
-                  MachineOutlinerMBBFlags::HasCalls));
-
-    if (!MightNeedStackFixUp)
-      return outliner::InstrType::Legal;
-
-    // Any modification of SP will break our code to save/restore LR.
-    // FIXME: We could handle some instructions which add a constant offset to
-    // SP, with a bit more work.
-    if (MI.modifiesRegister(ARM::SP, TRI))
+    // If the block has no calls and LR is available on entry, defer the
+    // check until call selection.
+    if ((Flags & (LRUnavailableSomewhere | HasCalls)) &&
+        !canFixupStackAccess(MI))
       return outliner::InstrType::Illegal;
-
-    // At this point, we have a stack instruction that we might need to fix up.
-    // up. We'll handle it if it's a load or store.
-    if (checkAndUpdateStackOffset(&MI, Subtarget.getStackAlignment().value(),
-                                  false))
-      return outliner::InstrType::Legal;
-
-    // We can't fix it up, so don't outline it.
-    return outliner::InstrType::Illegal;
+    return outliner::InstrType::Legal;
   }
 
   // Be conservative with IT blocks.
