@@ -4,19 +4,11 @@
 
 ; The masks only clear bits the multiply never reads.
 define i32 @mask_24(i32 %x, i32 %y) {
-; SDAG-LABEL: mask_24:
-; SDAG:       ; %bb.0:
-; SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; SDAG-NEXT:    v_mul_u32_u24_e32 v0, v0, v1
-; SDAG-NEXT:    s_setpc_b64 s[30:31]
-;
-; GISEL-LABEL: mask_24:
-; GISEL:       ; %bb.0:
-; GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GISEL-NEXT:    v_and_b32_e32 v0, 0xffffff, v0
-; GISEL-NEXT:    v_and_b32_e32 v1, 0xffffff, v1
-; GISEL-NEXT:    v_mul_u32_u24_e32 v0, v0, v1
-; GISEL-NEXT:    s_setpc_b64 s[30:31]
+; CHECK-LABEL: mask_24:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    v_mul_u32_u24_e32 v0, v0, v1
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %a = and i32 %x, 16777215
   %b = and i32 %y, 16777215
   %r = call i32 @llvm.amdgcn.mul.u24.i32(i32 %a, i32 %b)
@@ -25,18 +17,11 @@ define i32 @mask_24(i32 %x, i32 %y) {
 
 ; Only the second operand is masked.
 define i32 @mask_24_rhs_only(i32 %x, i32 %y) {
-; SDAG-LABEL: mask_24_rhs_only:
-; SDAG:       ; %bb.0:
-; SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; SDAG-NEXT:    v_mul_u32_u24_e32 v0, v0, v1
-; SDAG-NEXT:    s_setpc_b64 s[30:31]
-;
-; GISEL-LABEL: mask_24_rhs_only:
-; GISEL:       ; %bb.0:
-; GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GISEL-NEXT:    v_and_b32_e32 v1, 0xffffff, v1
-; GISEL-NEXT:    v_mul_u32_u24_e32 v0, v0, v1
-; GISEL-NEXT:    s_setpc_b64 s[30:31]
+; CHECK-LABEL: mask_24_rhs_only:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    v_mul_u32_u24_e32 v0, v0, v1
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %b = and i32 %y, 16777215
   %r = call i32 @llvm.amdgcn.mul.u24.i32(i32 %x, i32 %b)
   ret i32 %r
@@ -44,18 +29,11 @@ define i32 @mask_24_rhs_only(i32 %x, i32 %y) {
 
 ; A 28-bit mask is also useless.
 define i32 @mask_28(i32 %x, i32 %y) {
-; SDAG-LABEL: mask_28:
-; SDAG:       ; %bb.0:
-; SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; SDAG-NEXT:    v_mul_u32_u24_e32 v0, v0, v1
-; SDAG-NEXT:    s_setpc_b64 s[30:31]
-;
-; GISEL-LABEL: mask_28:
-; GISEL:       ; %bb.0:
-; GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GISEL-NEXT:    v_and_b32_e32 v0, 0xfffffff, v0
-; GISEL-NEXT:    v_mul_u32_u24_e32 v0, v0, v1
-; GISEL-NEXT:    s_setpc_b64 s[30:31]
+; CHECK-LABEL: mask_28:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    v_mul_u32_u24_e32 v0, v0, v1
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %a = and i32 %x, 268435455
   %r = call i32 @llvm.amdgcn.mul.u24.i32(i32 %a, i32 %y)
   ret i32 %r
@@ -63,21 +41,12 @@ define i32 @mask_28(i32 %x, i32 %y) {
 
 ; The mask is not directly on the multiply's operand.
 define i32 @mask_24_behind_or(i32 %x, i32 %y) {
-; SDAG-LABEL: mask_24_behind_or:
-; SDAG:       ; %bb.0:
-; SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; SDAG-NEXT:    v_or_b32_e32 v0, 0x100, v0
-; SDAG-NEXT:    v_mul_u32_u24_e32 v0, v0, v1
-; SDAG-NEXT:    s_setpc_b64 s[30:31]
-;
-; GISEL-LABEL: mask_24_behind_or:
-; GISEL:       ; %bb.0:
-; GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GISEL-NEXT:    v_mov_b32_e32 v2, 0xffffff
-; GISEL-NEXT:    v_mov_b32_e32 v3, 0x100
-; GISEL-NEXT:    v_and_or_b32 v0, v0, v2, v3
-; GISEL-NEXT:    v_mul_u32_u24_e32 v0, v0, v1
-; GISEL-NEXT:    s_setpc_b64 s[30:31]
+; CHECK-LABEL: mask_24_behind_or:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    v_or_b32_e32 v0, 0x100, v0
+; CHECK-NEXT:    v_mul_u32_u24_e32 v0, v0, v1
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %a = and i32 %x, 16777215
   %o = or i32 %a, 256
   %r = call i32 @llvm.amdgcn.mul.u24.i32(i32 %o, i32 %y)
@@ -111,23 +80,14 @@ define i32 @mask_16(i32 %x, i32 %y) {
 
 ; The mask stays for the store, but the multiply can skip it.
 define i32 @mask_24_other_use(i32 %x, i32 %y, ptr addrspace(1) %p) {
-; SDAG-LABEL: mask_24_other_use:
-; SDAG:       ; %bb.0:
-; SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; SDAG-NEXT:    v_and_b32_e32 v4, 0xffffff, v0
-; SDAG-NEXT:    v_mul_u32_u24_e32 v0, v0, v1
-; SDAG-NEXT:    global_store_dword v[2:3], v4, off
-; SDAG-NEXT:    s_waitcnt vmcnt(0)
-; SDAG-NEXT:    s_setpc_b64 s[30:31]
-;
-; GISEL-LABEL: mask_24_other_use:
-; GISEL:       ; %bb.0:
-; GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GISEL-NEXT:    v_and_b32_e32 v0, 0xffffff, v0
-; GISEL-NEXT:    global_store_dword v[2:3], v0, off
-; GISEL-NEXT:    v_mul_u32_u24_e32 v0, v0, v1
-; GISEL-NEXT:    s_waitcnt vmcnt(0)
-; GISEL-NEXT:    s_setpc_b64 s[30:31]
+; CHECK-LABEL: mask_24_other_use:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    v_and_b32_e32 v4, 0xffffff, v0
+; CHECK-NEXT:    v_mul_u32_u24_e32 v0, v0, v1
+; CHECK-NEXT:    global_store_dword v[2:3], v4, off
+; CHECK-NEXT:    s_waitcnt vmcnt(0)
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %a = and i32 %x, 16777215
   store i32 %a, ptr addrspace(1) %p
   %r = call i32 @llvm.amdgcn.mul.u24.i32(i32 %a, i32 %y)
@@ -136,24 +96,18 @@ define i32 @mask_24_other_use(i32 %x, i32 %y, ptr addrspace(1) %p) {
 
 ; The version with a 64-bit result reads the same 24 bits.
 define i64 @mask_24_i64(i32 %x, i32 %y) {
-; SDAG-LABEL: mask_24_i64:
-; SDAG:       ; %bb.0:
-; SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; SDAG-NEXT:    v_mul_hi_u32_u24_e32 v2, v0, v1
-; SDAG-NEXT:    v_mul_u32_u24_e32 v0, v0, v1
-; SDAG-NEXT:    v_mov_b32_e32 v1, v2
-; SDAG-NEXT:    s_setpc_b64 s[30:31]
-;
-; GISEL-LABEL: mask_24_i64:
-; GISEL:       ; %bb.0:
-; GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GISEL-NEXT:    v_and_b32_e32 v0, 0xffffff, v0
-; GISEL-NEXT:    v_and_b32_e32 v2, 0xffffff, v1
-; GISEL-NEXT:    v_mul_hi_u32_u24_e32 v1, v0, v2
-; GISEL-NEXT:    v_mul_u32_u24_e32 v0, v0, v2
-; GISEL-NEXT:    s_setpc_b64 s[30:31]
+; CHECK-LABEL: mask_24_i64:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    v_mul_hi_u32_u24_e32 v2, v0, v1
+; CHECK-NEXT:    v_mul_u32_u24_e32 v0, v0, v1
+; CHECK-NEXT:    v_mov_b32_e32 v1, v2
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %a = and i32 %x, 16777215
   %b = and i32 %y, 16777215
   %r = call i64 @llvm.amdgcn.mul.u24.i64(i32 %a, i32 %b)
   ret i64 %r
 }
+;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
+; GISEL: {{.*}}
+; SDAG: {{.*}}

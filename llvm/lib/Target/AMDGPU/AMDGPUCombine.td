@@ -81,9 +81,11 @@ def fdiv_by_sqrt_to_rsq_f16 : GICombineRule<
 // The matcher starts analysis with all result bits demanded.
 def intrinsic_demanded_bits_frags : GICombinePatFrag<
   (outs root:$dst), (ins),
-  !foreach(op, [int_amdgcn_cvt_pk_fp8_f32, int_amdgcn_cvt_pk_bf8_f32,
-                int_amdgcn_cvt_pk_fp8_f32_e5m3],
-           (pattern (op $dst, $src0, $src1, $vdst_in, $sel)))>;
+  !listconcat(
+    !foreach(op, [int_amdgcn_cvt_pk_fp8_f32, int_amdgcn_cvt_pk_bf8_f32,
+                  int_amdgcn_cvt_pk_fp8_f32_e5m3],
+             (pattern (op $dst, $src0, $src1, $vdst_in, $sel))),
+    [(pattern (int_amdgcn_mul_u24 $dst, $src0, $src1))])>;
 
 def intrinsic_demanded_bits : GICombineRule<
   (defs root:$dst, build_fn_matchinfo:$matchinfo),

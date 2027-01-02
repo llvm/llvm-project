@@ -5913,6 +5913,18 @@ bool AMDGPUTargetLowering::simplifyDemandedBitsForTargetInstr(
     Known.One = KnownVDstIn.One & VDstInBits;
     return Changed;
   }
+  case Intrinsic::amdgcn_mul_u24: {
+    // Only the low 24 bits of each source are read.
+    const APInt Demanded = APInt::getLowBitsSet(32, 24);
+    KnownBits KnownSrc0(32), KnownSrc1(32);
+    bool Changed = Helper.simplifyDemandedBits(MI, 2, Demanded, KnownSrc0,
+                                               Depth + 1, DoRewrite);
+    Changed |= Helper.simplifyDemandedBits(MI, 3, Demanded, KnownSrc1,
+                                           Depth + 1, DoRewrite);
+    // Nothing is claimed about the product.
+    Known.resetAll();
+    return Changed;
+  }
   default:
     return false;
   }
