@@ -163,6 +163,7 @@ std::unique_ptr<CIRCXXABI> createItaniumCXXABI(LowerModule &lm) {
 
   case clang::TargetCXXABI::GenericItanium:
   case clang::TargetCXXABI::Fuchsia:
+  case clang::TargetCXXABI::XL:
     return std::make_unique<LowerItaniumCXXABI>(lm);
 
   // For IR-generation purposes, there's no significant difference between the
@@ -179,8 +180,7 @@ std::unique_ptr<CIRCXXABI> createItaniumCXXABI(LowerModule &lm) {
         /*use32BitVTableOffsetABI=*/false);
 
   case clang::TargetCXXABI::WebAssembly:
-  case clang::TargetCXXABI::XL:
-    // FIXME: these ABIS are not yet implemented by CIR. The error is reported
+    // FIXME: this ABI is not yet implemented by CIR. The error is reported
     // by consumers of LowerModule/CIRCXXABI when missing CIRCXXABI is
     // encountered.
     return nullptr;

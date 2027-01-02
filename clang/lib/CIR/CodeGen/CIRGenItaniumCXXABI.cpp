@@ -276,6 +276,15 @@ private:
   bool shouldRTTIBeUnique() const override { return false; }
 };
 
+/// The XL ABI (AIX) is the Itanium ABI, except that global destructors are
+/// registered through sinit/sterm functions.
+class CIRGenXLCXXABI final : public CIRGenItaniumCXXABI {
+public:
+  explicit CIRGenXLCXXABI(CIRGenModule &cgm) : CIRGenItaniumCXXABI(cgm) {}
+
+  bool useSinitAndSterm() const override { return true; }
+};
+
 } // namespace
 
 void CIRGenItaniumCXXABI::emitInstanceFunctionProlog(SourceLocation loc,
@@ -1686,6 +1695,9 @@ CIRGenCXXABI *clang::CIRGen::CreateCIRGenItaniumCXXABI(CIRGenModule &cgm) {
 
   case TargetCXXABI::Fuchsia:
     return new CIRGenFuchsiaCXXABI(cgm);
+
+  case TargetCXXABI::XL:
+    return new CIRGenXLCXXABI(cgm);
 
   default:
     llvm_unreachable("bad or NYI ABI kind");
