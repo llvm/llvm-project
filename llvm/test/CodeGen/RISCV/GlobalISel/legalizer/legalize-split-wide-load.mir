@@ -1,0 +1,17 @@
+# RUN: not llc -mtriple=riscv32 -run-pass=legalizer -filetype=null %s 2>&1 | FileCheck %s --check-prefix=LE
+# RUN: not llc -mtriple=riscv32be -run-pass=legalizer -filetype=null %s 2>&1 | FileCheck %s --check-prefix=BE
+
+# The 64-bit piece of the split load does not fit the narrowed 32-bit result.
+# LE: LLVM ERROR: unable to legalize instruction: {{.*}}(i128) = G_ZEXTLOAD {{.*}} :: (load (s64), align 2)
+# BE: LLVM ERROR: unable to legalize instruction: {{.*}}(i128) = G_LOAD {{.*}} :: (load (s64), align 2)
+---
+name: load_s96_align2
+body: |
+  bb.0:
+    liveins: $x10, $x11
+    %p:_(p0) = COPY $x10
+    %q:_(p0) = COPY $x11
+    %v:_(s96) = G_LOAD %q(p0) :: (load (s96), align 2)
+    G_STORE %v(s96), %p(p0) :: (store (s96), align 4)
+    PseudoRET
+...
