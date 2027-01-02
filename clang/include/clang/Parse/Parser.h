@@ -2511,6 +2511,8 @@ private:
                                  SourceLocation ScopeLoc,
                                  ParsedAttr::Form Form);
 
+  static bool isAttributeArgsParsedInFunctionScope(const IdentifierInfo &II);
+
   void DistributeCLateParsedAttrs(Decl *Dcl, LateParsedAttrList *LateAttrs);
 
   /// Bounds attributes (e.g., counted_by):
@@ -5743,6 +5745,7 @@ private:
     bool HasCFunction;
     typedef SmallVector<LexedMethod *, 8> LateParsedObjCMethodContainer;
     LateParsedObjCMethodContainer LateParsedObjCMethods;
+    LateParsedAttrList LateParsedObjCMethodAttrs{/*PSoon=*/true};
 
     ObjCImplParsingDataRAII(Parser &parser, Decl *D)
         : P(parser), Dcl(D), HasCFunction(false),
@@ -5845,8 +5848,10 @@ private:
   ///     '(' objc-type-qualifiers[opt] ')'
   /// \endverbatim
   ///
-  ParsedType ParseObjCTypeName(ObjCDeclSpec &DS, DeclaratorContext Ctx,
-                               ParsedAttributes *ParamAttrs);
+  ParsedType
+  ParseObjCTypeName(ObjCDeclSpec &DS, DeclaratorContext Ctx,
+                    ParsedAttributes *ParamAttrs,
+                    SmallVectorImpl<ParmVarDecl *> *ParamProtoParams = nullptr);
 
   /// \verbatim
   ///   objc-method-proto:
@@ -5862,7 +5867,7 @@ private:
   ///
   Decl *ParseObjCMethodPrototype(
       tok::ObjCKeywordKind MethodImplKind = tok::objc_not_keyword,
-      bool MethodDefinition = true);
+      bool MethodDefinition = true, LateParsedAttrList *LateAttrs = nullptr);
 
   /// \verbatim
   ///   objc-method-decl:
@@ -5897,7 +5902,7 @@ private:
   Decl *ParseObjCMethodDecl(
       SourceLocation mLoc, tok::TokenKind mType,
       tok::ObjCKeywordKind MethodImplKind = tok::objc_not_keyword,
-      bool MethodDefinition = true);
+      bool MethodDefinition = true, LateParsedAttrList *LateAttrs = nullptr);
 
   ///   Parse property attribute declarations.
   ///
