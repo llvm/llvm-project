@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Support/Process.h"
+#include "llvm/ADT/Hashing.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Config/config.h"
@@ -19,6 +20,8 @@
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
 
+#include <atomic>
+#include <cstdint>
 #include <optional>
 #include <stdlib.h> // for _Exit
 
@@ -115,6 +118,25 @@ bool Process::AreCoreFilesPrevented() { return coreFilesPrevented; }
     ExitNoCleanup(RetCode);
   else
     ::exit(RetCode);
+}
+
+/// Return a number from a pseudo-random generator private to LLVM. This is
+/// what GetRandomNumber falls back to when the operating system cannot give
+/// it a random number. \p GetSeed returns a seed from the platform.
+///
+/// It does not use ::srand and ::rand: they would reseed and advance the C
+/// library's random state, which belongs to the program.
+[[maybe_unused]] static unsigned
+getPrivatePseudoRandomNumber(unsigned (*GetSeed)()) {
+  // A counter that is seeded on first use and hashed on every call, as in
+  // SplitMix64. An atomic integer needs no lock and is never destroyed, so
+  // this remains usable from static destructors and atexit handlers.
+  static std::atomic<uint64_t> State(GetSeed());
+  // The process id is part of the hash, so that a child does not draw the
+  // same numbers as its parent after a fork().
+  return static_cast<unsigned>(hash_combine(
+      State.fetch_add(0x9e3779b97f4a7c15ULL, std::memory_order_relaxed),
+      Process::getProcessId()));
 }
 
 // Include the platform-specific parts of this class.
