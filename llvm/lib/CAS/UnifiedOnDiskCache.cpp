@@ -93,6 +93,7 @@
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/IOSandbox.h"
 #include "llvm/Support/Path.h"
+#include "llvm/Support/Process.h"
 #include "llvm/Support/raw_ostream.h"
 #include <limits>
 #include <optional>
@@ -286,7 +287,8 @@ public:
     VF->Locked = true;
 
     SmallString<8> Bytes;
-    if (Error E = sys::fs::readNativeFileToEOF(VF->File, Bytes))
+    if (Error E = sys::fs::readNativeFileToEOF(
+            sys::fs::convertFDToNativeFile(FD), Bytes))
       return createFileError(PathBuf, std::move(E));
     if (!Bytes.empty()) {
       uint64_t Value;
@@ -301,7 +303,7 @@ public:
   ~LockedValidationFile() {
     if (Locked)
       unlockFileThreadSafe(FD);
-    sys::fs::closeFile(File);
+    sys::Process::SafelyCloseFileDescriptor(FD);
   }
 
   /// \returns the boot time of the last successful validation or recovery, or
@@ -329,8 +331,7 @@ public:
   Error setLastValidBootTime(uint64_t BootTime) { return write(BootTime); }
 
 private:
-  LockedValidationFile(StringRef Path, int FD)
-      : Path(Path), FD(FD), File(sys::fs::convertFDToNativeFile(FD)) {}
+  LockedValidationFile(StringRef Path, int FD) : Path(Path), FD(FD) {}
 
   Error write(uint64_t Value) {
     if (State == Value)
@@ -348,7 +349,6 @@ private:
 
   SmallString<256> Path;
   int FD;
-  sys::fs::file_t File;
   bool Locked = false;
   std::optional<uint64_t> State;
 };
@@ -364,8 +364,8 @@ static Error markAllDBDirsCorrupt(StringRef RootPath) {
   if (std::error_code EC = sys::fs::openFileForReadWrite(
           PathBuf, LockFD, sys::fs::CD_OpenAlways, sys::fs::OF_None))
     return createFileError(PathBuf, EC);
-  sys::fs::file_t LockFile = sys::fs::convertFDToNativeFile(LockFD);
-  llvm::scope_exit CloseLock([&]() { sys::fs::closeFile(LockFile); });
+  llvm::scope_exit CloseLock(
+      [&]() { sys::Process::SafelyCloseFileDescriptor(LockFD); });
   if (std::error_code EC = tryLockFileThreadSafe(LockFD)) {
     if (EC == std::errc::no_lock_available)
       return createFileError(
@@ -644,8 +644,7 @@ Error UnifiedOnDiskCache::close(bool CheckSizeLimit) {
     return Error::success(); // already closed.
   llvm::scope_exit CloseLock([&]() {
     assert(LockFD >= 0);
-    sys::fs::file_t LockFile = sys::fs::convertFDToNativeFile(LockFD);
-    sys::fs::closeFile(LockFile);
+    sys::Process::SafelyCloseFileDescriptor(LockFD);
     LockFD = -1;
   });
 

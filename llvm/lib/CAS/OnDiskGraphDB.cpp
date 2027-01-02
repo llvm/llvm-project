@@ -586,11 +586,11 @@ private:
 Error TempFile::discard() {
   Done = true;
   if (FD != -1) {
-    sys::fs::file_t File = sys::fs::convertFDToNativeFile(FD);
-    if (std::error_code EC = sys::fs::closeFile(File))
+    std::error_code EC = sys::Process::SafelyCloseFileDescriptor(FD);
+    FD = -1;
+    if (EC)
       return errorCodeToError(EC);
   }
-  FD = -1;
 
   // Always try to close and remove.
   std::error_code RemoveEC;
@@ -618,12 +618,10 @@ Error TempFile::keep(const Twine &Name) {
   if (!RenameEC)
     TmpName = "";
 
-  sys::fs::file_t File = sys::fs::convertFDToNativeFile(FD);
-  if (std::error_code EC = sys::fs::closeFile(File))
-    return errorCodeToError(EC);
+  std::error_code CloseEC = sys::Process::SafelyCloseFileDescriptor(FD);
   FD = -1;
 
-  return errorCodeToError(RenameEC);
+  return errorCodeToError(RenameEC ? RenameEC : CloseEC);
 }
 
 Expected<TempFile> TempFile::create(const Twine &Model,

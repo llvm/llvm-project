@@ -57,6 +57,7 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/CAS/OnDiskCASLogger.h"
 #include "llvm/Support/Errno.h"
+#include "llvm/Support/Process.h"
 
 #if LLVM_ON_UNIX
 #include <sys/stat.h>
@@ -342,8 +343,7 @@ void MappedFileRegionArena::destroyImpl() {
 
   auto Close = [](std::optional<int> &FD) {
     if (FD) {
-      sys::fs::file_t File = sys::fs::convertFDToNativeFile(*FD);
-      sys::fs::closeFile(File);
+      sys::Process::SafelyCloseFileDescriptor(*FD);
       FD = std::nullopt;
     }
   };
