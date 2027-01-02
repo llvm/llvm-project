@@ -798,7 +798,7 @@ def ConvertToSvboolIntrOp :
 
 // Note: This multi-vector intrinsic requires SME2.
 def ZipX2IntrOp : ArmSVE_IntrOp<"zip.x2",
-    /*traits=*/[],
+    /*traits=*/[Pure],
     /*overloadedOperands=*/[0],
     /*overloadedResults=*/[],
     /*numResults=*/2>,
@@ -807,7 +807,7 @@ def ZipX2IntrOp : ArmSVE_IntrOp<"zip.x2",
 
 // Note: This multi-vector intrinsic requires SME2.
 def ZipX4IntrOp : ArmSVE_IntrOp<"zip.x4",
-    /*traits=*/[],
+    /*traits=*/[Pure],
     /*overloadedOperands=*/[0],
     /*overloadedResults=*/[],
     /*numResults=*/4>,
