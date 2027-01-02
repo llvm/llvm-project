@@ -14,9 +14,11 @@
 // function to the runtime, and the LLVM IR translation turns the attribute into
 // the offloading entry that maps that address to the device kernel.
 //
-// The offload runtime is initialized from an embedded device image, so if no
-// GPU module has the offload packager, the default OpenACC GPU module gets it,
-// created empty if needed.
+// The offload runtime is initialized when the linker sees an embedded OpenACC
+// device image and emits a global constructor to register it. A module with no
+// OpenACC kernels still needs the runtime initialized, so if no GPU module has
+// the offload packager, the default OpenACC GPU module gets it, created empty
+// if needed.
 //
 //===----------------------------------------------------------------------===//
 
