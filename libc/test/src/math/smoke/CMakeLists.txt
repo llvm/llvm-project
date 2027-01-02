@@ -4151,6 +4151,27 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  hypotf80_test
+  SUITE
+    libc-math-smoke-tests
+  SRCS
+    hypotf80_test.cpp
+  HDRS
+    HypotTest.h
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.fenv_macros
+    libc.hdr.math_macros
+    libc.src.math.hypotf80
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.float80
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.optimization
+    libc.src.__support.math.hypotf80_integer_eval
+)
+
+add_fp_unittest(
   hypot_test
   SUITE
     libc-math-smoke-tests

@@ -1624,6 +1624,16 @@ math_test(
 )
 
 math_test(
+    name = "hypotf80",
+    hdrs = ["HypotTest.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:float80",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/math:hypotf80_integer_eval",
+    ],
+)
+
+math_test(
     name = "ilogb",
     hdrs = ["ILogbTest.h"],
 )

@@ -512,6 +512,7 @@ set(TARGET_LIBM_ENTRYPOINTS
     libc.src.math.getpayloadl
     libc.src.math.hypot
     libc.src.math.hypotf
+    libc.src.math.hypotf80
     libc.src.math.ilogb
     libc.src.math.ilogbf
     libc.src.math.ilogbf128
