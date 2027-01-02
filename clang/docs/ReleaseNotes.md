@@ -1147,6 +1147,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Clang now diagnoses passing non-vector value type as third parameter in
   `__builtin_masked_scatter`.
 
+- Added warnings for floating-point exception function calls (fenv.h) without enabling floating-point
+  exception behavior via the appropriate flags or pragmas on supported targets. (#GH128239)
+
 ### Improvements to Clang's time-trace
 
 ### Improvements to Coverage Mapping
