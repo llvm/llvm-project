@@ -1192,13 +1192,42 @@ const Symbol *Symtab::GetParent(Symbol *child_symbol) const {
 /// so the hash doesn't depend on the order in which plugins were registered,
 /// and the hash function is stable across LLDB builds.
 static uint32_t GetLanguagePluginsHash() {
-  llvm::SmallVector<std::string> names;
-  for (const RegisteredPluginInfo &info :
-       PluginManager::GetLanguagePluginInfo())
+  const llvm::SmallVector<RegisteredPluginInfo> plugins =
+      PluginManager::GetLanguagePluginInfo();
+  llvm::SmallVector<llvm::StringRef, 16> names;
+  for (const RegisteredPluginInfo &info : plugins)
     if (info.enabled)
-      names.push_back(info.name.str());
+      names.push_back(info.name);
   llvm::sort(names);
-  return llvm::djbHash(llvm::join(names, ","));
+  // The same as djbHash(join(names, ",")), without building the joined
+  // string.  The hash is in cache file names, so it must not change.
+  uint32_t hash = llvm::djbHash("");
+  for (auto [i, name] : llvm::enumerate(names)) {
+    if (i != 0)
+      hash = llvm::djbHash(",", hash);
+    hash = llvm::djbHash(name, hash);
+  }
+  return hash;
+}
+
+/// Return the index cache key for data of type \a kind made from \a objfile's
+/// symbol table.  \a kind includes the version of that data's cache file
+/// format.  The key has a hash of the enabled language plugins and, if there
+/// is one, ObjectFile::GetSymtabSourcesHash(), as both decide which names the
+/// data holds.
+static std::string GetCacheKeyForKind(ObjectFile *objfile,
+                                      llvm::StringRef kind) {
+  std::string key;
+  llvm::raw_string_ostream strm(key);
+  // Symbol table can come from different object files for the same module. A
+  // module can have one object file as the main executable and might have
+  // another object file in a separate symbol file.
+  strm << objfile->GetModule()->GetCacheKey() << "-" << kind << "-"
+       << llvm::format_hex(objfile->GetCacheHash(), 10) << "-"
+       << llvm::format_hex(GetLanguagePluginsHash(), 10);
+  if (uint32_t sources_hash = objfile->GetSymtabSourcesHash())
+    strm << "-" << llvm::format_hex(sources_hash, 10);
+  return key;
 }
 
 // The version of the symbol table cache file's format.  Increment it when
@@ -1208,16 +1237,8 @@ static uint32_t GetLanguagePluginsHash() {
 constexpr uint32_t CURRENT_CACHE_VERSION = 6;
 
 std::string Symtab::GetCacheKey() {
-  std::string key;
-  llvm::raw_string_ostream strm(key);
-  // Symbol table can come from different object files for the same module. A
-  // module can have one object file as the main executable and might have
-  // another object file in a separate symbol file.
-  strm << m_objfile->GetModule()->GetCacheKey() << "-symtab-v"
-       << CURRENT_CACHE_VERSION << "-"
-       << llvm::format_hex(m_objfile->GetCacheHash(), 10) << "-"
-       << llvm::format_hex(GetLanguagePluginsHash(), 10);
-  return key;
+  return GetCacheKeyForKind(
+      m_objfile, ("symtab-v" + llvm::Twine(CURRENT_CACHE_VERSION)).str());
 }
 
 // Flags in the encoded symbol table and in the Bloom filter cache file.

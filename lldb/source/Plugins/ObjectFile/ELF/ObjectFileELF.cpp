@@ -3535,6 +3535,31 @@ unsigned ObjectFileELF::RelocateDebugSections(const ELFSectionHeader *rel_hdr,
   return 0;
 }
 
+uint32_t ObjectFileELF::GetSymtabSourcesHash() {
+  ModuleSP module_sp(GetModule());
+  if (!module_sp)
+    return 0;
+  // Like ParseSymtab(), use the main object file.
+  ObjectFile *module_obj_file = module_sp->GetObjectFile();
+  if (module_obj_file && module_obj_file != this)
+    return module_obj_file->GetSymtabSourcesHash();
+
+  // ParseModuleSymbolTables() parses the first .symtab in the module's section
+  // list, which can be another object file's: SymbolVendorELF adds a separate
+  // debug file's, and CreateSections() a decompressed .gnu_debugdata's.  That
+  // file decides which symbols there are.
+  SectionList *section_list = module_sp->GetSectionList();
+  if (!section_list)
+    return 0;
+  SectionSP symtab_sp =
+      section_list->FindSectionByType(eSectionTypeELFSymbolTable, true);
+  ObjectFile *symtab_obj_file =
+      symtab_sp ? symtab_sp->GetObjectFile() : nullptr;
+  if (!symtab_obj_file || symtab_obj_file == this)
+    return 0;
+  return symtab_obj_file->GetCacheHash();
+}
+
 void ObjectFileELF::ParseSymtab(Symtab &lldb_symtab) {
   ModuleSP module_sp(GetModule());
   if (!module_sp)
