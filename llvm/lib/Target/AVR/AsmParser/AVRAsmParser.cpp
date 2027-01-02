@@ -687,13 +687,10 @@ bool AVRAsmParser::parseInstruction(ParseInstructionInfo &Info,
     if (ParseRes.isSuccess())
       continue;
 
-    // If a diagnostic was emitted, recover by consuming to the end, so later
-    // lines can still be parsed.
-    if (ParseRes.isFailure()) {
-      if (!Parser.hasPendingError())
-        Parser.eatToEndOfStatement();
+    // The operand parser has already reported the error. We bail out so the
+    // generic parser can print it and recover.
+    if (ParseRes.isFailure())
       return true;
-    }
 
     // These specific operands should be treated as addresses/symbols/labels,
     // other than registers.
