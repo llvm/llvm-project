@@ -3467,6 +3467,11 @@ computeIndirectRegIndex(MachineRegisterInfo &MRI, const SIRegisterInfo &TRI,
   // register.
   if (static_cast<unsigned>(Offset) >= SubRegs.size())
     return std::pair(IdxReg, SubRegs[0]);
+
+  // M0 is added to the register index as unsigned, so a negative base with the
+  // offset moved into the subregister is out of range.
+  if (Offset > 0 && !ValueTracking.signBitIsZero(IdxBaseReg))
+    return std::pair(IdxReg, SubRegs[0]);
   return std::pair(IdxBaseReg, SubRegs[Offset]);
 }
 
