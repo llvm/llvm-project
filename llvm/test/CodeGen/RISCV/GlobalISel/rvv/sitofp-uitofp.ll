@@ -171,3 +171,69 @@ define <vscale x 4 x half> @uitofp_nxv4i32_nxv4f16(<vscale x 4 x i32> %a) {
   %r = uitofp <vscale x 4 x i32> %a to <vscale x 4 x half>
   ret <vscale x 4 x half> %r
 }
+
+define <vscale x 4 x float> @sitofp_nxv4i8_nxv4f32(<vscale x 4 x i8> %a) {
+; CHECK-LABEL: sitofp_nxv4i8_nxv4f32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
+; CHECK-NEXT:    vsext.vf2 v10, v8
+; CHECK-NEXT:    vfwcvt.f.x.v v8, v10
+; CHECK-NEXT:    ret
+  %r = sitofp <vscale x 4 x i8> %a to <vscale x 4 x float>
+  ret <vscale x 4 x float> %r
+}
+
+define <vscale x 4 x double> @sitofp_nxv4i8_nxv4f64(<vscale x 4 x i8> %a) {
+; CHECK-LABEL: sitofp_nxv4i8_nxv4f64:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vsext.vf4 v12, v8
+; CHECK-NEXT:    vfwcvt.f.x.v v8, v12
+; CHECK-NEXT:    ret
+  %r = sitofp <vscale x 4 x i8> %a to <vscale x 4 x double>
+  ret <vscale x 4 x double> %r
+}
+
+define <vscale x 4 x double> @sitofp_nxv4i16_nxv4f64(<vscale x 4 x i16> %a) {
+; CHECK-LABEL: sitofp_nxv4i16_nxv4f64:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vsext.vf2 v12, v8
+; CHECK-NEXT:    vfwcvt.f.x.v v8, v12
+; CHECK-NEXT:    ret
+  %r = sitofp <vscale x 4 x i16> %a to <vscale x 4 x double>
+  ret <vscale x 4 x double> %r
+}
+
+define <vscale x 4 x float> @uitofp_nxv4i8_nxv4f32(<vscale x 4 x i8> %a) {
+; CHECK-LABEL: uitofp_nxv4i8_nxv4f32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e16, m1, ta, ma
+; CHECK-NEXT:    vzext.vf2 v10, v8
+; CHECK-NEXT:    vfwcvt.f.xu.v v8, v10
+; CHECK-NEXT:    ret
+  %r = uitofp <vscale x 4 x i8> %a to <vscale x 4 x float>
+  ret <vscale x 4 x float> %r
+}
+
+define <vscale x 4 x double> @uitofp_nxv4i8_nxv4f64(<vscale x 4 x i8> %a) {
+; CHECK-LABEL: uitofp_nxv4i8_nxv4f64:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vzext.vf4 v12, v8
+; CHECK-NEXT:    vfwcvt.f.xu.v v8, v12
+; CHECK-NEXT:    ret
+  %r = uitofp <vscale x 4 x i8> %a to <vscale x 4 x double>
+  ret <vscale x 4 x double> %r
+}
+
+define <vscale x 4 x double> @uitofp_nxv4i16_nxv4f64(<vscale x 4 x i16> %a) {
+; CHECK-LABEL: uitofp_nxv4i16_nxv4f64:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e32, m2, ta, ma
+; CHECK-NEXT:    vzext.vf2 v12, v8
+; CHECK-NEXT:    vfwcvt.f.xu.v v8, v12
+; CHECK-NEXT:    ret
+  %r = uitofp <vscale x 4 x i16> %a to <vscale x 4 x double>
+  ret <vscale x 4 x double> %r
+}
