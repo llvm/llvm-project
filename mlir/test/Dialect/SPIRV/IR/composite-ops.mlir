@@ -127,6 +127,14 @@ func.func @composite_extract_array(%arg0: !spirv.array<4xf32>) -> f32 {
 
 // -----
 
+func.func @composite_extract_array_64_bit_length(%arg0: !spirv.array<4294967298xf32>) -> f32 {
+  // CHECK: {{%.*}} = spirv.CompositeExtract {{%.*}}[5 : i32] : !spirv.array<4294967298 x f32>
+  %0 = spirv.CompositeExtract %arg0[5 : i32] : !spirv.array<4294967298xf32>
+  return %0: f32
+}
+
+// -----
+
 func.func @composite_extract_struct(%arg0 : !spirv.struct<(f32, !spirv.array<4xf32>)>) -> f32 {
   // CHECK: {{%.*}} = spirv.CompositeExtract {{%.*}}[1 : i32, 2 : i32] : !spirv.struct<(f32, !spirv.array<4 x f32>)>
   %0 = spirv.CompositeExtract %arg0[1 : i32, 2 : i32] : !spirv.struct<(f32, !spirv.array<4xf32>)>

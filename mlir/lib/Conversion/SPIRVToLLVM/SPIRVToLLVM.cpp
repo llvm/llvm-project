@@ -246,7 +246,9 @@ static std::optional<Type> convertArrayType(spirv::ArrayType type,
                          llvm::TypeSize::getFixed(stride))
     return std::nullopt;
 
-  unsigned numElements = type.getNumElements();
+  uint64_t numElements = type.getNumElements();
+  if (numElements == std::numeric_limits<uint64_t>::max())
+    numElements = 0;
   return LLVM::LLVMArrayType::get(llvmElementType, numElements);
 }
 
@@ -605,8 +607,9 @@ static Value createCompositeConstant(Location loc, Attribute value,
   auto arrayType = dyn_cast<spirv::ArrayType>(srcType);
   if (arrayAttr && arrayType && arrayType.getElementType().isIntOrFloat())
     value = DenseElementsAttr::get(
-        RankedTensorType::get({arrayType.getNumElements()},
-                              arrayType.getElementType()),
+        RankedTensorType::get(
+            {static_cast<int64_t>(arrayType.getNumElements())},
+            arrayType.getElementType()),
         arrayAttr.getValue());
 
   if (auto denseAttr = dyn_cast<DenseElementsAttr>(value)) {

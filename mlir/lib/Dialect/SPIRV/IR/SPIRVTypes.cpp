@@ -151,6 +151,9 @@ public:
             [this](auto concreteType) { addConcrete(concreteType); })
         .Case([this](ArrayType concreteType) {
           add(concreteType.getElementType());
+          // The length is serialized as a 64-bit constant.
+          if (!llvm::isUInt<32>(concreteType.getNumElements()))
+            pushCaps<Capability::Int64>();
         })
         .Case([this](SampledImageType concreteType) {
           add(concreteType.getImageType());
@@ -208,7 +211,7 @@ private:
 //===----------------------------------------------------------------------===//
 
 struct spirv::detail::ArrayTypeStorage : public TypeStorage {
-  using KeyTy = std::tuple<Type, unsigned, unsigned>;
+  using KeyTy = std::tuple<Type, uint64_t, unsigned>;
 
   static ArrayTypeStorage *construct(TypeStorageAllocator &allocator,
                                      const KeyTy &key) {
@@ -224,23 +227,23 @@ struct spirv::detail::ArrayTypeStorage : public TypeStorage {
         stride(std::get<2>(key)) {}
 
   Type elementType;
-  unsigned elementCount;
+  uint64_t elementCount;
   unsigned stride;
 };
 
-ArrayType ArrayType::get(Type elementType, unsigned elementCount) {
+ArrayType ArrayType::get(Type elementType, uint64_t elementCount) {
   assert(elementCount && "ArrayType needs at least one element");
   return Base::get(elementType.getContext(), elementType, elementCount,
                    /*stride=*/0);
 }
 
-ArrayType ArrayType::get(Type elementType, unsigned elementCount,
+ArrayType ArrayType::get(Type elementType, uint64_t elementCount,
                          unsigned stride) {
   assert(elementCount && "ArrayType needs at least one element");
   return Base::get(elementType.getContext(), elementType, elementCount, stride);
 }
 
-unsigned ArrayType::getNumElements() const { return getImpl()->elementCount; }
+uint64_t ArrayType::getNumElements() const { return getImpl()->elementCount; }
 
 Type ArrayType::getElementType() const { return getImpl()->elementType; }
 
@@ -274,8 +277,8 @@ Type CompositeType::getElementType(unsigned index) const {
       .DefaultUnreachable("Invalid composite type");
 }
 
-unsigned CompositeType::getNumElements() const {
-  return TypeSwitch<SPIRVType, unsigned>(*this)
+uint64_t CompositeType::getNumElements() const {
+  return TypeSwitch<SPIRVType, uint64_t>(*this)
       .Case<ArrayType, StructType, TensorArmType, VectorType>(
           [](auto type) { return type.getNumElements(); })
       .Case([](MatrixType type) { return type.getNumColumns(); })
@@ -985,11 +988,16 @@ std::optional<int64_t> SPIRVType::getSizeInBytes() {
         // The stride, if set, is the per-element byte distance and already
         // includes the element size; otherwise the array is tightly packed.
         auto elementType = cast<SPIRVType>(type.getElementType());
-        if (unsigned stride = type.getArrayStride())
-          return stride * type.getNumElements();
-        if (std::optional<int64_t> size = elementType.getSizeInBytes())
-          return *size * type.getNumElements();
-        return std::nullopt;
+        std::optional<int64_t> elementSize = type.getArrayStride();
+        if (*elementSize == 0)
+          elementSize = elementType.getSizeInBytes();
+        if (!elementSize)
+          return std::nullopt;
+        uint64_t size = llvm::SaturatingMultiply<uint64_t>(
+            *elementSize, type.getNumElements());
+        if (!llvm::isUInt<63>(size))
+          return std::nullopt;
+        return size;
       })
       .Case<VectorType, TensorArmType>([](auto type) -> std::optional<int64_t> {
         if (std::optional<int64_t> elementSize =

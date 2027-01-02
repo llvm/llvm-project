@@ -748,10 +748,13 @@ LogicalResult Serializer::prepareBasicType(
       return failure();
     }
     operands.push_back(elementTypeID);
-    if (auto elementCountID = prepareConstantInt(
-            loc, mlirBuilder.getI32IntegerAttr(arrayType.getNumElements()))) {
+    uint64_t elementCount = arrayType.getNumElements();
+    IntegerAttr elementCountAttr =
+        llvm::isUInt<32>(elementCount)
+            ? mlirBuilder.getI32IntegerAttr(elementCount)
+            : mlirBuilder.getI64IntegerAttr(elementCount);
+    if (uint32_t elementCountID = prepareConstantInt(loc, elementCountAttr))
       operands.push_back(elementCountID);
-    }
     return processTypeDecoration(loc, arrayType, resultID);
   }
 
@@ -1190,6 +1193,11 @@ Serializer::prepareDenseElementsConstant(Location loc, Type constType,
                           {typeID, resultID});
     return resultID;
   } else {
+    if (!llvm::isInt<32>(numberOfConstituents)) {
+      emitError(loc, "cannot serialize a constant with ")
+          << numberOfConstituents << " constituents";
+      return 0;
+    }
     operands.reserve(numberOfConstituents + 2);
     for (int i = 0; i < numberOfConstituents; ++i) {
       index[dim] = i;

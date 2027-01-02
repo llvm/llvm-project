@@ -107,7 +107,7 @@ public:
 
   /// Return the number of elements of the type. This should only be called if
   /// hasCompileTimeKnownNumElements is true.
-  unsigned getNumElements() const;
+  uint64_t getNumElements() const;
 
   Type getElementType(unsigned) const;
 
@@ -124,13 +124,13 @@ public:
 
   static constexpr StringLiteral name = "spirv.array";
 
-  static ArrayType get(Type elementType, unsigned elementCount);
+  static ArrayType get(Type elementType, uint64_t elementCount);
 
   /// Returns an array type with the given stride in bytes.
-  static ArrayType get(Type elementType, unsigned elementCount,
+  static ArrayType get(Type elementType, uint64_t elementCount,
                        unsigned stride);
 
-  unsigned getNumElements() const;
+  uint64_t getNumElements() const;
 
   Type getElementType() const;
 

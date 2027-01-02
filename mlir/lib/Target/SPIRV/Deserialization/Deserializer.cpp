@@ -1401,7 +1401,7 @@ spirv::Deserializer::processArrayType(ArrayRef<uint32_t> operands) {
            << operands[1];
   }
 
-  unsigned count = 0;
+  uint64_t count = 0;
   // TODO: The count can also come frome a specialization constant.
   auto countInfo = getConstant(operands[2]);
   if (!countInfo) {
