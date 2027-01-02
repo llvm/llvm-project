@@ -785,6 +785,8 @@ bool VPInstruction::inferGeneratesSingleScalar() const {
   case VPInstruction::CanonicalIVIncrementForPart:
   case VPInstruction::PtrAdd:
   case VPInstruction::Not:
+  case VPInstruction::LogicalAnd:
+  case VPInstruction::LogicalOr:
     return vputils::onlyFirstLaneUsed(this);
   default:
     return (Instruction::isBinaryOp(Opcode) || Instruction::isCast(Opcode)) &&
@@ -830,15 +832,13 @@ Value *VPInstruction::generate(VPTransformState &State,
     return Builder.CreateNot(A, Name);
   }
   case VPInstruction::LogicalAnd: {
-    // TODO: Use GeneratesSingleScalar to produce a scalar value.
-    Value *A = State.get(getOperand(0));
-    Value *B = State.get(getOperand(1));
+    Value *A = State.get(getOperand(0), GenerateSingleScalar);
+    Value *B = State.get(getOperand(1), GenerateSingleScalar);
     return Builder.CreateLogicalAnd(A, B, Name);
   }
   case VPInstruction::LogicalOr: {
-    // TODO: Use GeneratesSingleScalar to produce a scalar value.
-    Value *A = State.get(getOperand(0));
-    Value *B = State.get(getOperand(1));
+    Value *A = State.get(getOperand(0), GenerateSingleScalar);
+    Value *B = State.get(getOperand(1), GenerateSingleScalar);
     return Builder.CreateLogicalOr(A, B, Name);
   }
   case Instruction::ExtractElement: {
