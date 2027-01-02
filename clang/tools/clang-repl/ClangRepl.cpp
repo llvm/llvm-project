@@ -328,6 +328,13 @@ int main(int argc, const char **argv) {
     DeviceCI = ExitOnErr(CB.CreateDevice(OffloadKind));
   }
 
+  // The driver arguments of the host, for '#pragma clang repl optimize'.
+  std::vector<std::string> DriverArgs;
+  CB.SetDriverCompilationCallback([&](const clang::driver::Compilation &C) {
+    DriverArgs = clang::IncrementalCompilerBuilder::getDriverArgs(C);
+    return llvm::Error::success();
+  });
+
   // FIXME: Investigate if we could use runToolOnCodeWithArgs from tooling. It
   // can replace the boilerplate code for creation of the compiler instance.
   std::unique_ptr<clang::CompilerInstance> CI;
@@ -364,6 +371,7 @@ int main(int argc, const char **argv) {
     Interp =
         ExitOnErr(clang::Interpreter::create(std::move(CI), std::move(IEB)));
   }
+  Interp->setDriverArgs(std::move(DriverArgs));
 
   bool HasError = false;
 

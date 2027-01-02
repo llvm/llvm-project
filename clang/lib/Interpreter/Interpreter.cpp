@@ -27,6 +27,7 @@
 #include "clang/CodeGen/CodeGenAction.h"
 #include "clang/CodeGen/ObjectFilePCHContainerWriter.h"
 #include "clang/Driver/Compilation.h"
+#include "clang/Driver/CreateInvocationFromArgs.h"
 #include "clang/Driver/Driver.h"
 #include "clang/Driver/Job.h"
 #include "clang/Driver/Tool.h"
@@ -306,7 +307,8 @@ struct PragmaReplHandler : public PragmaHandler {
       return;
     }
 
-    Interp.setOptLevel(Level->first, Level->second);
+    if (llvm::Error Err = Interp.setOptLevel(Level->first, Level->second))
+      llvm::logAllUnhandledErrors(std::move(Err), llvm::errs(), "error: ");
   }
 };
 
@@ -449,6 +451,21 @@ IncrementalCompilerBuilder::CreateDevice(OffloadType Type) {
 llvm::Expected<std::unique_ptr<CompilerInstance>>
 IncrementalCompilerBuilder::CreateHost(OffloadType Type) {
   return IncrementalCompilerBuilder::createOffload(/*device=*/false, Type);
+}
+
+std::vector<std::string>
+IncrementalCompilerBuilder::getDriverArgs(const driver::Compilation &C) {
+  const driver::Driver &D = C.getDriver();
+  std::string Target = "--target=" + D.getTargetTriple();
+  llvm::opt::ArgStringList Args = {D.getDriverProgramPath(), Target.c_str()};
+  // The driver has printed what -v and -### ask for, and createInvocation
+  // returns nothing under -### and -fdriver-only.
+  for (const llvm::opt::Arg *A : C.getInputArgs())
+    if (!llvm::is_contained({options::OPT_v, options::OPT__HASH_HASH_HASH,
+                             options::OPT_fdriver_only},
+                            A->getOption().getID()))
+      A->render(C.getInputArgs(), Args);
+  return {Args.begin(), Args.end()};
 }
 
 Interpreter::Interpreter(std::unique_ptr<CompilerInstance> Instance,
@@ -660,12 +677,69 @@ llvm::Expected<IncrementalExecutor &> Interpreter::getExecutionEngine() {
   return *IncrExecutor.get();
 }
 
-void Interpreter::setOptLevel(unsigned OptLevel, unsigned OptSize) {
-  CodeGenOptions &CGO = getCompilerInstance()->getCodeGenOpts();
-  CGO.OptimizationLevel = OptLevel;
-  CGO.OptimizeSize = OptSize;
-  CGO.setInlining(OptLevel ? CodeGenOptions::NormalInlining
-                           : CodeGenOptions::OnlyAlwaysInlining);
+void Interpreter::setDriverArgs(std::vector<std::string> Args) {
+  DriverArgs = std::move(Args);
+  OptLevelCodeGenOpts.clear();
+}
+
+// The CodeGenOptions the driver arguments of the session give with the -O flag
+// for Level and Size.
+const CodeGenOptions *Interpreter::optLevelCodeGenOpts(unsigned Level,
+                                                       unsigned Size) {
+  std::unique_ptr<const CodeGenOptions> &Cached =
+      OptLevelCodeGenOpts[{Level, Size}];
+  if (Cached)
+    return Cached.get();
+
+  // The last -O flag wins. The driver reported what it rejects when the
+  // compiler instance was created, and the builder took the first job.
+  std::string Flag =
+      Size == 0 ? "-O" + llvm::utostr(Level) : (Size == 1 ? "-Os" : "-Oz");
+  std::vector<const char *> Args;
+  for (const std::string &Arg : DriverArgs)
+    Args.push_back(Arg.c_str());
+  Args.push_back(Flag.c_str());
+  DiagnosticOptions DiagOpts;
+  CreateInvocationOptions Opts;
+  Opts.Diags = new DiagnosticsEngine(DiagnosticIDs::create(), DiagOpts,
+                                     new IgnoringDiagConsumer);
+  Opts.RecoverOnError = true;
+  std::unique_ptr<CompilerInvocation> Invocation = createInvocation(Args, Opts);
+  // -O4 is -O3, for example, and no flag gives level 3 with a size.
+  if (Invocation && Invocation->getCodeGenOpts().OptimizationLevel == Level &&
+      Invocation->getCodeGenOpts().OptimizeSize == Size)
+    Cached =
+        std::make_unique<const CodeGenOptions>(Invocation->getCodeGenOpts());
+  return Cached.get();
+}
+
+llvm::Error Interpreter::setOptLevel(unsigned OptLevel, unsigned OptSize) {
+  CodeGenOptions &CGO = CI->getCodeGenOpts();
+  if (DriverArgs.empty()) {
+    CGO.OptimizationLevel = OptLevel;
+    CGO.OptimizeSize = OptSize;
+    CGO.setInlining(OptLevel ? CodeGenOptions::NormalInlining
+                             : CodeGenOptions::OnlyAlwaysInlining);
+    return llvm::Error::success();
+  }
+
+  const CodeGenOptions *From =
+      optLevelCodeGenOpts(CGO.OptimizationLevel, CGO.OptimizeSize);
+  const CodeGenOptions *To = optLevelCodeGenOpts(OptLevel, OptSize);
+  if (!From || !To)
+    return llvm::createStringError(
+        "the driver gives no options for optimization level %u with size %u",
+        OptLevel, OptSize);
+
+  // Only the options that differ between the two flags follow the level.
+#define CODEGENOPT(Name, Bits, Default, Compatibility)                         \
+  if (From->Name != To->Name)                                                  \
+    CGO.Name = To->Name;
+#define ENUM_CODEGENOPT(Name, Type, Bits, Default, Compatibility)              \
+  if (From->get##Name() != To->get##Name())                                    \
+    CGO.set##Name(To->get##Name());
+#include "clang/Basic/CodeGenOptions.def"
+  return llvm::Error::success();
 }
 
 ASTContext &Interpreter::getASTContext() {
