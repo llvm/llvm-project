@@ -175,11 +175,11 @@ void TaggedUnionMemberCountCheck::check(
 
   if (UnionMemberCount > TagCount) {
     diag(Root->getLocation(),
-         "tagged union has more data members (%0) than tags (%1)!")
+         "tagged union has more data members (%0) than tags (%1)")
         << UnionMemberCount << TagCount;
   } else if (StrictMode && UnionMemberCount < TagCount) {
     diag(Root->getLocation(),
-         "tagged union has fewer data members (%0) than tags (%1)!")
+         "tagged union has fewer data members (%0) than tags (%1)")
         << UnionMemberCount << TagCount;
   }
 
