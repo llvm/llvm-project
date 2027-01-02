@@ -61,6 +61,19 @@ bool X86SelectionDAGInfo::isTargetMemoryOpcode(unsigned Opcode) const {
   return SelectionDAGGenTargetInfo::isTargetMemoryOpcode(Opcode);
 }
 
+bool X86SelectionDAGInfo::mayRaiseFPException(unsigned Opcode) const {
+  // The x87 conversions that go through memory have no strict variants, so they
+  // may come from strict code.
+  switch (Opcode) {
+  case X86ISD::FLD:
+  case X86ISD::FST:
+  case X86ISD::FIST:
+  case X86ISD::FP_TO_INT_IN_MEM:
+    return true;
+  }
+  return isTargetStrictFPOpcode(Opcode);
+}
+
 void X86SelectionDAGInfo::verifyTargetNode(const SelectionDAG &DAG,
                                            const SDNode *N) const {
   SelectionDAGGenTargetInfo::verifyTargetNode(DAG, N);
