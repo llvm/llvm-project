@@ -799,3 +799,39 @@ llvm.func @fold_minmax_vector(%x: vector<4xi32>, %y: vector<4xi32>) -> vector<4x
   %d = llvm.intr.umin(%c, %c) : (vector<4xi32>, vector<4xi32>) -> vector<4xi32>
   llvm.return %d : vector<4xi32>
 }
+
+// -----
+
+// Check folder for x * 1 = x
+// CHECK-LABEL: llvm.func @fold_mul_one_rhs
+// CHECK-SAME: %[[x:[[:alnum:]]+]]
+// CHECK-NEXT: llvm.return %[[x]] : i32
+llvm.func @fold_mul_one_rhs(%arg0: i32) -> i32 {
+  %c1 = llvm.mlir.constant(1 : i32) : i32
+  %mul = llvm.mul %arg0, %c1 : i32
+  llvm.return %mul : i32
+}
+
+// -----
+
+// Check folder for 1 * x = x
+// CHECK-LABEL: llvm.func @fold_mul_one_lhs
+// CHECK-SAME: %[[x:[[:alnum:]]+]]
+// CHECK-NEXT: llvm.return %[[x]] : i32
+llvm.func @fold_mul_one_lhs(%arg0: i32) -> i32 {
+  %c1 = llvm.mlir.constant(1 : i32) : i32
+  %mul = llvm.mul %c1, %arg0 : i32
+  llvm.return %mul : i32
+}
+
+// -----
+
+// Check folder for multiplication by a vector splat of ones
+// CHECK-LABEL: llvm.func @fold_mul_one_vector
+// CHECK-SAME: %[[x:[[:alnum:]]+]]
+// CHECK-NEXT: llvm.return %[[x]] : vector<4xi32>
+llvm.func @fold_mul_one_vector(%arg0: vector<4xi32>) -> vector<4xi32> {
+  %c1 = llvm.mlir.constant(dense<1> : vector<4xi32>) : vector<4xi32>
+  %mul = llvm.mul %arg0, %c1 : vector<4xi32>
+  llvm.return %mul : vector<4xi32>
+}

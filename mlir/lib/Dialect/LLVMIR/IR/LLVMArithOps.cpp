@@ -124,6 +124,17 @@ OpFoldResult LLVM::SubOp::fold(FoldAdaptor adaptor) {
   return {};
 }
 
+//===----------------------------------------------------------------------===//
+// MulOp
+//===----------------------------------------------------------------------===//
+OpFoldResult LLVM::MulOp::fold(FoldAdaptor adaptor) {
+  // x * 1 = x
+  if (matchPattern(adaptor.getRhs(), m_One()))
+    return getLhs();
+
+  return {};
+}
+
 OpFoldResult ICmpOp::fold(FoldAdaptor adaptor) {
   if (getPredicate() != ICmpPredicate::eq &&
       getPredicate() != ICmpPredicate::ne)
