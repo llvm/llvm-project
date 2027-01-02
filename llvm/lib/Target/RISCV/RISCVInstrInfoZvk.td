@@ -223,13 +223,15 @@ class ZvkMxSet<string vd_lmul> {
                                    !eq(vd_lmul, "MF8") : [V_MF8]);
 }
 
-class VPseudoBinaryNoMask_Zvk<DAGOperand RetClass, VReg OpClass> :
+class VPseudoBinaryNoMask_Zvk<DAGOperand RetClass, VReg OpClass,
+                              bit EarlyClobber = false> :
       RISCVVPseudo<(outs RetClass:$rd_wb),
         (ins RetClass:$rd, OpClass:$rs2, AVL:$vl, sew:$sew, vec_policy:$policy), []> {
   let mayLoad = 0;
   let mayStore = 0;
   let hasSideEffects = 0;
-  let Constraints = "$rd_wb = $rd";
+  let Constraints = !if(EarlyClobber, "@earlyclobber $rd_wb, $rd_wb = $rd",
+                                     "$rd_wb = $rd");
   let HasVLOp = 1;
   let HasSEWOp = 1;
   let HasVecPolicyOp = 1;
@@ -238,14 +240,16 @@ class VPseudoBinaryNoMask_Zvk<DAGOperand RetClass, VReg OpClass> :
 
 class VPseudoTernaryNoMask_Zvk<VReg RetClass,
                                VReg Op1Class,
-                               DAGOperand Op2Class> :
+                               DAGOperand Op2Class,
+                               bit EarlyClobber = false> :
         RISCVVPseudo<(outs RetClass:$rd_wb),
                (ins RetClass:$rd, Op1Class:$rs2, Op2Class:$rs1,
                     AVL:$vl, sew:$sew, vec_policy:$policy), []> {
   let mayLoad = 0;
   let mayStore = 0;
   let hasSideEffects = 0;
-  let Constraints = "$rd_wb = $rd";
+  let Constraints = !if(EarlyClobber, "@earlyclobber $rd_wb, $rd_wb = $rd",
+                                     "$rd_wb = $rd");
   let HasVLOp = 1;
   let HasSEWOp = 1;
   let HasVecPolicyOp = 1;
@@ -266,10 +270,12 @@ multiclass VPseudoBinaryNoMaskPolicy_Zvk<VReg RetClass,
 multiclass VPseudoTernaryNoMask_Zvk<VReg RetClass,
                                     VReg Op1Class,
                                     DAGOperand Op2Class,
-                                    LMULInfo MInfo, int sew = 0> {
+                                    LMULInfo MInfo, int sew = 0,
+                                    bit EarlyClobber = false> {
   let VLMul = MInfo.value, SEW = sew in {
     defvar suffix = !if(sew, "_" # MInfo.MX # "_E" # sew, "_" # MInfo.MX);
-    def suffix : VPseudoTernaryNoMask_Zvk<RetClass, Op1Class, Op2Class>;
+    def suffix : VPseudoTernaryNoMask_Zvk<RetClass, Op1Class, Op2Class,
+                                          EarlyClobber>;
   }
 }
 
@@ -282,7 +288,7 @@ multiclass VPseudoBinaryV_V_NoMask_Zvk<LMULInfo m> {
 multiclass VPseudoBinaryV_S_NoMask_Zvk<LMULInfo m> {
   let VLMul = m.value in
     foreach vs2_lmul = ZvkMxSet<m.MX>.vs2_lmuls in
-      def "_VS_" # m.MX # "_" # vs2_lmul.MX : VPseudoBinaryNoMask_Zvk<m.vrclass, vs2_lmul.vrclass>;
+      def "_VS_" # m.MX # "_" # vs2_lmul.MX : VPseudoBinaryNoMask_Zvk<m.vrclass, vs2_lmul.vrclass, true>;
 }
 
 multiclass VPseudoVGMUL {
@@ -327,7 +333,7 @@ multiclass VPseudoVGHSH {
 multiclass VPseudoVSHA2CH {
   foreach m = MxListVF4 in {
     defvar mx = m.MX;
-    defm _VV : VPseudoTernaryNoMask_Zvk<m.vrclass, m.vrclass, m.vrclass, m>,
+    defm _VV : VPseudoTernaryNoMask_Zvk<m.vrclass, m.vrclass, m.vrclass, m, 0, true>,
                SchedTernary<"WriteVSHA2CHV", "ReadVSHA2CHV", "ReadVSHA2CHV",
                             "ReadVSHA2CHV", mx>;
   }
@@ -336,7 +342,7 @@ multiclass VPseudoVSHA2CH {
 multiclass VPseudoVSHA2CL {
   foreach m = MxListVF4 in {
     defvar mx = m.MX;
-    defm _VV : VPseudoTernaryNoMask_Zvk<m.vrclass, m.vrclass, m.vrclass, m>,
+    defm _VV : VPseudoTernaryNoMask_Zvk<m.vrclass, m.vrclass, m.vrclass, m, 0, true>,
                SchedTernary<"WriteVSHA2CLV", "ReadVSHA2CLV", "ReadVSHA2CLV",
                             "ReadVSHA2CLV", mx>;
   }
@@ -345,7 +351,7 @@ multiclass VPseudoVSHA2CL {
 multiclass VPseudoVSHA2MS<int sew = 0> {
   foreach m = !if(!eq(sew, 64), MxListVF8, MxListVF4) in {
     defvar mx = m.MX;
-    defm _VV : VPseudoTernaryNoMask_Zvk<m.vrclass, m.vrclass, m.vrclass, m, sew = sew>,
+    defm _VV : VPseudoTernaryNoMask_Zvk<m.vrclass, m.vrclass, m.vrclass, m, sew, true>,
                SchedTernary<"WriteVSHA2MSV", "ReadVSHA2MSV", "ReadVSHA2MSV",
                             "ReadVSHA2MSV", mx, sew>;
   }
@@ -380,7 +386,7 @@ multiclass VPseudoVAESZ {
 multiclass VPseudoVSM3C {
   foreach m = MxListVF4 in {
     defvar mx = m.MX;
-    defm _VI : VPseudoTernaryNoMask_Zvk<m.vrclass, m.vrclass, uimm5, m>,
+    defm _VI : VPseudoTernaryNoMask_Zvk<m.vrclass, m.vrclass, uimm5, m, 0, true>,
                SchedTernary<"WriteVSM3CV", "ReadVSM3CV", "ReadVSM3CV",
                             "ReadVSM3CV", mx>;
   }
@@ -398,7 +404,8 @@ multiclass VPseudoVSM4K {
 multiclass VPseudoVSM3ME {
   foreach m = MxListVF4 in {
     defvar mx = m.MX;
-    defm _VV : VPseudoBinaryNoMaskPolicy_Zvk<m.vrclass, m.vrclass, m.vrclass, m>,
+    defm _VV : VPseudoBinaryNoMaskPolicy_Zvk<m.vrclass, m.vrclass, m.vrclass, m,
+                                             "@earlyclobber $rd">,
                SchedBinary<"WriteVSM3MEV", "ReadVSM3MEV", "ReadVSM3MEV", mx,
                            forcePassthruRead=true>;
   }
