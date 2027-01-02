@@ -50,7 +50,6 @@ void initializeHexagonGlobalSchedulerV2Pass(PassRegistry &);
 void initializeHexagonHardwareLoopsPass(PassRegistry &);
 void initializeHexagonHVXSaveRemarkPass(PassRegistry &);
 void initializeHexagonLiveVariablesPass(PassRegistry &);
-void initializeHexagonLoopIdiomRecognizeLegacyPassPass(PassRegistry &);
 void initializeHexagonLoopAlignPass(PassRegistry &);
 void initializeHexagonLoopReschedulingPass(PassRegistry &);
 void initializeHexagonLowerHLXPairAllocasPass(PassRegistry &);
@@ -79,8 +78,6 @@ void initializeHexagonVectorPrintPass(PassRegistry &);
 void initializeHexagonQFPOptimizerPass(PassRegistry &);
 void initializeHexagonPostRAHandleQFPPass(PassRegistry &);
 void initializeHexagonXQFloatGeneratorPass(PassRegistry &);
-
-Pass *createHexagonLoopIdiomPass();
 
 ModulePass *createHexagonAlignGlobalArrays(bool ReduceRodataSize);
 

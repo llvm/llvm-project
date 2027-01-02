@@ -1,5 +1,3 @@
-; RUN: opt -hexagon-loop-idiom -S -mtriple hexagon-unknown-elf < %s \
-; RUN:  | FileCheck %s
 ; RUN: opt -p hexagon-loop-idiom -S -mtriple hexagon-unknown-elf < %s \
 ; RUN:  | FileCheck %s
 
