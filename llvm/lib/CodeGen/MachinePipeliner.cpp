@@ -780,8 +780,7 @@ static Register getLoopPhiReg(const MachineInstr &Phi,
 /// PHI-to-PHI "delay line"), where A is scheduled in a later stage than B and
 /// B's own loop value is produced in a still-later stage ("swapped"). For such
 /// recurrences the expander's epilog cannot materialize the required rotation,
-/// so the last iteration reads a stale value. The PeelingModuloScheduleExpander
-/// builds a correct steady-state kernel and peels, preserving the rotation.
+/// so the last iteration reads a stale value.
 /// This predicate is target independent: it inspects only PHI structure and the
 /// computed schedule stages.
 static bool
@@ -972,12 +971,6 @@ void SwingSchedulerDAG::schedule() {
     return;
   }
 
-  ORE->emit([&]() {
-    return MachineOptimizationRemark(DEBUG_TYPE, "schedule", Loop.getStartLoc(),
-                                     Loop.getHeader())
-           << "Pipelined succesfully!";
-  });
-
   // Generate the schedule as a ModuloSchedule.
   DenseMap<MachineInstr *, int> Cycles, Stages;
   std::vector<MachineInstr *> OrderedInsts;
@@ -1005,12 +998,10 @@ void SwingSchedulerDAG::schedule() {
     MSTI.annotate();
     return;
   }
-  // ModuloScheduleExpander cannot rotate a chained loop-carried PHI recurrence
-  // through the epilog and would emit a stale value on the last iteration.
-  // The PeelingModuloScheduleExpander handles such loops correctly, but it
-  // cannot run when there are InstrChanges. If the unsafe shape is present and
-  // we cannot use the peeling expander, abort pipelining rather than let
-  // ModuloScheduleExpander emit a stale epilog value.
+
+  // The default expander can use a stale value in the epilog. Peeling can
+  // lose a PHI's initial value. It also leaves new blocks out of SlotIndexes,
+  // so expanding another loop in the same function can assert (PR253484).
   bool HasStaleEpilog = hasStaleEpilogPHIRecurrence(
       *Loop.getHeader(), MF.getRegInfo(), [&](MachineInstr *MI) {
         // getSUnit() may return null for an instruction that has no
@@ -1019,18 +1010,20 @@ void SwingSchedulerDAG::schedule() {
         SUnit *SU = getSUnit(MI);
         return SU ? Schedule.stageScheduled(SU) : -1;
       });
-  if (HasStaleEpilog && !NewInstrChanges.empty()) {
-    LLVM_DEBUG(dbgs() << "Cannot safely expand chained loop-carried PHIs with "
-                         "InstrChanges, abort pipelining\n");
+  if (HasStaleEpilog) {
+    LLVM_DEBUG(dbgs() << "Cannot safely expand chained loop-carried PHIs, "
+                         "abort pipelining\n");
     return;
   }
-  bool PreferPeeling = HasStaleEpilog;
-  LLVM_DEBUG(if (PreferPeeling) dbgs()
-             << "Using peeling expander for chained loop-carried PHIs\n");
+
+  ORE->emit([&]() {
+    return MachineOptimizationRemark(DEBUG_TYPE, "schedule", Loop.getStartLoc(),
+                                     Loop.getHeader())
+           << "Pipelined succesfully!";
+  });
 
   // The experimental code generator can't work if there are InstChanges.
-  if ((Opts.pipeliner_experimental_cg || PreferPeeling) &&
-      NewInstrChanges.empty()) {
+  if (Opts.pipeliner_experimental_cg && NewInstrChanges.empty()) {
     PeelingModuloScheduleExpander MSE(MF, MS, &LIS, MDT);
     MSE.expand();
   } else if (Opts.pipeliner_mve_cg && NewInstrChanges.empty() &&
