@@ -106,30 +106,190 @@ namespace ConvertedConstant {
 }
 
 namespace CopyCounting {
-  // Make sure we don't use the copy constructor when transferring the "same"
-  // template parameter object around.
   struct A { int n; constexpr A(int n = 0) : n(n) {} constexpr A(const A &a) : n(a.n+1) {} };
-  template<A a> struct X {};
+  template<A a> struct X {}; // #CopyCounting-X
   template<A a> constexpr int f(X<a> x) { return a.n; }
 
   static_assert(f(X<A{}>()) == 0);
+  // expected-error@-1 {{non-type template argument is not equivalent to its copy}}
+  //   expected-note@#CopyCounting-X {{passing argument to parameter 'a' here}}
 
-  template<A a> struct Y { void f(); };
+  template<A a> struct Y { void f(); }; // #CopyCounting-Y
   template<A a> void g(Y<a> y) { y.Y<a>::f(); }
   void h() { constexpr A a; g<a>(Y<a>{}); }
+  // expected-error@-1 {{non-type template argument is not equivalent to its copy}}
+  //   expected-note@#CopyCounting-Y {{passing argument to parameter 'a' here}}
 
-  template<A a> struct Z {
+  template<A a> struct Z { // #CopyCounting-Z
     constexpr int f() {
       constexpr A v = a; // this is {a.n+1}
       return Z<v>().f() + 1; // this is Z<{a.n+2}>
     }
   };
   template<> struct Z<A{20}> {
+  // expected-error@-1 {{non-type template argument is not equivalent to its copy}}
+  //   expected-note@#CopyCounting-Z {{passing argument to parameter 'a' here}}
     constexpr int f() {
       return 32;
     }
   };
   static_assert(Z<A{}>().f() == 42);
+  // expected-error@-1 {{non-type template argument is not equivalent to its copy}}
+  //   expected-note@#CopyCounting-Z {{passing argument to parameter 'a' here}}
+}
+
+namespace ConditionallyModify {
+struct A {
+  int x;
+  constexpr A(int x) : x(x) {}
+  constexpr A(const A& a) : x(a.x + (a.x > 1)) {}
+};
+template <A a> // #ConditionallyModify-a
+struct X {};
+template struct X<1>;
+template struct X<2>;
+// expected-error@-1 {{non-type template argument is not equivalent to its copy}}
+//   expected-note@#ConditionallyModify-a {{passing argument to parameter 'a' here}}
+}
+
+namespace CannotCopy {
+template <typename T, template <T> typename TEMPLATE>
+concept C = (TEMPLATE<{}>{}, true); // #CannotCopy-C
+
+struct S1 {
+  S1() = default; // #CannotCopy-S1-default-ctor
+  S1(S1&) = default; // #CannotCopy-S1-copy-ctor
+};
+template <S1> // #CannotCopy-T1-S1
+struct T1 {};
+static_assert(C<S1, T1>);
+// expected-error@#CannotCopy-C {{no matching constructor for initialization of 'S1'}}
+//   expected-note@#CannotCopy-C {{while copying the non-type template argument to verify the copy is equivalent here}}
+//   expected-note@#CannotCopy-C {{while substituting template arguments into constraint expression here}}
+//   expected-note@-4 {{while checking the satisfaction of concept 'C<S1, T1>' requested here}}
+//   expected-note@#CannotCopy-S1-copy-ctor {{candidate constructor not viable: 1st argument ('const S1') would lose const qualifier}}
+//   expected-note@#CannotCopy-S1-default-ctor {{candidate constructor not viable: requires 0 arguments, but 1 was provided}}
+//   expected-note@#CannotCopy-T1-S1 {{passing argument to parameter here}}
+// expected-error@-8 {{static assertion failed}}
+//   expected-note@-9 {{because 'C<S1, T1>' evaluated to false}}
+
+struct S2 {
+  S2() = default; // #CannotCopy-S2-default-ctor
+  explicit S2(const S2&) = default; // #CannotCopy-S2-copy-ctor
+};
+template <S2> // #CannotCopy-T2-S2
+struct T2 {};
+static_assert(C<S2, T2>);
+// expected-error@#CannotCopy-C {{no matching constructor for initialization of 'S2'}}
+//   expected-note@#CannotCopy-C {{while copying the non-type template argument to verify the copy is equivalent here}}
+//   expected-note@#CannotCopy-C {{while substituting template arguments into constraint expression here}}
+//   expected-note@-4 {{while checking the satisfaction of concept 'C<S2, T2>' requested here}}
+//   expected-note@#CannotCopy-S2-copy-ctor {{explicit constructor is not a candidate}}
+//   expected-note@#CannotCopy-S2-default-ctor {{candidate constructor not viable: requires 0 arguments, but 1 was provided}}
+//   expected-note@#CannotCopy-T2-S2 {{passing argument to parameter here}}
+// expected-error@-8 {{static assertion failed}}
+//   expected-note@-9 {{because 'C<S2, T2>' evaluated to false}}
+
+struct S3 {
+  S3() = default;
+  S3(const S3&) {} // #CannotCopy-S3-copy-ctor
+};
+template <S3>
+struct T3 {};
+static_assert(C<S3, T3>);
+// expected-error@#CannotCopy-C {{non-type template argument is not a constant expression}}
+//   expected-note@#CannotCopy-C {{while copying the non-type template argument to verify the copy is equivalent here}}
+//   expected-note@#CannotCopy-C {{while substituting template arguments into constraint expression here}}
+//   expected-note@-4 {{while checking the satisfaction of concept 'C<S3, T3>' requested here}}
+//   expected-note@#CannotCopy-C {{non-constexpr constructor 'S3' cannot be used in a constant expression}}
+//   expected-note@#CannotCopy-S3-copy-ctor {{declared here}}
+// expected-error@-7 {{static assertion failed}}
+//   expected-note@-8 {{because 'C<S3, T3>' evaluated to false}}
+
+struct S4 {
+  S4() = default;
+private:
+  S4(const S4&) = default; // #CannotCopy-S4-copy-ctor
+};
+template <S4>
+struct T4 {};
+static_assert(C<S4, T4>);
+// expected-error@#CannotCopy-C {{calling a private constructor of class 'CannotCopy::S4'}}
+//   expected-note@#CannotCopy-C {{while copying the non-type template argument to verify the copy is equivalent here}}
+//   expected-note@#CannotCopy-C {{while substituting template arguments into constraint expression here}}
+//   expected-note@-4 {{while checking the satisfaction of concept 'C<S4, T4>' requested here}}
+//   expected-note@#CannotCopy-S4-copy-ctor {{declared private here}}
+
+struct Base5 {
+  Base5() = default;
+  Base5(const Base5&) = delete; // #CannotCopy-Base5-copy-ctor
+};
+struct S5 : Base5 {}; // #CannotCopy-S5
+template <S5> // #CannotCopy-T5-S5
+struct T5 {};
+static_assert(C<S5, T5>);
+// expected-error@#CannotCopy-C {{call to implicitly-deleted copy constructor of 'S5'}}
+//   expected-note@#CannotCopy-C {{while copying the non-type template argument to verify the copy is equivalent here}}
+//   expected-note@#CannotCopy-C {{while substituting template arguments into constraint expression here}}
+//   expected-note@-4 {{while checking the satisfaction of concept 'C<S5, T5>' requested here}}
+//   expected-note@#CannotCopy-S5 {{copy constructor of 'S5' is implicitly deleted because base class 'Base5' has a deleted copy constructor}}
+//   expected-note@#CannotCopy-Base5-copy-ctor {{'Base5' has been explicitly marked deleted here}}
+//   expected-note@#CannotCopy-T5-S5 {{passing argument to parameter here}}
+// expected-error@-8 {{static assertion failed}}
+//   expected-note@-9 {{because 'C<S5, T5>' evaluated to false}}
+
+template <typename = void>
+struct S6 {
+  S6() = default;
+  S6(const S6&) = default;
+  S6(const S6&) requires true = delete; // #CannotCopy-S6-copy-ctor
+};
+template <S6<>> // #CannotCopy-T6-S6
+struct T6 {};
+static_assert(C<S6<>, T6>);
+// expected-error@#CannotCopy-C {{call to deleted constructor of 'S6<>'}}
+//   expected-note@#CannotCopy-C {{while copying the non-type template argument to verify the copy is equivalent here}}
+//   expected-note@#CannotCopy-C {{while substituting template arguments into constraint expression here}}
+//   expected-note@-4 {{while checking the satisfaction of concept 'C<S6<>, T6>' requested here}}
+//   expected-note@#CannotCopy-S6-copy-ctor {{'S6' has been explicitly marked deleted here}}
+//   expected-note@#CannotCopy-T6-S6 {{passing argument to parameter here}}
+// expected-error@-7 {{static assertion failed}}
+//   expected-note@-8 {{because 'C<S6<>, T6>' evaluated to false}}
+
+struct Base7 {
+  Base7() = default;
+  Base7(Base7&) = default;
+};
+struct S7 : Base7 {}; // #CannotCopy-S7
+template <S7> // #CannotCopy-T7-S7
+struct T7 {};
+static_assert(C<S7, T7>);
+// expected-error@#CannotCopy-C {{no matching constructor for initialization of 'S7'}}
+//   expected-note@#CannotCopy-C {{while copying the non-type template argument to verify the copy is equivalent here}}
+//   expected-note@#CannotCopy-C {{while substituting template arguments into constraint expression here}}
+//   expected-note@-4 {{while checking the satisfaction of concept 'C<S7, T7>' requested here}}
+//   expected-note@#CannotCopy-S7 {{candidate constructor (the implicit copy constructor) not viable: 1st argument ('const S7') would lose const qualifier}}
+//   expected-note@#CannotCopy-S7 {{candidate constructor (the implicit default constructor) not viable: requires 0 arguments, but 1 was provided}}
+//   expected-note@#CannotCopy-T7-S7 {{passing argument to parameter here}}
+// expected-error@-8 {{static assertion failed}}
+//   expected-note@-9 {{because 'C<S7, T7>' evaluated to false}}
+
+template <typename> constexpr bool False = false;
+template <typename T = void>
+struct S8 {
+  S8() = default;
+  constexpr S8(const S8&) {
+    static_assert(False<T>); // #CannotCopy-S8-copy-ctor
+  }
+};
+template <S8<>> // #CannotCopy-T1-S8
+struct T8 {};
+static_assert(C<S8<>, T8>);
+// expected-error@#CannotCopy-S8-copy-ctor {{static assertion failed due to requirement 'False<void>'}}
+//   expected-note@#CannotCopy-C {{in instantiation of member function 'CannotCopy::S8<>::S8' requested here}}
+//   expected-note@#CannotCopy-C {{while copying the non-type template argument to verify the copy is equivalent here}}
+//   expected-note@#CannotCopy-C {{while substituting template arguments into constraint expression here}}
+//   expected-note@-5 {{while checking the satisfaction of concept 'C<S8<>, T8>' requested here}}
 }
 
 namespace StableAddress {

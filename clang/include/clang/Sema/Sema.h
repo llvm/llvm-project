@@ -13591,6 +13591,9 @@ public:
 
       /// We are instantiating an expansion statement.
       ExpansionStmtInstantiation,
+
+      /// We are copying a constant template argument.
+      CopyingTemplateArg,
     } Kind;
 
     /// Whether we're substituting into constraints.

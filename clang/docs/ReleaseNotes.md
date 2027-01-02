@@ -75,6 +75,8 @@ in a future version of Clang.
   int main() { return h(); }  // Previously returned 2; now returns 1.
   ```
 
+- Template arguments which aren't template-argument-equivalent to their copies are correctly rejected.
+
 ### Objective-C Specific Potentially Breaking Changes
 
 - Fixed an issue where AST consumers based on `RecursiveASTVisitor` would bypass
