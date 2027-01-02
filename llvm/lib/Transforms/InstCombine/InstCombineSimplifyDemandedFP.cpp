@@ -1597,7 +1597,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
                                    /*Invert=*/false, SQ, Depth);
     adjustKnownFPClassForSelectArm(KnownRHS, I->getOperand(0), I->getOperand(2),
                                    /*Invert=*/true, SQ, Depth);
-    Known = KnownLHS.intersectWith(KnownRHS);
+    Known = KnownLHS | KnownRHS;
     Known.knownNot(~DemandedMask);
     break;
   }
@@ -1795,7 +1795,7 @@ Value *InstCombinerImpl::SimplifyMultipleUseDemandedFPClass(
                                    /*Invert=*/false, SQ, Depth);
     adjustKnownFPClassForSelectArm(KnownRHS, I->getOperand(0), I->getOperand(2),
                                    /*Invert=*/true, SQ, Depth);
-    Known = KnownLHS.intersectWith(KnownRHS);
+    Known = KnownLHS | KnownRHS;
     Known.knownNot(~DemandedMask);
     break;
   }

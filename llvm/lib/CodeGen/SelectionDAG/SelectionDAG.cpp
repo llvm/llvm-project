@@ -6513,7 +6513,7 @@ KnownFPClass SelectionDAG::computeKnownFPClass(SDValue Op,
       break;
     KnownFPClass KnownTrueClass = computeKnownFPClass(
         Op.getOperand(1), DemandedElts, InterestedClasses, Depth + 1);
-    Known = KnownTrueClass.intersectWith(KnownFalseClass);
+    Known = KnownTrueClass | KnownFalseClass;
     break;
   }
   default:

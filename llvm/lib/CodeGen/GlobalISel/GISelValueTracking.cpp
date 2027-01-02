@@ -2481,7 +2481,7 @@ void GISelValueTracking::computeKnownFPClass(Register R,
         KnownFPClass Known2;
         computeKnownFPClass(SrcReg, DemandedElts, InterestedClasses, Known2,
                             Depth + 1);
-        Known = Known.intersectWith(Known2);
+        Known |= Known2;
       }
       if (Known.isUnknown())
         break;
