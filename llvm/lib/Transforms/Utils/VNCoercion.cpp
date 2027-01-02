@@ -23,9 +23,9 @@ bool VNCoercion::canCoerceMustAliasedValueToLoad(Value *StoredVal, Type *LoadTy,
   const DataLayout &DL = F->getDataLayout();
   TypeSize MinStoreSize = DL.getTypeSizeInBits(StoredTy);
   TypeSize LoadSize = DL.getTypeSizeInBits(LoadTy);
-  if (isa<ScalableVectorType>(StoredTy) && isa<ScalableVectorType>(LoadTy) &&
-      MinStoreSize == LoadSize)
-    return true;
+  bool SameSizeScalable = isa<ScalableVectorType>(StoredTy) &&
+                          isa<ScalableVectorType>(LoadTy) &&
+                          MinStoreSize == LoadSize;
 
   // If the loaded/stored value is a first class array/struct, don't try to
   // transform them. We need to be able to bitcast to integer. For scalable
@@ -40,8 +40,9 @@ bool VNCoercion::canCoerceMustAliasedValueToLoad(Value *StoredVal, Type *LoadTy,
     unsigned MinVScale = Attrs.getVScaleRangeMin();
     MinStoreSize =
         TypeSize::getFixed(MinStoreSize.getKnownMinValue() * MinVScale);
-  } else if (isFirstClassAggregateOrScalableType(LoadTy) ||
-             isFirstClassAggregateOrScalableType(StoredTy)) {
+  } else if (!SameSizeScalable &&
+             (isFirstClassAggregateOrScalableType(LoadTy) ||
+              isFirstClassAggregateOrScalableType(StoredTy))) {
     return false;
   }
 
@@ -55,24 +56,28 @@ bool VNCoercion::canCoerceMustAliasedValueToLoad(Value *StoredVal, Type *LoadTy,
 
   bool StoredNI = DL.isNonIntegralPointerType(StoredTy->getScalarType());
   bool LoadNI = DL.isNonIntegralPointerType(LoadTy->getScalarType());
-  // Don't coerce non-integral pointers to integers or vice versa.
+  // Don't coerce other types to non-integral pointers. The reverse is only
+  // allowed for integers and floats, if the pointer representation is stable.
   if (StoredNI != LoadNI) {
     // As a special case, allow coercion of memset used to initialize
     // an array w/null.  Despite non-integral pointers not generally having a
     // specific bit pattern, we do assume null is zero.
-    if (auto *CI = dyn_cast<Constant>(StoredVal))
-      return CI->isNullValue();
-    return false;
+    // TODO: Use DataLayout::getNullPtrValue instead of assuming null is zero.
+    if (auto *CI = dyn_cast<Constant>(StoredVal); CI && CI->isNullValue())
+      return true;
+    if (DL.mustNotIntroducePtrToInt(StoredTy) ||
+        !(LoadTy->isIntOrIntVectorTy() || LoadTy->isFPOrFPVectorTy()))
+      return false;
   } else if (StoredNI && LoadNI &&
              StoredTy->getPointerAddressSpace() !=
                  LoadTy->getPointerAddressSpace()) {
     return false;
   }
 
-  // The implementation below uses inttoptr for vectors of unequal size; we
-  // can't allow this for non integral pointers. We could teach it to extract
+  // The implementation below uses inttoptr for fixed vectors of unequal size;
+  // we can't allow this for non integral pointers. We could teach it to extract
   // exact subvectors if desired.
-  if (StoredNI && (StoredTy->isScalableTy() || MinStoreSize != LoadSize))
+  if (StoredNI && !StoredTy->isScalableTy() && MinStoreSize != LoadSize)
     return false;
 
   if (StoredTy->isTargetExtTy() || LoadTy->isTargetExtTy())
@@ -114,7 +119,9 @@ Value *VNCoercion::coerceAvailableValueToLoadType(Value *StoredVal,
   // If the store and reload are the same size, we can always reuse it.
   if (StoredValSize == LoadedValSize) {
     // Pointer to Pointer -> use bitcast.
-    if (StoredValTy->isPtrOrPtrVectorTy() && LoadedTy->isPtrOrPtrVectorTy()) {
+    if (StoredValTy->isPtrOrPtrVectorTy() && LoadedTy->isPtrOrPtrVectorTy() &&
+        StoredValTy->getPointerAddressSpace() ==
+            LoadedTy->getPointerAddressSpace()) {
       StoredVal = Helper.CreateBitCast(StoredVal, LoadedTy);
     } else {
       // Convert source pointers to integers, which can be bitcast.
