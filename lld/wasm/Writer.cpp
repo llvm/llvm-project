@@ -881,8 +881,8 @@ void Writer::populateSymtab() {
 
   for (ObjFile *file : ctx.objectFiles) {
     LLVM_DEBUG(dbgs() << "Local symtab entries: " << file->getName() << "\n");
-    // Stub symbols are shared between files and may already have been added.
     for (Symbol *sym : file->getSymbols())
+      // Stub symbols are shared between files and may already have been added.
       if (sym->isLocal() && !isa<SectionSymbol>(sym) && sym->isLive() &&
           !sym->hasOutputSymbolIndex())
         out.linkingSec->addToSymtab(sym);
