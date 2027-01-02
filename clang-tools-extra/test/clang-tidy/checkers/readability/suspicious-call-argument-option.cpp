@@ -4,7 +4,7 @@
 // RUN: -config='{CheckOptions: {readability-suspicious-call-argument.MinimumIdentifierNameLength: 10}}' -- -std=c++11-or-later
 
 void f() {}
-// CHECK-MESSAGES: warning: Invalid abbreviation configuration 'crash=', ignoring.
+// CHECK-MESSAGES: warning: invalid abbreviation configuration 'crash=', ignoring.
 
 void takeTwoParams(int frobble1, int frobble2);
 

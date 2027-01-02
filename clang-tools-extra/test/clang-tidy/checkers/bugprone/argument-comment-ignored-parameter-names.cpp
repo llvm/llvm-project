@@ -7,7 +7,7 @@
 // RUN:     bugprone-argument-comment.CommentBoolLiterals: true, \
 // RUN:     bugprone-argument-comment.IgnoredParameterNames: '[;^arg[0-9]*$'}}" --
 
-// CHECK-MESSAGES-INVALID: warning: Invalid regular expression '[' in IgnoredParameterNames [clang-tidy-config]
+// CHECK-MESSAGES-INVALID: warning: invalid regular expression '[' in IgnoredParameterNames [clang-tidy-config]
 
 void f(bool b, bool arg1, bool force);
 

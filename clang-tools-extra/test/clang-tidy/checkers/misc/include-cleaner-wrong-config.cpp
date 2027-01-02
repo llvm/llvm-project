@@ -4,7 +4,7 @@
 // RUN:   "misc-include-cleaner.MissingIncludes": false,\
 // RUN:  }}' -- -I%S/Inputs -isystem%S/Inputs/system -fno-delayed-template-parsing
 
-// CHECK-MESSAGES: warning: The check 'misc-include-cleaner' will not perform any analysis because 'UnusedIncludes' and 'MissingIncludes' are both false. [clang-tidy-config]
+// CHECK-MESSAGES: warning: the check 'misc-include-cleaner' will not perform any analysis because 'UnusedIncludes' and 'MissingIncludes' are both false. [clang-tidy-config]
 
 #include "bar.h"
 // CHECK-FIXES-NOT: #include "baz.h"

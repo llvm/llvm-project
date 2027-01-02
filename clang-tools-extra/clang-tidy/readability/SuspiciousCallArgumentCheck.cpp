@@ -530,7 +530,7 @@ SuspiciousCallArgumentCheck::SuspiciousCallArgumentCheck(
            Options.get("Abbreviations", DefaultAbbreviations))) {
     const auto [Key, Value] = Abbreviation.split("=");
     if (Key.empty() || Value.empty()) {
-      configurationDiag("Invalid abbreviation configuration '%0', ignoring.")
+      configurationDiag("invalid abbreviation configuration '%0', ignoring.")
           << Abbreviation;
       continue;
     }

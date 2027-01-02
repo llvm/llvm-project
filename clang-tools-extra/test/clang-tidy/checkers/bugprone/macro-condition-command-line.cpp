@@ -14,6 +14,6 @@
 #endif
 
 #if COMMAND_LINE_MACRO
-// CHECK-MESSAGES-DEFINED: :[[@LINE-1]]:5: warning: Macro 'COMMAND_LINE_MACRO' checked here for value after being checked for definition
-// CHECK-MESSAGES-DEFINED: :[[@LINE-5]]:2: note: Macro 'COMMAND_LINE_MACRO' first checked here for definition
+// CHECK-MESSAGES-DEFINED: :[[@LINE-1]]:5: warning: macro 'COMMAND_LINE_MACRO' checked here for value after being checked for definition
+// CHECK-MESSAGES-DEFINED: :[[@LINE-5]]:2: note: macro 'COMMAND_LINE_MACRO' first checked here for definition
 #endif

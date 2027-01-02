@@ -466,7 +466,7 @@ UseTrailingReturnTypeCheck::UseTrailingReturnTypeCheck(
       TransformLambdas(Options.get("TransformLambdas", TransformLambda::All)) {
   if (TransformFunctions == false && TransformLambdas == TransformLambda::None)
     this->configurationDiag(
-        "The check 'modernize-use-trailing-return-type' will not perform any "
+        "the check 'modernize-use-trailing-return-type' will not perform any "
         "analysis because 'TransformFunctions' and 'TransformLambdas' are "
         "disabled.");
 }

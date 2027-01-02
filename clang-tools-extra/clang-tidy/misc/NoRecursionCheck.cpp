@@ -134,7 +134,7 @@ void NoRecursionCheck::handleSCC(ArrayRef<CallGraphNode *> SCC) {
     Decl *CurrDecl = CurrNode.Callee->getDecl();
 
     diag(CurrNode.CallExpr->getBeginLoc(),
-         "Frame #%0: %select{function %2|method %q2|block}1 calls "
+         "frame #%0: %select{function %2|method %q2|block}1 calls "
          "%select{function %4|method %q4|block}3 here:",
          DiagnosticIDs::Note)
         << CurFrame << GetDeclKindIndex(PrevDecl)

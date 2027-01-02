@@ -88,7 +88,7 @@ TrailingCommaCheck::TrailingCommaCheck(StringRef Name,
           Options.get("MultiLineCommaPolicy", CommaPolicyKind::Append)) {
   if (SingleLineCommaPolicy == CommaPolicyKind::Ignore &&
       MultiLineCommaPolicy == CommaPolicyKind::Ignore)
-    configurationDiag("The check '%0' will not perform any analysis because "
+    configurationDiag("the check '%0' will not perform any analysis because "
                       "'SingleLineCommaPolicy' and 'MultiLineCommaPolicy' are "
                       "both set to 'Ignore'.")
         << Name;

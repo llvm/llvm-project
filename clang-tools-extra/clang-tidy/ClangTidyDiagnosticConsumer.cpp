@@ -244,13 +244,13 @@ void ClangTidyContext::setCurrentFile(StringRef File) {
                                : EmptyFileExtensions,
                            HeaderFileExtensions) &&
       DiagEngine)
-    this->configurationDiag("Invalid header file extensions");
+    this->configurationDiag("invalid header file extensions");
   if (!parseFileExtensions(getOptions().ImplementationFileExtensions
                                ? *getOptions().ImplementationFileExtensions
                                : EmptyFileExtensions,
                            ImplementationFileExtensions) &&
       DiagEngine)
-    this->configurationDiag("Invalid implementation file extensions");
+    this->configurationDiag("invalid implementation file extensions");
 }
 
 void ClangTidyContext::setASTContext(ASTContext *Context) {

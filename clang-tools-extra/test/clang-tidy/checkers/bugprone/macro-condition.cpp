@@ -13,7 +13,7 @@ void f()
 #define VALUE_DEFINED 42
 #ifndef VALUE_DEFINED
 #endif
-// CHECK-MESSAGES-NOT: warning: Macro 'VALUE_DEFINED'
+// CHECK-MESSAGES-NOT: warning: macro 'VALUE_DEFINED'
 
 #if 0
 #elif OTHER_MACRO
@@ -34,7 +34,7 @@ void f2()
 #endif
 #if ALTERNATIVE_NOT
 #endif
-// CHECK-MESSAGES-NOT: warning: Macro 'ALTERNATIVE_NOT'
+// CHECK-MESSAGES-NOT: warning: macro 'ALTERNATIVE_NOT'
 
 #ifdef USE_FOO
 void f3()
@@ -61,7 +61,7 @@ void f5()
 }
 #endif
 
-// CHECK-MESSAGES-NOT: warning: Macro 'USE_FOO'
+// CHECK-MESSAGES-NOT: warning: macro 'USE_FOO'
 // CHECK-MESSAGES-NOT: warning: Undefined macro 'OTHER_MACRO'
 
 #define USE_GRONK 0
@@ -74,14 +74,14 @@ void f6()
 }
 #endif
 #endif
-// CHECK-MESSAGES-NOT: warning: Macro 'USE_GRONK'
+// CHECK-MESSAGES-NOT: warning: macro 'USE_GRONK'
 
 #define ENCLOSED_DEFINED 1
 #if defined(ENCLOSED_DEFINED)
 #if ENCLOSED_DEFINED
 #endif
 #endif
-// CHECK-MESSAGES-NOT: warning: Macro 'ENCLOSED_DEFINED'
+// CHECK-MESSAGES-NOT: warning: macro 'ENCLOSED_DEFINED'
 
 #define ENCLOSED_CONJUNCTION 1
 #define ENCLOSING_SUPPORT 1
@@ -89,7 +89,7 @@ void f6()
 #if ENCLOSED_CONJUNCTION
 #endif
 #endif
-// CHECK-MESSAGES-NOT: warning: Macro 'ENCLOSED_CONJUNCTION'
+// CHECK-MESSAGES-NOT: warning: macro 'ENCLOSED_CONJUNCTION'
 
 #define ALTERNATIVE_AND 1
 #define ALTERNATIVE_AND_SUPPORT 1
@@ -97,7 +97,7 @@ void f6()
 #if ALTERNATIVE_AND
 #endif
 #endif
-// CHECK-MESSAGES-NOT: warning: Macro 'ALTERNATIVE_AND'
+// CHECK-MESSAGES-NOT: warning: macro 'ALTERNATIVE_AND'
 
 #define VALIDATED_VALUE 100
 #ifdef VALIDATED_VALUE
@@ -105,14 +105,14 @@ void f6()
 #if VALIDATED_VALUE < 10
 #error VALIDATED_VALUE is too small.
 #endif
-// CHECK-MESSAGES-NOT: warning: Macro 'VALIDATED_VALUE'
+// CHECK-MESSAGES-NOT: warning: macro 'VALIDATED_VALUE'
 
 #define CONDITIONAL_ERROR 1
 #ifdef CONDITIONAL_ERROR
 #endif
 #if CONDITIONAL_ERROR
-// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: Macro 'CONDITIONAL_ERROR' checked here for value after being checked for definition
-// CHECK-MESSAGES: :[[@LINE-4]]:2: note: Macro 'CONDITIONAL_ERROR' first checked here for definition
+// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: macro 'CONDITIONAL_ERROR' checked here for value after being checked for definition
+// CHECK-MESSAGES: :[[@LINE-4]]:2: note: macro 'CONDITIONAL_ERROR' first checked here for definition
 #if 0
 #error This error is conditional.
 #endif
@@ -128,7 +128,7 @@ void f7()
   foo();
 }
 #endif
-// CHECK-MESSAGES-NOT: warning: Macro 'VALUE_FIRST'
+// CHECK-MESSAGES-NOT: warning: macro 'VALUE_FIRST'
 
 #define REQUIRED_OPTION 1
 #define REQUIRED_NAME required_namespace
@@ -138,15 +138,15 @@ void f7()
 #endif
 #if defined(__cplusplus) && REQUIRED_OPTION == 1
 #endif
-// CHECK-MESSAGES-NOT: warning: Macro 'REQUIRED_OPTION'
+// CHECK-MESSAGES-NOT: warning: macro 'REQUIRED_OPTION'
 
 #define POSITIVE_DEFINITION 1
 #define OTHER_POSITIVE_DEFINITION 1
 #if defined(POSITIVE_DEFINITION) || defined(OTHER_POSITIVE_DEFINITION)
 #endif
 #if POSITIVE_DEFINITION
-// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: Macro 'POSITIVE_DEFINITION' checked here for value after being checked for definition
-// CHECK-MESSAGES: :[[@LINE-4]]:5: note: Macro 'POSITIVE_DEFINITION' first checked here for definition
+// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: macro 'POSITIVE_DEFINITION' checked here for value after being checked for definition
+// CHECK-MESSAGES: :[[@LINE-4]]:5: note: macro 'POSITIVE_DEFINITION' first checked here for definition
 #endif
 
 #define SAME_CONDITION 0
@@ -180,7 +180,7 @@ void f8()
 
 #ifdef ALWAYS_TRUE
 #endif
-// CHECK-MESSAGES-NOT: warning: Macro 'ALWAYS_TRUE' defined here with a value and checked for definition
+// CHECK-MESSAGES-NOT: warning: macro 'ALWAYS_TRUE' defined here with a value and checked for definition
 
 #define GUARDED 1
 #if defined(GUARDED)
@@ -235,7 +235,7 @@ const char *reportedDefinitionFirst = STRINGIFY(REPORTED_DEFINITION_FIRST);
 #endif
 #if REPORTED_DEFINITION_FIRST > 0
 #endif
-// CHECK-MESSAGES-NOT: warning: Macro 'REPORTED_DEFINITION_FIRST'
+// CHECK-MESSAGES-NOT: warning: macro 'REPORTED_DEFINITION_FIRST'
 
 #define REPORTED_VALUE_FIRST 10
 #if REPORTED_VALUE_FIRST > 0
@@ -243,4 +243,4 @@ const char *reportedDefinitionFirst = STRINGIFY(REPORTED_DEFINITION_FIRST);
 #ifdef REPORTED_VALUE_FIRST
 const char *reportedValueFirst = STRINGIFY(REPORTED_VALUE_FIRST);
 #endif
-// CHECK-MESSAGES-NOT: warning: Macro 'REPORTED_VALUE_FIRST'
+// CHECK-MESSAGES-NOT: warning: macro 'REPORTED_VALUE_FIRST'
