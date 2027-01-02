@@ -9248,6 +9248,17 @@ static SDValue performSELECTCombine(SDNode *N, SelectionDAG &DAG,
     if (Delta.getNode() == N)
       return SDValue();
 
+    // If the original binop result was normalized back into a narrower
+    // type via sign_extend_inreg (e.g. i32 arithmetic on a 64-bit GRLen
+    // target), the new binop must be re-normalized the same way. This is
+    // only valid if SharedV is itself already sign-extended to that
+    // narrow type: on the identity arm the binop folds to SharedV, and
+    // re-normalizing a wider value (such as one holding a sub-GRLen
+    // integer of a different width) would truncate its value.
+    if (ExtVT != EVT() && DAG.ComputeNumSignBits(SharedV) <=
+                              VT.getSizeInBits() - ExtVT.getSizeInBits())
+      return SDValue();
+
     SDValue Zero = DAG.getConstant(0, DL, VT);
     SDValue NewSel = BinIsTrueArm ? DAG.getSelect(DL, VT, Cond, Delta, Zero)
                                   : DAG.getSelect(DL, VT, Cond, Zero, Delta);
