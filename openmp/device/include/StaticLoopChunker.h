@@ -14,8 +14,6 @@
 #ifndef OMPTARGET_STATIC_LOOP_CHUNKER_H
 #define OMPTARGET_STATIC_LOOP_CHUNKER_H
 
-#include <stdint.h>
-
 #ifndef ASSERT
 #error "Define ASSERT(Condition, Message) before including this header"
 #endif
@@ -27,6 +25,17 @@ namespace ompx {
 /// participating blocks and threads and their zero-based IDs; this class does
 /// not create threads or determine how many threads participate.
 template <typename Ty> class StaticLoopChunker {
+
+  static Ty min(Ty A, Ty B) { return A < B ? A : B; }
+
+  // Return the product of nonnegative factors, or End on overflow.
+  // An overflowing product lies beyond any representable iteration range.
+  static Ty productOrEnd(Ty A, Ty B, Ty End) {
+    ASSERT(A >= 0, "Negative product factor");
+    ASSERT(B >= 0, "Negative product factor");
+    Ty Product;
+    return __builtin_mul_overflow(A, B, &Product) ? End : Product;
+  }
 
   /// Generic loop nest that handles block and/or thread distribution in the
   /// absence of user specified chunk sizes. This implicitly picks a block chunk
@@ -48,25 +57,21 @@ template <typename Ty> class StaticLoopChunker {
                                         Ty NumBlocks, Ty BId, Ty NumThreads,
                                         Ty TId, Ty NumIters,
                                         bool OneIterationPerThread) {
-    Ty KernelIteration = NumBlocks * NumThreads;
+    // Check the block start and thread offset before adding them, since
+    // their sum can overflow even when the block start is representable.
+    const Ty BlockStart = productOrEnd(BId, NumThreads, NumIters);
+    if (BlockStart >= NumIters || TId >= NumIters - BlockStart)
+      return;
 
-    // Start index in the normalized space.
-    Ty IV = BId * NumThreads + TId;
-    ASSERT(IV >= 0, "Bad index");
-
-    // Cover the entire iteration space, assumptions in the caller might allow
-    // to simplify this loop to a conditional.
-    if (IV < NumIters) {
-      do {
-        // Execute the loop body.
-        LoopBody(IV, Arg);
-
-        // Every thread executed one block and thread chunk now.
-        IV += KernelIteration;
-
-        if (OneIterationPerThread)
-          return;
-      } while (IV < NumIters);
+    // Distance between successive iterations assigned to the same thread.
+    const Ty KernelIteration = productOrEnd(NumBlocks, NumThreads, NumIters);
+    // Cover this thread's iterations. Clamp the final advance to the exclusive
+    // end so adding the stride cannot overflow.
+    for (Ty IV = BlockStart + TId; IV < NumIters;
+         IV += min(KernelIteration, NumIters - IV)) {
+      LoopBody(IV, Arg);
+      if (OneIterationPerThread)
+        return;
     }
   }
 
@@ -92,36 +97,48 @@ template <typename Ty> class StaticLoopChunker {
                                         Ty ThreadChunk, Ty NumThreads, Ty TId,
                                         Ty NumIters,
                                         bool OneIterationPerThread) {
-    Ty KernelIteration = NumBlocks * BlockChunk;
+    // Check the block start and thread offset separately before adding them;
+    // their sum can overflow even when each product is representable.
+    const Ty BlockStart = productOrEnd(BId, BlockChunk, NumIters);
+    if (BlockStart >= NumIters)
+      return;
+    const Ty ThreadOffset = productOrEnd(TId, ThreadChunk, BlockChunk);
+    if (ThreadOffset >= BlockChunk)
+      return;
+    // An offset within the block chunk may exceed a partial final block.
+    if (ThreadOffset >= NumIters - BlockStart)
+      return;
 
-    // Start index in the chunked space.
-    Ty IV = BId * BlockChunk + TId;
-    ASSERT(IV >= 0, "Bad index");
+    // Distances to this block's next block chunk and this thread's next
+    // thread chunk within a block chunk.
+    const Ty KernelIteration = productOrEnd(NumBlocks, BlockChunk, NumIters);
+    const Ty ThreadIteration =
+        productOrEnd(NumThreads, ThreadChunk, BlockChunk);
 
-    // Cover the entire iteration space, assumptions in the caller might allow
-    // to simplify this loop to a conditional.
-    do {
-      Ty BlockChunkLeft =
-          BlockChunk >= TId * ThreadChunk ? BlockChunk - TId * ThreadChunk : 0;
-      Ty ThreadChunkLeft =
-          ThreadChunk <= BlockChunkLeft ? ThreadChunk : BlockChunkLeft;
+    // Visit this block's chunks, retaining this thread's initial offset.
+    // Chunk starts advance independently of IV's progress. Clamp each stride
+    // to the remaining range so the final step reaches the exclusive end
+    // without overflowing.
+    for (Ty ChunkStart = BlockStart + ThreadOffset; ChunkStart < NumIters;
+         ChunkStart += min(KernelIteration, NumIters - ChunkStart)) {
+      // ChunkStart includes ThreadOffset. The remaining block span excludes
+      // that offset and is clipped to the overall iteration range.
+      const Ty BlockEnd =
+          ChunkStart + min(BlockChunk - ThreadOffset, NumIters - ChunkStart);
 
-      while (ThreadChunkLeft--) {
-        // Given the blocking it's hard to keep track of what to execute.
-        if (IV >= NumIters)
-          return;
-
-        // Execute the loop body.
-        LoopBody(IV, Arg);
-
-        if (OneIterationPerThread)
-          return;
-
-        ++IV;
+      // Visit this thread's chunks within the current block chunk.
+      for (Ty ThreadChunkStart = ChunkStart; ThreadChunkStart < BlockEnd;
+           ThreadChunkStart +=
+           min(ThreadIteration, BlockEnd - ThreadChunkStart)) {
+        const Ty ChunkLength = min(ThreadChunk, BlockEnd - ThreadChunkStart);
+        const Ty ThreadChunkEnd = ThreadChunkStart + ChunkLength;
+        for (Ty IV = ThreadChunkStart; IV < ThreadChunkEnd; ++IV) {
+          LoopBody(IV, Arg);
+          if (OneIterationPerThread)
+            return;
+        }
       }
-
-      IV += KernelIteration;
-    } while (IV < NumIters);
+    }
   }
 
 public:
@@ -144,8 +161,7 @@ public:
     ASSERT(TId >= 0 && TId < NumThreads, "Bad thread ID");
     ASSERT(ThreadChunk >= 0, "Bad thread count");
 
-    // There are no blocks involved here.
-    Ty BlockChunk = 0;
+    // Treat the threads as a single block.
     Ty NumBlocks = 1;
     Ty BId = 0;
 
@@ -158,11 +174,13 @@ public:
     if (OneIterationPerThread)
       ASSERT(NumThreads >= NumIters, "Broken assumption");
 
-    if (ThreadChunk != 1)
+    if (ThreadChunk != 1) {
+      // Each block chunk contains one chunk per participating thread.
+      Ty BlockChunk = productOrEnd(NumThreads, ThreadChunk, NumIters);
       normalizedLoopNestChunked(LoopBody, Arg, BlockChunk, NumBlocks, BId,
                                 ThreadChunk, NumThreads, TId, NumIters,
                                 OneIterationPerThread);
-    else
+    } else
       normalizedLoopNestNoChunk(LoopBody, Arg, NumBlocks, BId, NumThreads, TId,
                                 NumIters, OneIterationPerThread);
   }
@@ -186,8 +204,7 @@ public:
     ASSERT(BId >= 0 && BId < NumBlocks, "Bad block ID");
     ASSERT(BlockChunk >= 0, "Bad block count");
 
-    // There are no threads involved here.
-    Ty ThreadChunk = 0;
+    // Each team executes with a single thread.
     Ty NumThreads = 1;
     Ty TId = 0;
 
@@ -200,11 +217,13 @@ public:
     if (OneIterationPerThread)
       ASSERT(NumBlocks >= NumIters, "Broken assumption");
 
-    if (BlockChunk != NumThreads)
+    if (BlockChunk != NumThreads) {
+      // The single thread executes the entire block chunk.
+      Ty ThreadChunk = BlockChunk;
       normalizedLoopNestChunked(LoopBody, Arg, BlockChunk, NumBlocks, BId,
                                 ThreadChunk, NumThreads, TId, NumIters,
                                 OneIterationPerThread);
-    else
+    } else
       normalizedLoopNestNoChunk(LoopBody, Arg, NumBlocks, BId, NumThreads, TId,
                                 NumIters, OneIterationPerThread);
   }
@@ -253,7 +272,8 @@ public:
     // If we know we have more threads (across all blocks) than iterations we
     // can indicate that to avoid an outer loop.
     if (OneIterationPerThread)
-      ASSERT(NumBlocks * NumThreads >= NumIters, "Broken assumption");
+      ASSERT(productOrEnd(NumBlocks, NumThreads, NumIters) >= NumIters,
+             "Broken assumption");
 
     if (BlockChunk != NumThreads || ThreadChunk != 1)
       normalizedLoopNestChunked(LoopBody, Arg, BlockChunk, NumBlocks, BId,
