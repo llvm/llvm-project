@@ -619,9 +619,17 @@ public:
   bool emitSymbolAttribute(MCSymbol *Symbol, MCSymbolAttr Attribute) override {
     bool Val = MCELFStreamer::emitSymbolAttribute(Symbol, Attribute);
 
+    // Check ThumbLabels before isDefined(): the latter lazily resolves and
+    // caches the fragment of a variable symbol, which corrupts the symbol if
+    // its variable chain is currently part of an unfinished assignment cycle
+    // (e.g. module-level asm assigning to the name of an ifunc that an alias
+    // refers back to). Only symbols that were defined as labels while in
+    // Thumb state are in ThumbLabels, and for those isDefined() is trivially
+    // true, so testing the set first does not change which symbols are
+    // marked as Thumb functions.
     if ((Attribute == MCSA_ELF_TypeFunction ||
          Attribute == MCSA_ELF_TypeIndFunction) &&
-        Symbol->isDefined() && ThumbLabels.contains(Symbol))
+        ThumbLabels.contains(Symbol) && Symbol->isDefined())
       getAssembler().setIsThumbFunc(Symbol);
 
     return Val;
