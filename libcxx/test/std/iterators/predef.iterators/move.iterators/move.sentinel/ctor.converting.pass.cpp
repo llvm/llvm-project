@@ -45,6 +45,18 @@ constexpr bool test()
     assert(m2.base() == 43L);
   }
 
+  // The stored sentinel must be converted as a const lvalue.
+  {
+    struct S {
+      int value;
+      constexpr operator int() const& { return value; }
+      operator int() && = delete;
+    };
+    const std::move_sentinel<S> m(S{44});
+    std::move_sentinel<int> m2 = m;
+    assert(m2.base() == 44);
+  }
+
   // SFINAE checks.
   {
     static_assert( std::is_convertible_v<std::move_sentinel<int>, std::move_sentinel<long>>);
