@@ -14,6 +14,13 @@
 ; @test9: x <  sext i64 umin(i32 a, i32 b)
 ; @test10: check that umin belonging to the same loop is not touched
 ; @test11: check that nested loops are processed
+; @test12: check that x <u smin(i64 a, i64 b) is not sunk
+; @test13: check that x >=u smax(i64 a, i64 b) is not sunk
+; @test14: check that x <u zext i64 smin(i32 a, i32 b) is not sunk
+; @test15: check that x <u sext i64 smin(i32 a, i32 b) is not sunk
+; @test16: check that x <s zext i64 smin(i32 a, i32 b) is not sunk
+; @test17: x <s sext i64 smin(i32 a, i32 b)
+; @test18: check that x <s umin(i64 a, i64 b) is not sunk
 
 define i32 @test1(i64 %a, i64 %b, i64 %x) !prof !0 {
 ; CHECK-LABEL: define i32 @test1(
@@ -267,6 +274,163 @@ nested.loop:
   %cmp = icmp ult i64 %x, %min
   br i1 %cmp, label %nested.loop, label %loop
 
+ret: ret i32 0
+}
+
+define i32 @test12(i64 %a, i64 %b, i64 %x) {
+; CHECK-LABEL: define i32 @test12(
+; CHECK-SAME: i64 [[A:%.*]], i64 [[B:%.*]], i64 [[X:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[MIN:%.*]] = tail call i64 @llvm.smin.i64(i64 [[A]], i64 [[B]])
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[X]], [[MIN]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP]], label %[[RET:.*]]
+; CHECK:       [[RET]]:
+; CHECK-NEXT:    ret i32 0
+;
+entry:
+  %min = tail call i64 @llvm.smin.i64(i64 %a, i64 %b)
+  br label %loop
+loop:
+  %cmp = icmp ult i64 %x, %min
+  br i1 %cmp, label %loop, label %ret
+ret: ret i32 0
+}
+
+define i32 @test13(i64 %a, i64 %b, i64 %x) {
+; CHECK-LABEL: define i32 @test13(
+; CHECK-SAME: i64 [[A:%.*]], i64 [[B:%.*]], i64 [[X:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[MAX:%.*]] = tail call i64 @llvm.smax.i64(i64 [[A]], i64 [[B]])
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[CMP:%.*]] = icmp uge i64 [[X]], [[MAX]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP]], label %[[RET:.*]]
+; CHECK:       [[RET]]:
+; CHECK-NEXT:    ret i32 0
+;
+entry:
+  %max = tail call i64 @llvm.smax.i64(i64 %a, i64 %b)
+  br label %loop
+loop:
+  %cmp = icmp uge i64 %x, %max
+  br i1 %cmp, label %loop, label %ret
+ret: ret i32 0
+}
+
+define i32 @test14(i32 %a, i32 %b, i64 %x) {
+; CHECK-LABEL: define i32 @test14(
+; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]], i64 [[X:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[MIN:%.*]] = tail call i32 @llvm.smin.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[EXT:%.*]] = zext i32 [[MIN]] to i64
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[X]], [[EXT]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP]], label %[[RET:.*]]
+; CHECK:       [[RET]]:
+; CHECK-NEXT:    ret i32 0
+;
+entry:
+  %min = tail call i32 @llvm.smin.i32(i32 %a, i32 %b)
+  br label %loop
+loop:
+  %ext = zext i32 %min to i64
+  %cmp = icmp ult i64 %x, %ext
+  br i1 %cmp, label %loop, label %ret
+ret: ret i32 0
+}
+
+define i32 @test15(i32 %a, i32 %b, i64 %x) {
+; CHECK-LABEL: define i32 @test15(
+; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]], i64 [[X:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[MIN:%.*]] = tail call i32 @llvm.smin.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[EXT:%.*]] = sext i32 [[MIN]] to i64
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i64 [[X]], [[EXT]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP]], label %[[RET:.*]]
+; CHECK:       [[RET]]:
+; CHECK-NEXT:    ret i32 0
+;
+entry:
+  %min = tail call i32 @llvm.smin.i32(i32 %a, i32 %b)
+  br label %loop
+loop:
+  %ext = sext i32 %min to i64
+  %cmp = icmp ult i64 %x, %ext
+  br i1 %cmp, label %loop, label %ret
+ret: ret i32 0
+}
+
+define i32 @test16(i32 %a, i32 %b, i64 %x) {
+; CHECK-LABEL: define i32 @test16(
+; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]], i64 [[X:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[MIN:%.*]] = tail call i32 @llvm.smin.i32(i32 [[A]], i32 [[B]])
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[EXT:%.*]] = zext i32 [[MIN]] to i64
+; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i64 [[X]], [[EXT]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP]], label %[[RET:.*]]
+; CHECK:       [[RET]]:
+; CHECK-NEXT:    ret i32 0
+;
+entry:
+  %min = tail call i32 @llvm.smin.i32(i32 %a, i32 %b)
+  br label %loop
+loop:
+  %ext = zext i32 %min to i64
+  %cmp = icmp slt i64 %x, %ext
+  br i1 %cmp, label %loop, label %ret
+ret: ret i32 0
+}
+
+define i32 @test17(i32 %a, i32 %b, i64 %x) {
+; CHECK-LABEL: define i32 @test17(
+; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]], i64 [[X:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = sext i32 [[A]] to i64
+; CHECK-NEXT:    [[TMP1:%.*]] = sext i32 [[B]] to i64
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp slt i64 [[X]], [[TMP0]]
+; CHECK-NEXT:    [[TMP3:%.*]] = icmp slt i64 [[X]], [[TMP1]]
+; CHECK-NEXT:    [[TMP4:%.*]] = select i1 [[TMP2]], i1 [[TMP3]], i1 false
+; CHECK-NEXT:    br i1 [[TMP4]], label %[[LOOP]], label %[[RET:.*]]
+; CHECK:       [[RET]]:
+; CHECK-NEXT:    ret i32 0
+;
+entry:
+  %min = tail call i32 @llvm.smin.i32(i32 %a, i32 %b)
+  br label %loop
+loop:
+  %ext = sext i32 %min to i64
+  %cmp = icmp slt i64 %x, %ext
+  br i1 %cmp, label %loop, label %ret
+ret: ret i32 0
+}
+
+define i32 @test18(i64 %a, i64 %b, i64 %x) {
+; CHECK-LABEL: define i32 @test18(
+; CHECK-SAME: i64 [[A:%.*]], i64 [[B:%.*]], i64 [[X:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[MIN:%.*]] = tail call i64 @llvm.umin.i64(i64 [[A]], i64 [[B]])
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i64 [[X]], [[MIN]]
+; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP]], label %[[RET:.*]]
+; CHECK:       [[RET]]:
+; CHECK-NEXT:    ret i32 0
+;
+entry:
+  %min = tail call i64 @llvm.umin.i64(i64 %a, i64 %b)
+  br label %loop
+loop:
+  %cmp = icmp slt i64 %x, %min
+  br i1 %cmp, label %loop, label %ret
 ret: ret i32 0
 }
 

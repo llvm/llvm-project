@@ -268,8 +268,13 @@ static bool sinkMinMaxInBB(BasicBlock &BB,
     CallInst *MinMax = Info.MinMax;
     Intrinsic::ID IID = MinMax->getCalledFunction()->getIntrinsicID();
     ICmpInst::Predicate P = Info.Predicate;
-    if (ICmpInst::isSigned(P) && IID != Intrinsic::smin &&
-        IID != Intrinsic::smax)
+    bool IsSignedMinMax = IID == Intrinsic::smin || IID == Intrinsic::smax;
+    // Signed comparisons require signed min/max (and cannot use zext, which
+    // does not preserve signed ordering). Unsigned comparisons require
+    // unsigned min/max.
+    if (IsSignedMinMax != ICmpInst::isSigned(P))
+      continue;
+    if (Info.ZExt && IsSignedMinMax)
       continue;
 
     IRBuilder<> Builder(ICmp);
