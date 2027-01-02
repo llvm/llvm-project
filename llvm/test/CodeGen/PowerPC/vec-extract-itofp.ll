@@ -127,7 +127,7 @@ define dso_local void @testsbtod(<16 x i8> %a, ptr nocapture %ptr) local_unnamed
 ; CHECK-BE-LABEL: testsbtod:
 ; CHECK-BE:       # %bb.0: # %entry
 ; CHECK-BE-NEXT:    vextractub v2, v2, 0
-; CHECK-BE-NEXT:    vextsh2d v2, v2
+; CHECK-BE-NEXT:    vextsb2d v2, v2
 ; CHECK-BE-NEXT:    xscvsxddp f0, v2
 ; CHECK-BE-NEXT:    stfd f0, 0(r5)
 ; CHECK-BE-NEXT:    blr
@@ -163,7 +163,7 @@ define dso_local void @testsbtof(<16 x i8> %a, ptr nocapture %ptr) local_unnamed
 ; CHECK-LABEL: testsbtof:
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    vextractub v2, v2, 15
-; CHECK-NEXT:    vextsh2d v2, v2
+; CHECK-NEXT:    vextsb2d v2, v2
 ; CHECK-NEXT:    xscvsxdsp f0, v2
 ; CHECK-NEXT:    stfs f0, 0(r5)
 ; CHECK-NEXT:    blr
@@ -171,7 +171,7 @@ define dso_local void @testsbtof(<16 x i8> %a, ptr nocapture %ptr) local_unnamed
 ; CHECK-BE-LABEL: testsbtof:
 ; CHECK-BE:       # %bb.0: # %entry
 ; CHECK-BE-NEXT:    vextractub v2, v2, 0
-; CHECK-BE-NEXT:    vextsh2d v2, v2
+; CHECK-BE-NEXT:    vextsb2d v2, v2
 ; CHECK-BE-NEXT:    xscvsxdsp f0, v2
 ; CHECK-BE-NEXT:    stfs f0, 0(r5)
 ; CHECK-BE-NEXT:    blr
