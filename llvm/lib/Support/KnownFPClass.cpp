@@ -1655,7 +1655,7 @@ KnownFPClass KnownFPClass::atan2(const KnownFPClass &KnownY_,
 static KnownFPClass fpconvert(const KnownFPClass &KnownSrc_,
                               const fltSemantics &DstSem,
                               const fltSemantics &SrcSem, RoundingMode RM,
-                              DenormalMode Mode) {
+                              DenormalMode Mode, bool MayBeNSZ) {
   KnownFPClass Known;
   APFloatBase::Semantics DstType = APFloatBase::SemanticsToEnum(DstSem);
   APFloatBase::Semantics SrcType = APFloatBase::SemanticsToEnum(SrcSem);
@@ -1679,6 +1679,9 @@ static KnownFPClass fpconvert(const KnownFPClass &KnownSrc_,
     return Known;
 
   KnownFPClass KnownSrc = KnownFPClass::applyInputDenormalMode(KnownSrc_, Mode);
+
+  if (MayBeNSZ && !KnownSrc.isKnownNever(fcZero))
+    KnownSrc |= fcZero;
 
   // We shall assume that RoundingMode::Dynamic also includes potential future
   // rounding modes such as roundAwayZero (not the same as roundNearestTiesAway)
@@ -1778,22 +1781,24 @@ static DenormalMode getConvertDenormalMode(DenormalMode DstMode,
 KnownFPClass KnownFPClass::fpext(const KnownFPClass &KnownSrc,
                                  const fltSemantics &DstTy,
                                  const fltSemantics &SrcTy,
-                                 DenormalMode DstMode, DenormalMode SrcMode) {
+                                 DenormalMode DstMode, DenormalMode SrcMode,
+                                 bool MayBeNSZ) {
   // Note that fpext may round for some bizarre type combinations.
   // Such as ieee_binary256 = fpext(PPCDoubleDouble) if we add support for
   // ieee_binary256 in the future. PPCDoubleDouble can represent values such as
   // DBL_MAX + DBL_TRUE_MIN which would normally require 2098 bits of precision
   // to represent.
   return fpconvert(KnownSrc, DstTy, SrcTy, RoundingMode::Dynamic,
-                   getConvertDenormalMode(DstMode, SrcMode));
+                   getConvertDenormalMode(DstMode, SrcMode), MayBeNSZ);
 }
 
 KnownFPClass KnownFPClass::fptrunc(const KnownFPClass &KnownSrc,
                                    const fltSemantics &DstTy,
                                    const fltSemantics &SrcTy, RoundingMode RM,
-                                   DenormalMode DstMode, DenormalMode SrcMode) {
+                                   DenormalMode DstMode, DenormalMode SrcMode,
+                                   bool MayBeNSZ) {
   return fpconvert(KnownSrc, DstTy, SrcTy, RM,
-                   getConvertDenormalMode(DstMode, SrcMode));
+                   getConvertDenormalMode(DstMode, SrcMode), MayBeNSZ);
 }
 
 KnownFPClass KnownFPClass::roundToIntegral(const KnownFPClass &KnownSrc_,

@@ -174,6 +174,38 @@ body:             |
     %copy:_(<3 x f32>) = COPY %trunc
 ...
 ---
+name:            FPExtNSZ
+body:             |
+  bb.0:
+  ; CHECK-LABEL: name: @FPExtNSZ
+  ; CHECK-NEXT: %ptr:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %val:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %abs:_ FPClasses:(nan pinf pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %conv:_ FPClasses:(nan pinf zero pnorm) SignBitKnown:?
+  ; CHECK-NEXT: %copy:_ FPClasses:(nan pinf zero pnorm) SignBitKnown:?
+    %ptr:_(p0) = G_IMPLICIT_DEF
+    %val:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %abs:_(f32) = G_FABS %val
+    %conv:_(f64) = nsz G_FPEXT %abs
+    %copy:_(f64) = COPY %conv
+...
+---
+name:            FPTruncNSZ
+body:             |
+  bb.0:
+  ; CHECK-LABEL: name: @FPTruncNSZ
+  ; CHECK-NEXT: %ptr:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %val:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %abs:_ FPClasses:(nan pinf pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %conv:_ FPClasses:(nan pinf zero psub pnorm) SignBitKnown:?
+  ; CHECK-NEXT: %copy:_ FPClasses:(nan pinf zero psub pnorm) SignBitKnown:?
+    %ptr:_(p0) = G_IMPLICIT_DEF
+    %val:_(f64) = G_LOAD %ptr(p0) :: (load (f64))
+    %abs:_(f64) = G_FABS %val
+    %conv:_(f32) = nsz G_FPTRUNC %abs
+    %copy:_(f32) = COPY %conv
+...
+---
 name:            SelectPos0
 body:             |
   bb.0:

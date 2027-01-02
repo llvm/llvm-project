@@ -192,9 +192,15 @@ static void computeKnownFPClassForFPTrunc(const Operator *Op, RoundingMode RM,
       fcNone)
     return;
 
+  const bool HasNSZ = cast<FPMathOperator>(Op)->hasNoSignedZeros();
+
+  FPClassTest InterestedSrcs = InterestedClasses;
+  if (HasNSZ && (InterestedClasses & fcZero))
+    InterestedSrcs |= fcZero;
+
   KnownFPClass KnownSrc;
-  computeKnownFPClass(Op->getOperand(0), DemandedElts, InterestedClasses,
-                      KnownSrc, Q, Depth + 1);
+  computeKnownFPClass(Op->getOperand(0), DemandedElts, InterestedSrcs, KnownSrc,
+                      Q, Depth + 1);
 
   const fltSemantics &DstTy = Op->getType()->getScalarType()->getFltSemantics();
   const fltSemantics &SrcTy =
@@ -207,7 +213,8 @@ static void computeKnownFPClassForFPTrunc(const Operator *Op, RoundingMode RM,
   DenormalMode SrcMode =
       F ? F->getDenormalMode(SrcTy) : DenormalMode::getDynamic();
 
-  Known = KnownFPClass::fptrunc(KnownSrc, DstTy, SrcTy, RM, DstMode, SrcMode);
+  Known = KnownFPClass::fptrunc(KnownSrc, DstTy, SrcTy, RM, DstMode, SrcMode,
+                                HasNSZ);
 }
 
 static void
@@ -1368,8 +1375,14 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     break;
   }
   case Instruction::FPExt: {
+    const bool HasNSZ = cast<FPMathOperator>(Op)->hasNoSignedZeros();
+
+    FPClassTest InterestedSrcs = InterestedClasses;
+    if (HasNSZ && (InterestedClasses & fcZero))
+      InterestedSrcs |= fcZero;
+
     KnownFPClass KnownSrc;
-    computeKnownFPClass(Op->getOperand(0), DemandedElts, InterestedClasses,
+    computeKnownFPClass(Op->getOperand(0), DemandedElts, InterestedSrcs,
                         KnownSrc, Q, Depth + 1);
 
     const fltSemantics &DstTy =
@@ -1384,7 +1397,8 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     DenormalMode SrcMode =
         F ? F->getDenormalMode(SrcTy) : DenormalMode::getDynamic();
 
-    Known = KnownFPClass::fpext(KnownSrc, DstTy, SrcTy, DstMode, SrcMode);
+    Known =
+        KnownFPClass::fpext(KnownSrc, DstTy, SrcTy, DstMode, SrcMode, HasNSZ);
     break;
   }
   case Instruction::FPTrunc: {
