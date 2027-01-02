@@ -77,7 +77,7 @@ inner.loop:                                       ; preds = %inner.loop, %mid.lo
   %mul = mul i32 %k, %tc
   %gep = getelementptr i32, ptr @g, i32 %mul
   %arrayidx = getelementptr i32, ptr %gep, i32 %j
-  store i32 0, ptr %gep, align 4
+  store i32 0, ptr %arrayidx, align 4
   %j.next = add i32 %j, 1
   %inner.cond = icmp ult i32 %j.next, %tc
   br i1 %inner.cond, label %inner.loop, label %mid.latch
