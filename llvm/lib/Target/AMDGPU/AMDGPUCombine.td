@@ -280,12 +280,12 @@ def binop_s64_with_s32_mask_combines : GICombineGroup<[
   combine_or_s64_with_s32_mask, combine_and_s64_with_s32_mask
 ]>;
 
-// Narrow a 64-bit shift to 32-bit when the amount is KnownBits >= 32 but not constant.
+// Narrow a 64-bit VALU shift to 32-bit when the amount is KnownBits >= 32 but not constant.
 class shift_known_ge_half_width<Instruction opc> : GICombineRule<
-  (defs root:$root, build_fn_matchinfo:$matchinfo),
+  (defs root:$root),
   (match (opc $root, $src, $amt):$root,
-         [{ return Helper.matchShiftKnownGeHalfWidth(*${root}, ${matchinfo}); }]),
-  (apply [{ Helper.applyBuildFn(*${root}, ${matchinfo}); }])>;
+         [{ return matchShiftKnownGeHalfWidth(*${root}); }]),
+  (apply [{ applyShiftKnownGeHalfWidth(*${root}); }])>;
 
 def shift_known_ge_half_width_shl : shift_known_ge_half_width<G_SHL>;
 def shift_known_ge_half_width_lshr : shift_known_ge_half_width<G_LSHR>;
@@ -447,7 +447,6 @@ def AMDGPUPostLegalizerCombiner: GICombiner<
    uchar_to_float, cvt_f32_ubyteN, remove_fcanonicalize, foldable_fneg,
    fold_fabs_fptrunc, rcp_sqrt_to_rsq, fdiv_by_sqrt_to_rsq_f16,
    sign_extension_in_reg, smulu64, narrow_shl_to_i32, trunc_lshr16_to_unmerge,
-   shift_known_ge_half_width_combines,
    binop_s64_with_s32_mask_combines, combine_or_s64_s32,
    fold_carry_into_addsub_combines, simplify_demanded_bits,
    bfe_constant_offset_combines, intrinsic_demanded_bits]> {
@@ -462,5 +461,6 @@ def AMDGPURegBankCombiner : GICombiner<
    identity_combines, redundant_and, constant_fold_cast_op,
    cast_of_cast_combines, sext_trunc, zext_of_shift_amount_combines,
    d16_load, minmax_to_minmax3_combines, redundant_sext_inreg,
-   redundant_zext_sext_inreg, redundant_aext_sext_inreg, mul24]> {
+   redundant_zext_sext_inreg, redundant_aext_sext_inreg, mul24,
+   shift_known_ge_half_width_combines]> {
 }

@@ -110,6 +110,9 @@ public:
   bool matchCombine_mul24(MachineInstr &MI, bool &IsSigned) const;
   void applyCombine_mul24(MachineInstr &MI, bool IsSigned) const;
 
+  bool matchShiftKnownGeHalfWidth(MachineInstr &MI) const;
+  void applyShiftKnownGeHalfWidth(MachineInstr &MI) const;
+
 private:
   SIModeRegisterDefaults getMode() const;
   bool getIEEE() const;
@@ -567,6 +570,65 @@ void AMDGPURegBankCombinerImpl::applyCombine_mul24(MachineInstr &MI,
   Intrinsic::ID IntrID =
       IsSigned ? Intrinsic::amdgcn_mul_i24 : Intrinsic::amdgcn_mul_u24;
   B.buildIntrinsic(IntrID, ArrayRef<Register>{Dst}).addUse(Src0).addUse(Src1);
+  MI.eraseFromParent();
+}
+
+// 64-bit VALU shift is quarter rate on some subtargets, so splitting into a
+// move plus 32-bit shift is a win. Constant amounts are handled by
+// matchCombineShiftToUnmerge before register bank selection.
+bool AMDGPURegBankCombinerImpl::matchShiftKnownGeHalfWidth(
+    MachineInstr &MI) const {
+  Register Dst = MI.getOperand(0).getReg();
+  if (!isVgprRegBank(Dst) || MRI.getType(Dst) != LLT::scalar(64))
+    return false;
+
+  Register ShiftAmt = MI.getOperand(2).getReg();
+  if (getIConstantVRegValWithLookThrough(ShiftAmt, MRI))
+    return false;
+
+  return VT->getKnownBits(ShiftAmt).getMinValue().uge(32);
+}
+
+void AMDGPURegBankCombinerImpl::applyShiftKnownGeHalfWidth(
+    MachineInstr &MI) const {
+  const LLT I32 = LLT::integer(32);
+  const MachineRegisterInfo::VRegAttrs VgprI32 = {
+      &RBI.getRegBank(AMDGPU::VGPRRegBankID), I32};
+  Register Dst = MI.getOperand(0).getReg();
+  Register ShiftAmt = MI.getOperand(2).getReg();
+
+  // Bypass amount bits that the 32-bit shift does not read.
+  if (Register LowAmt = Helper.simplifyMultipleUseDemandedBits(
+          getSrcRegIgnoringCopies(ShiftAmt, MRI), APInt::getLowBitsSet(32, 5),
+          /*Depth=*/0))
+    ShiftAmt = B.buildCopy(VgprI32, LowAmt).getReg(0);
+
+  auto Unmerge = B.buildUnmerge(VgprI32, MI.getOperand(1).getReg());
+  Register Lo = Unmerge.getReg(0);
+  Register Hi = Unmerge.getReg(1);
+  auto MaskedAmt = B.buildAnd(VgprI32, ShiftAmt, B.buildConstant(VgprI32, 31));
+
+  switch (MI.getOpcode()) {
+  case TargetOpcode::G_SHL: {
+    auto Shl = B.buildShl(VgprI32, Lo, MaskedAmt, MI.getFlags());
+    B.buildMergeLikeInstr(Dst, {B.buildConstant(VgprI32, 0), Shl});
+    break;
+  }
+  case TargetOpcode::G_LSHR: {
+    auto Shr = B.buildLShr(VgprI32, Hi, MaskedAmt, MI.getFlags());
+    B.buildMergeLikeInstr(Dst, {Shr, B.buildConstant(VgprI32, 0)});
+    break;
+  }
+  case TargetOpcode::G_ASHR: {
+    auto FrozenHi = B.buildFreeze(VgprI32, Hi);
+    auto NewLo = B.buildAShr(VgprI32, FrozenHi, MaskedAmt, MI.getFlags());
+    auto NewHi = B.buildAShr(VgprI32, FrozenHi, B.buildConstant(VgprI32, 31));
+    B.buildMergeLikeInstr(Dst, {NewLo, NewHi});
+    break;
+  }
+  default:
+    llvm_unreachable("Unexpected opcode");
+  }
   MI.eraseFromParent();
 }
 

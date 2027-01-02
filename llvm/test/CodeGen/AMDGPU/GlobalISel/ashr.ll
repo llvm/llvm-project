@@ -1546,6 +1546,28 @@ define i64 @v_ashr_i64_or32(i64 %value, i32 %amount) {
   ret i64 %result
 }
 
+define i64 @v_ashr_i64_or40(i64 %value, i32 %amount) {
+; GCN-LABEL: v_ashr_i64_or40:
+; GCN:       ; %bb.0:
+; GCN-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GCN-NEXT:    v_or_b32_e32 v0, 40, v2
+; GCN-NEXT:    v_ashrrev_i32_e32 v0, v0, v1
+; GCN-NEXT:    v_ashrrev_i32_e32 v1, 31, v1
+; GCN-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX10PLUS-LABEL: v_ashr_i64_or40:
+; GFX10PLUS:       ; %bb.0:
+; GFX10PLUS-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX10PLUS-NEXT:    v_or_b32_e32 v0, 40, v2
+; GFX10PLUS-NEXT:    v_ashrrev_i32_e32 v0, v0, v1
+; GFX10PLUS-NEXT:    v_ashrrev_i32_e32 v1, 31, v1
+; GFX10PLUS-NEXT:    s_setpc_b64 s[30:31]
+  %amount.or = or i32 %amount, 40
+  %amount.ext = zext i32 %amount.or to i64
+  %result = ashr i64 %value, %amount.ext
+  ret i64 %result
+}
+
 define amdgpu_ps i64 @s_ashr_i64(i64 inreg %value, i64 inreg %amount) {
 ; GCN-LABEL: s_ashr_i64:
 ; GCN:       ; %bb.0:
@@ -1626,14 +1648,14 @@ define amdgpu_ps i64 @s_ashr_i64_31(i64 inreg %value) {
 define amdgpu_ps i64 @s_ashr_i64_or32(i64 inreg %value, i32 inreg %amount) {
 ; GCN-LABEL: s_ashr_i64_or32:
 ; GCN:       ; %bb.0:
-; GCN-NEXT:    s_ashr_i32 s0, s1, s2
-; GCN-NEXT:    s_ashr_i32 s1, s1, 31
+; GCN-NEXT:    s_or_b32 s2, s2, 32
+; GCN-NEXT:    s_ashr_i64 s[0:1], s[0:1], s2
 ; GCN-NEXT:    ; return to shader part epilog
 ;
 ; GFX10PLUS-LABEL: s_ashr_i64_or32:
 ; GFX10PLUS:       ; %bb.0:
-; GFX10PLUS-NEXT:    s_ashr_i32 s0, s1, s2
-; GFX10PLUS-NEXT:    s_ashr_i32 s1, s1, 31
+; GFX10PLUS-NEXT:    s_or_b32 s2, s2, 32
+; GFX10PLUS-NEXT:    s_ashr_i64 s[0:1], s[0:1], s2
 ; GFX10PLUS-NEXT:    ; return to shader part epilog
   %amount.or = or i32 %amount, 32
   %amount.ext = zext i32 %amount.or to i64
@@ -1644,16 +1666,14 @@ define amdgpu_ps i64 @s_ashr_i64_or32(i64 inreg %value, i32 inreg %amount) {
 define amdgpu_ps i64 @s_ashr_i64_or40(i64 inreg %value, i32 inreg %amount) {
 ; GCN-LABEL: s_ashr_i64_or40:
 ; GCN:       ; %bb.0:
-; GCN-NEXT:    s_or_b32 s0, s2, 40
-; GCN-NEXT:    s_ashr_i32 s0, s1, s0
-; GCN-NEXT:    s_ashr_i32 s1, s1, 31
+; GCN-NEXT:    s_or_b32 s2, s2, 40
+; GCN-NEXT:    s_ashr_i64 s[0:1], s[0:1], s2
 ; GCN-NEXT:    ; return to shader part epilog
 ;
 ; GFX10PLUS-LABEL: s_ashr_i64_or40:
 ; GFX10PLUS:       ; %bb.0:
-; GFX10PLUS-NEXT:    s_or_b32 s0, s2, 40
-; GFX10PLUS-NEXT:    s_ashr_i32 s0, s1, s0
-; GFX10PLUS-NEXT:    s_ashr_i32 s1, s1, 31
+; GFX10PLUS-NEXT:    s_or_b32 s2, s2, 40
+; GFX10PLUS-NEXT:    s_ashr_i64 s[0:1], s[0:1], s2
 ; GFX10PLUS-NEXT:    ; return to shader part epilog
   %amount.or = or i32 %amount, 40
   %amount.ext = zext i32 %amount.or to i64
@@ -1719,6 +1739,70 @@ define amdgpu_ps <2 x float> @ashr_i64_vs(i64 %value, i64 inreg %amount) {
 ; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-NEXT:    ; return to shader part epilog
   %result = ashr i64 %value, %amount
+  %cast = bitcast i64 %result to <2 x float>
+  ret <2 x float> %cast
+}
+
+define amdgpu_ps <2 x float> @ashr_i64_vs_or32(i64 %value, i32 inreg %amount) {
+; GCN-LABEL: ashr_i64_vs_or32:
+; GCN:       ; %bb.0:
+; GCN-NEXT:    v_ashrrev_i32_e32 v0, s0, v1
+; GCN-NEXT:    v_ashrrev_i32_e32 v1, 31, v1
+; GCN-NEXT:    ; return to shader part epilog
+;
+; GFX10-LABEL: ashr_i64_vs_or32:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    v_ashrrev_i32_e32 v0, s0, v1
+; GFX10-NEXT:    v_ashrrev_i32_e32 v1, 31, v1
+; GFX10-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: ashr_i64_vs_or32:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_ashrrev_i32_e32 v0, s0, v1
+; GFX11-NEXT:    v_ashrrev_i32_e32 v1, 31, v1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
+  %amount.or = or i32 %amount, 32
+  %amount.ext = zext i32 %amount.or to i64
+  %result = ashr i64 %value, %amount.ext
+  %cast = bitcast i64 %result to <2 x float>
+  ret <2 x float> %cast
+}
+
+define amdgpu_ps <2 x float> @ashr_i64_sv_or32(i64 inreg %value, i32 %amount) {
+; GFX6-LABEL: ashr_i64_sv_or32:
+; GFX6:       ; %bb.0:
+; GFX6-NEXT:    v_ashr_i32_e32 v0, s1, v0
+; GFX6-NEXT:    v_ashrrev_i32_e64 v1, 31, s1
+; GFX6-NEXT:    ; return to shader part epilog
+;
+; GFX8-LABEL: ashr_i64_sv_or32:
+; GFX8:       ; %bb.0:
+; GFX8-NEXT:    v_ashrrev_i32_e64 v0, v0, s1
+; GFX8-NEXT:    v_ashrrev_i32_e64 v1, 31, s1
+; GFX8-NEXT:    ; return to shader part epilog
+;
+; GFX9-LABEL: ashr_i64_sv_or32:
+; GFX9:       ; %bb.0:
+; GFX9-NEXT:    v_ashrrev_i32_e64 v0, v0, s1
+; GFX9-NEXT:    v_ashrrev_i32_e64 v1, 31, s1
+; GFX9-NEXT:    ; return to shader part epilog
+;
+; GFX10-LABEL: ashr_i64_sv_or32:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    v_ashrrev_i32_e64 v0, v0, s1
+; GFX10-NEXT:    v_ashrrev_i32_e64 v1, 31, s1
+; GFX10-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: ashr_i64_sv_or32:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    v_ashrrev_i32_e64 v0, v0, s1
+; GFX11-NEXT:    v_ashrrev_i32_e64 v1, 31, s1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
+  %amount.or = or i32 %amount, 32
+  %amount.ext = zext i32 %amount.or to i64
+  %result = ashr i64 %value, %amount.ext
   %cast = bitcast i64 %result to <2 x float>
   ret <2 x float> %cast
 }
