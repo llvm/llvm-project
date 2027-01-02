@@ -13,7 +13,10 @@ namespace LIBC_NAMESPACE_DECL {
 
 void FreeTrie::remove(Node *node) {
   LIBC_ASSERT(!empty() && "cannot remove from empty trie");
-  node->integrity_check();
+  // The trie links of the other nodes in a list are uninitialized. Their list
+  // links are checked by pop() below.
+  if (is_head(node))
+    node->integrity_check();
   FreeList list = node;
   list.pop();
   Node *new_node = static_cast<Node *>(list.begin());

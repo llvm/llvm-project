@@ -133,6 +133,31 @@ TEST(LlvmLibcFreeTrie, Remove) {
             large.addr());
 }
 
+TEST(LlvmLibcFreeTrie, RemoveNotHead) {
+  // Free memory keeps the data of the last allocation, so the trie links of a
+  // node that is not the head of its list can have any value.
+  byte mem[4096];
+  for (byte &b : mem)
+    b = byte{0x41};
+  optional<BlockRef> maybeBlock = BlockRef::init(mem);
+  ASSERT_TRUE(maybeBlock.has_value());
+  BlockRef block1 = *maybeBlock;
+  maybeBlock = block1.split(512);
+  ASSERT_TRUE(maybeBlock.has_value());
+  BlockRef block2 = *maybeBlock;
+  maybeBlock = block2.split(512);
+  ASSERT_TRUE(maybeBlock.has_value());
+  ASSERT_EQ(block1.inner_size(), block2.inner_size());
+
+  FreeTrie trie({0, 4096});
+  trie.push(block1);
+  trie.push(block2);
+  trie.remove(reinterpret_cast<FreeTrie::Node *>(block2.usable_space()));
+  EXPECT_EQ(trie.find_best_fit(0)->block().addr(), block1.addr());
+  trie.remove(trie.find_best_fit(0));
+  EXPECT_TRUE(trie.empty());
+}
+
 TEST(LlvmLibcFreeTrie, ConstructorWithRoot) {
   FreeTrie::Node *root = nullptr;
   FreeTrie trie({0, 4096}, root);
