@@ -250,6 +250,54 @@ _Float16 ImagOp_c(_Float16 _Complex a) {
   return __imag a;
 }
 
+// CHECK-LABEL: @RealOp_rvalue(
+// CHECK-NEXT:  entry:
+// CHECK-NEXT:    [[C:%.*]] = alloca { half, half }, align 2
+// CHECK-NEXT:    [[A_ADDR:%.*]] = alloca half, align 2
+// CHECK-NEXT:    store <2 x half> [[C_COERCE:%.*]], ptr [[C]], align 2
+// CHECK-NEXT:    store half [[A:%.*]], ptr [[A_ADDR]], align 2
+// CHECK-NEXT:    [[TMP0:%.*]] = load half, ptr [[A_ADDR]], align 2
+// CHECK-NEXT:    [[EXT:%.*]] = fpext half [[TMP0]] to float
+// CHECK-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
+// CHECK-NEXT:    [[C_REAL:%.*]] = load half, ptr [[C_REALP]], align 2
+// CHECK-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 2
+// CHECK-NEXT:    [[C_IMAG:%.*]] = load half, ptr [[C_IMAGP]], align 2
+// CHECK-NEXT:    [[EXT1:%.*]] = fpext half [[C_REAL]] to float
+// CHECK-NEXT:    [[EXT2:%.*]] = fpext half [[C_IMAG]] to float
+// CHECK-NEXT:    [[NEG_R:%.*]] = fneg float [[EXT1]]
+// CHECK-NEXT:    [[NEG_I:%.*]] = fneg float [[EXT2]]
+// CHECK-NEXT:    [[ADD:%.*]] = fadd float [[EXT]], [[NEG_R]]
+// CHECK-NEXT:    [[UNPROMOTION:%.*]] = fptrunc float [[ADD]] to half
+// CHECK-NEXT:    ret half [[UNPROMOTION]]
+//
+_Float16 RealOp_rvalue(_Float16 a, _Float16 _Complex c) {
+  return a + __real(-c);
+}
+
+// CHECK-LABEL: @ImagOp_rvalue(
+// CHECK-NEXT:  entry:
+// CHECK-NEXT:    [[C:%.*]] = alloca { half, half }, align 2
+// CHECK-NEXT:    [[A_ADDR:%.*]] = alloca half, align 2
+// CHECK-NEXT:    store <2 x half> [[C_COERCE:%.*]], ptr [[C]], align 2
+// CHECK-NEXT:    store half [[A:%.*]], ptr [[A_ADDR]], align 2
+// CHECK-NEXT:    [[TMP0:%.*]] = load half, ptr [[A_ADDR]], align 2
+// CHECK-NEXT:    [[EXT:%.*]] = fpext half [[TMP0]] to float
+// CHECK-NEXT:    [[C_REALP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 0
+// CHECK-NEXT:    [[C_REAL:%.*]] = load half, ptr [[C_REALP]], align 2
+// CHECK-NEXT:    [[C_IMAGP:%.*]] = getelementptr inbounds nuw i8, ptr [[C]], i64 2
+// CHECK-NEXT:    [[C_IMAG:%.*]] = load half, ptr [[C_IMAGP]], align 2
+// CHECK-NEXT:    [[EXT1:%.*]] = fpext half [[C_REAL]] to float
+// CHECK-NEXT:    [[EXT2:%.*]] = fpext half [[C_IMAG]] to float
+// CHECK-NEXT:    [[NEG_R:%.*]] = fneg float [[EXT1]]
+// CHECK-NEXT:    [[NEG_I:%.*]] = fneg float [[EXT2]]
+// CHECK-NEXT:    [[ADD:%.*]] = fadd float [[EXT]], [[NEG_I]]
+// CHECK-NEXT:    [[UNPROMOTION:%.*]] = fptrunc float [[ADD]] to half
+// CHECK-NEXT:    ret half [[UNPROMOTION]]
+//
+_Float16 ImagOp_rvalue(_Float16 a, _Float16 _Complex c) {
+  return a + __imag(-c);
+}
+
 // CHECK-LABEL: @MinusOp_r(
 // CHECK-NEXT:  entry:
 // CHECK-NEXT:    [[A_ADDR:%.*]] = alloca half, align 2
