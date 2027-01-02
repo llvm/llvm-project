@@ -14,6 +14,7 @@
 #include "clang/CodeGenUtils/TargetUtils.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/LLVMContext.h"
+#include "llvm/Support/SPIRVAddrSpace.h"
 
 #include <stdint.h>
 #include <utility>
@@ -566,6 +567,18 @@ void SPIRVTargetCodeGenInfo::setTargetAtomicMetadata(
     return;
 
   auto *RMW = dyn_cast<llvm::AtomicRMWInst>(&AtomicInst);
+  auto *CmpX = dyn_cast<llvm::AtomicCmpXchgInst>(&AtomicInst);
+
+  if (((RMW && RMW->getPointerAddressSpace() == llvm::SPIRVAS::Generic) ||
+       (CmpX && CmpX->getPointerAddressSpace() == llvm::SPIRVAS::Generic)) &&
+      AE && AE->threadPrivateMemoryAtomicsAreUndefined()) {
+    llvm::MDBuilder MDHelper(CGF.getLLVMContext());
+    llvm::MDNode *ASRange =
+        MDHelper.createRange(llvm::APInt(32, llvm::SPIRVAS::Function),
+                             llvm::APInt(32, llvm::SPIRVAS::Function + 1));
+    AtomicInst.setMetadata(llvm::LLVMContext::MD_noalias_addrspace, ASRange);
+  }
+
   if (!RMW)
     return;
 

@@ -1794,19 +1794,20 @@ void SPIRVEmitIntrinsicsImpl::replaceMemInstrUses(Instruction *Old,
     } else if (isMemInstrToReplace(U) || isa<ReturnInst>(U) ||
                isa<CallInst>(U)) {
       U->replaceUsesOfWith(Old, New);
-      // For a `llvm.spv.abort` call whose composite message argument was
+      // For an abort or decoration call whose composite argument was
       // rewritten to a value-id (i32), also retarget the call to a matching
       // intrinsic declaration so the IR verifier is satisfied. The SPIR-V
       // type of the value is tracked via the GlobalRegistry, so the selector
       // still emits OpAbortKHR with the original composite type.
       if (auto *CI = dyn_cast<CallInst>(U);
-          CI && CI->getIntrinsicID() == Intrinsic::spv_abort) {
+          CI && (CI->getIntrinsicID() == Intrinsic::spv_abort ||
+                 CI->getIntrinsicID() == Intrinsic::spv_assign_decoration)) {
         Type *NewArgTy = New->getType();
         Type *ExpectedArgTy = CI->getFunctionType()->getParamType(0);
         if (NewArgTy != ExpectedArgTy) {
           Module *M = CI->getModule();
           Function *NewF = Intrinsic::getOrInsertDeclaration(
-              M, Intrinsic::spv_abort, {NewArgTy});
+              M, CI->getIntrinsicID(), {NewArgTy});
           CI->setCalledFunction(NewF);
         }
       }
@@ -3408,7 +3409,7 @@ void SPIRVEmitIntrinsicsImpl::insertSpirvDecorations(Instruction *I,
                       {I, MetadataAsValue::get(I->getContext(), MD)});
   }
   if (spirvPreserveAuxData(TM.getCLOpts(), I->getModule()->getTargetTriple()) &&
-      isa<AtomicRMWInst>(I)) {
+      isa<AtomicRMWInst, AtomicCmpXchgInst>(I)) {
     LLVMContext &Ctx = B.getContext();
     auto *AuxMD = ConstantAsMetadata::get(ConstantInt::get(
         B.getInt32Ty(), SPIRV::Decoration::AuxDataInstructionMetadata));
@@ -3423,6 +3424,12 @@ void SPIRVEmitIntrinsicsImpl::insertSpirvDecorations(Instruction *I,
     if (I->hasMetadata(LLVMContext::MD_atomic_ignore_denormal_mode))
       MDs.push_back(MDNode::get(
           Ctx, {AuxMD, MDString::get(Ctx, "atomic.ignore.denormal.mode")}));
+    if (MDNode *Ranges = I->getMetadata(LLVMContext::MD_noalias_addrspace)) {
+      SmallVector<Metadata *> Ops = {AuxMD,
+                                     MDString::get(Ctx, "noalias.addrspace")};
+      append_range(Ops, Ranges->operands());
+      MDs.push_back(MDNode::get(Ctx, Ops));
+    }
     if (!MDs.empty()) {
       setInsertPointAfterDef(B, I);
       B.CreateIntrinsic(Intrinsic::spv_assign_decoration, {I->getType()},

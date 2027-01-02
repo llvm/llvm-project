@@ -236,10 +236,14 @@ void SPIRVAuxDataHandler::emitAuxData(SPIRV::ModuleAnalysisInfo &MAI) {
       continue;
     MCRegister MDNameReg =
         getOrEmitString(MAI.getAMDGPUAtomicMDName(Rec.Kind), MAI);
+    SmallVector<MCRegister, 4> Operands = {TargetReg, MDNameReg};
+    Type *Int32Ty = Type::getInt32Ty(Mod.getContext());
+    for (uint32_t Op : Rec.Operands)
+      Operands.push_back(emitConstant(ConstantInt::get(Int32Ty, Op), MAI));
     // TargetReg is defined in a function body, emitted after this section, so
     // it is always a forward reference.
     emitAuxDataExtInst(InstructionMetadataOpcode, VoidTypeReg, ExtSetReg,
-                       {TargetReg, MDNameReg}, MAI, /*UseForwardRefs=*/true);
+                       Operands, MAI, /*UseForwardRefs=*/true);
   }
 
   if (LinkagePreservedGOs.empty())

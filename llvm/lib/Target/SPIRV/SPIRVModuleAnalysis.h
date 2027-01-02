@@ -182,13 +182,15 @@ struct ModuleAnalysisInfo {
     NoFineGrainedMemory,
     NoRemoteMemory,
     IgnoreDenormalMode,
+    NoAliasAddrSpace,
 
-    Last = IgnoreDenormalMode,
+    Last = NoAliasAddrSpace,
   };
   struct InstrAuxDataRecord {
     const MachineFunction *MF;
     Register TargetReg;
     AMDGPUAtomicMDKind Kind;
+    SmallVector<uint32_t, 2> Operands;
   };
   SmallVector<InstrAuxDataRecord> InstrAuxDataRecords;
   SmallVector<const MachineInstr *> DebugValueMIs;
@@ -241,6 +243,8 @@ struct ModuleAnalysisInfo {
       return "amdgpu.no.remote.memory";
     case AMDGPUAtomicMDKind::IgnoreDenormalMode:
       return "atomic.ignore.denormal.mode";
+    case AMDGPUAtomicMDKind::NoAliasAddrSpace:
+      return "noalias.addrspace";
     }
     llvm_unreachable("unknown AMDGPUAtomicMDKind");
   }

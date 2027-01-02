@@ -3059,6 +3059,14 @@ bool SPIRVInstructionSelector::selectAtomicCmpXchg(Register ResVReg,
       .addUse(TmpReg)
       .addImm(1)
       .constrainAllUses(TII, TRI, RBI);
+  // AuxData describes the atomic, not the composite built from its result.
+  for (MachineOperand &MO : make_early_inc_range(MRI->use_operands(ResVReg))) {
+    const MachineInstr &UseMI = *MO.getParent();
+    if (UseMI.getOpcode() == SPIRV::OpDecorate &&
+        UseMI.getOperand(1).getImm() ==
+            SPIRV::Decoration::AuxDataInstructionMetadata)
+      MO.setReg(ACmpRes);
+  }
   return true;
 }
 
