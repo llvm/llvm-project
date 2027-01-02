@@ -17,7 +17,7 @@ define float @div_denormal_ieee(float %x) {
 define float @div_denormal_preservesign(float %x) denormal_fpenv(preservesign) {
 ; CHECK-LABEL: div_denormal_preservesign:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    mulss {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; CHECK-NEXT:    divss {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; CHECK-NEXT:    retq
   %r = fdiv float %x, 0x3800000000000000
   ret float %r
@@ -26,7 +26,7 @@ define float @div_denormal_preservesign(float %x) denormal_fpenv(preservesign) {
 define float @div_denormal_positivezero(float %x) denormal_fpenv(positivezero) {
 ; CHECK-LABEL: div_denormal_positivezero:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    mulss {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; CHECK-NEXT:    divss {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; CHECK-NEXT:    retq
   %r = fdiv float %x, 0x3800000000000000
   ret float %r
@@ -35,7 +35,7 @@ define float @div_denormal_positivezero(float %x) denormal_fpenv(positivezero) {
 define float @div_denormal_dynamic(float %x) denormal_fpenv(dynamic) {
 ; CHECK-LABEL: div_denormal_dynamic:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    mulss {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; CHECK-NEXT:    divss {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; CHECK-NEXT:    retq
   %r = fdiv float %x, 0x3800000000000000
   ret float %r
@@ -64,7 +64,7 @@ define float @div_normal_preservesign(float %x) denormal_fpenv(preservesign) {
 define <4 x float> @div_denormal_splat_preservesign(<4 x float> %x) denormal_fpenv(preservesign) {
 ; CHECK-LABEL: div_denormal_splat_preservesign:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    mulps {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; CHECK-NEXT:    divps {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; CHECK-NEXT:    retq
   %r = fdiv <4 x float> %x, splat (float 0x3800000000000000)
   ret <4 x float> %r
