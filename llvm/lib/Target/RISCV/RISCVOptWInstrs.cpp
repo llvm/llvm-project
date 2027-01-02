@@ -224,6 +224,14 @@ static bool hasAllNBitUsers(const MachineInstr &OrigMI,
           break;
         return false;
 
+      case RISCV::MUL_W01:
+      case RISCV::MULU_W01:
+      case RISCV::PPAIREO_W:
+        if (OpIdx == 1 && Bits >= 32)
+          break;
+        return false;
+      case RISCV::MACC_W01:
+      case RISCV::MACCU_W01:
       case RISCV::PADD_WS:
         if (OpIdx == 2 && Bits >= 32)
           break;
