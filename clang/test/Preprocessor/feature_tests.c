@@ -48,6 +48,18 @@
 #error Clang should not have these in C mode
 #endif
 
+#if !__has_constexpr_builtin(__builtin_types_compatible_p) || \
+    !__has_constexpr_builtin(_Countof) || \
+    !__has_constexpr_builtin(__builtin_vectorelements)
+#error Clang should have these constexpr builtins
+#endif
+
+#if __has_constexpr_builtin(__array_rank) || \
+    __has_constexpr_builtin(__underlying_type) || \
+    __has_constexpr_builtin(__is_trivial)
+#error Clang should not have these in C mode
+#endif
+
 #if __has_builtin(__builtin_insanity)
 #error Clang should not have this
 #endif

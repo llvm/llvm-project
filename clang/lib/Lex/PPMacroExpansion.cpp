@@ -1584,6 +1584,12 @@ static bool IsBuiltinTrait(Token &Tok) {
 #define TRANSFORM_TYPE_TRAIT_DEF(K, Spelling)                                  \
   case tok::kw___##Spelling:                                                   \
     return true;
+#define UNARY_EXPR_OR_TYPE_TRAIT(Spelling, Name, Key)                          \
+  case tok::kw_##Spelling:                                                     \
+    return true;
+#define CXX11_UNARY_EXPR_OR_TYPE_TRAIT(Spelling, Name, Key)                    \
+  case tok::kw_##Spelling:                                                     \
+    return true;
 
   switch (Tok.getKind()) {
   default:
@@ -1854,6 +1860,19 @@ void Preprocessor::ExpandBuiltinMacro(Token &Tok) {
               Tok, *this, diag::err_feature_check_malformed);
           if (!II)
             return false;
+          // Builtins implemented as keywords have no builtin ID, so
+          // TokenKinds.def marks the ones that can be constant evaluated using
+          // the CONSTEXPR_BUILTIN_KEYWORD macro.
+          switch (II->getTokenID()) {
+#define CONSTEXPR_BUILTIN_KEYWORD(X, Y) case tok::kw_##X:
+#include "clang/Basic/TokenKinds.def"
+            return true;
+          default:
+            break;
+          }
+          // Report builtin traits as being constexpr builtins.
+          if (IsBuiltinTrait(Tok))
+            return true;
           unsigned BuiltinOp = II->getBuiltinID();
           return BuiltinOp != 0 &&
                  this->getBuiltinInfo().isConstantEvaluated(BuiltinOp);
