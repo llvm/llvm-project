@@ -4,9 +4,9 @@
 ; RUN: llc -mtriple=i686-unknown-linux-gnu -mattr=+cmov,+bmi,+tbm,-bmi2 < %s | FileCheck %s --check-prefixes=X86-NOBMI2,X86-BMI1
 ; RUN: llc -mtriple=i686-unknown-linux-gnu -mattr=+cmov,+bmi,+tbm,+bmi2 < %s | FileCheck %s --check-prefixes=X86-BMI2
 ; RUN: llc -mtriple=i686-unknown-linux-gnu -mattr=+cmov,+bmi,-tbm,+bmi2 < %s | FileCheck %s --check-prefixes=X86-BMI2
-; RUN: llc -mtriple=x86_64-unknown-linux-gnu -mattr=-bmi,-tbm,-bmi2 < %s | FileCheck %s --check-prefixes=X64-NOBMI2
-; RUN: llc -mtriple=x86_64-unknown-linux-gnu -mattr=+bmi,-tbm,-bmi2 < %s | FileCheck %s --check-prefixes=X64-NOBMI2
-; RUN: llc -mtriple=x86_64-unknown-linux-gnu -mattr=+bmi,+tbm,-bmi2 < %s | FileCheck %s --check-prefixes=X64-NOBMI2
+; RUN: llc -mtriple=x86_64-unknown-linux-gnu -mattr=-bmi,-tbm,-bmi2 < %s | FileCheck %s --check-prefixes=X64-NOBMI2,X64-BASELINE
+; RUN: llc -mtriple=x86_64-unknown-linux-gnu -mattr=+bmi,-tbm,-bmi2 < %s | FileCheck %s --check-prefixes=X64-NOBMI2,X64-BMI1
+; RUN: llc -mtriple=x86_64-unknown-linux-gnu -mattr=+bmi,+tbm,-bmi2 < %s | FileCheck %s --check-prefixes=X64-NOBMI2,X64-BMI1
 ; RUN: llc -mtriple=x86_64-unknown-linux-gnu -mattr=+bmi,+tbm,+bmi2 < %s | FileCheck %s --check-prefixes=X64-BMI2
 ; RUN: llc -mtriple=x86_64-unknown-linux-gnu -mattr=+bmi,-tbm,+bmi2 < %s | FileCheck %s --check-prefixes=X64-BMI2
 
@@ -1490,4 +1490,216 @@ define i32 @clear_highbits32_masked_shl(i32 %val, i32 %numhighbits) nounwind {
   %and = and i32 %shl, 65535
   %masked = lshr i32 %and, %numhighbits
   ret i32 %masked
+}
+
+; ---------------------------------------------------------------------------- ;
+; The same value is also masked
+; ---------------------------------------------------------------------------- ;
+
+define void @clear_highbits8_and_mask(i8 %val, i8 %numlowbits, ptr %p, ptr %q) nounwind {
+; X86-BASELINE-LABEL: clear_highbits8_and_mask:
+; X86-BASELINE:       # %bb.0:
+; X86-BASELINE-NEXT:    pushl %esi
+; X86-BASELINE-NEXT:    movl {{[0-9]+}}(%esp), %edx
+; X86-BASELINE-NEXT:    movl {{[0-9]+}}(%esp), %esi
+; X86-BASELINE-NEXT:    movb {{[0-9]+}}(%esp), %ah
+; X86-BASELINE-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
+; X86-BASELINE-NEXT:    movb $1, %ch
+; X86-BASELINE-NEXT:    shlb %cl, %ch
+; X86-BASELINE-NEXT:    decb %ch
+; X86-BASELINE-NEXT:    andb %ah, %ch
+; X86-BASELINE-NEXT:    movb $8, %al
+; X86-BASELINE-NEXT:    subb %cl, %al
+; X86-BASELINE-NEXT:    movb %al, %cl
+; X86-BASELINE-NEXT:    shlb %cl, %ah
+; X86-BASELINE-NEXT:    shrb %cl, %ah
+; X86-BASELINE-NEXT:    movb %ch, (%esi)
+; X86-BASELINE-NEXT:    movb %ah, (%edx)
+; X86-BASELINE-NEXT:    popl %esi
+; X86-BASELINE-NEXT:    retl
+;
+; X86-BMI1-LABEL: clear_highbits8_and_mask:
+; X86-BMI1:       # %bb.0:
+; X86-BMI1-NEXT:    pushl %ebx
+; X86-BMI1-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-BMI1-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-BMI1-NEXT:    movzbl {{[0-9]+}}(%esp), %edx
+; X86-BMI1-NEXT:    movzbl {{[0-9]+}}(%esp), %ebx
+; X86-BMI1-NEXT:    shll $8, %edx
+; X86-BMI1-NEXT:    bextrl %edx, %ebx, %edx
+; X86-BMI1-NEXT:    movb %dl, (%ecx)
+; X86-BMI1-NEXT:    movb %dl, (%eax)
+; X86-BMI1-NEXT:    popl %ebx
+; X86-BMI1-NEXT:    retl
+;
+; X86-BMI2-LABEL: clear_highbits8_and_mask:
+; X86-BMI2:       # %bb.0:
+; X86-BMI2-NEXT:    pushl %ebx
+; X86-BMI2-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-BMI2-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-BMI2-NEXT:    movzbl {{[0-9]+}}(%esp), %edx
+; X86-BMI2-NEXT:    movzbl {{[0-9]+}}(%esp), %ebx
+; X86-BMI2-NEXT:    bzhil %ebx, %edx, %edx
+; X86-BMI2-NEXT:    movb %dl, (%ecx)
+; X86-BMI2-NEXT:    movb %dl, (%eax)
+; X86-BMI2-NEXT:    popl %ebx
+; X86-BMI2-NEXT:    retl
+;
+; X64-BASELINE-LABEL: clear_highbits8_and_mask:
+; X64-BASELINE:       # %bb.0:
+; X64-BASELINE-NEXT:    movq %rcx, %rax
+; X64-BASELINE-NEXT:    movl %esi, %ecx
+; X64-BASELINE-NEXT:    movb $1, %r8b
+; X64-BASELINE-NEXT:    shlb %cl, %r8b
+; X64-BASELINE-NEXT:    decb %r8b
+; X64-BASELINE-NEXT:    andb %dil, %r8b
+; X64-BASELINE-NEXT:    movb $8, %sil
+; X64-BASELINE-NEXT:    subb %cl, %sil
+; X64-BASELINE-NEXT:    movl %esi, %ecx
+; X64-BASELINE-NEXT:    shlb %cl, %dil
+; X64-BASELINE-NEXT:    shrb %cl, %dil
+; X64-BASELINE-NEXT:    movb %r8b, (%rdx)
+; X64-BASELINE-NEXT:    movb %dil, (%rax)
+; X64-BASELINE-NEXT:    retq
+;
+; X64-BMI1-LABEL: clear_highbits8_and_mask:
+; X64-BMI1:       # %bb.0:
+; X64-BMI1-NEXT:    shll $8, %esi
+; X64-BMI1-NEXT:    bextrl %esi, %edi, %eax
+; X64-BMI1-NEXT:    movb %al, (%rdx)
+; X64-BMI1-NEXT:    movb %al, (%rcx)
+; X64-BMI1-NEXT:    retq
+;
+; X64-BMI2-LABEL: clear_highbits8_and_mask:
+; X64-BMI2:       # %bb.0:
+; X64-BMI2-NEXT:    bzhil %esi, %edi, %eax
+; X64-BMI2-NEXT:    movb %al, (%rdx)
+; X64-BMI2-NEXT:    movb %al, (%rcx)
+; X64-BMI2-NEXT:    retq
+  %onebit = shl i8 1, %numlowbits
+  %mask = add i8 %onebit, -1
+  %masked = and i8 %val, %mask
+  %numhighbits = sub i8 8, %numlowbits
+  %sh = shl i8 %val, %numhighbits
+  %cleared = lshr i8 %sh, %numhighbits
+  store i8 %masked, ptr %p
+  store i8 %cleared, ptr %q
+  ret void
+}
+
+define void @clear_highbits16_and_mask(i16 %val, i16 %numlowbits, ptr %p, ptr %q) nounwind {
+; X86-BASELINE-LABEL: clear_highbits16_and_mask:
+; X86-BASELINE:       # %bb.0:
+; X86-BASELINE-NEXT:    pushl %ebx
+; X86-BASELINE-NEXT:    pushl %edi
+; X86-BASELINE-NEXT:    pushl %esi
+; X86-BASELINE-NEXT:    movl {{[0-9]+}}(%esp), %edx
+; X86-BASELINE-NEXT:    movl {{[0-9]+}}(%esp), %esi
+; X86-BASELINE-NEXT:    movl {{[0-9]+}}(%esp), %edi
+; X86-BASELINE-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
+; X86-BASELINE-NEXT:    movl $1, %ebx
+; X86-BASELINE-NEXT:    shll %cl, %ebx
+; X86-BASELINE-NEXT:    decl %ebx
+; X86-BASELINE-NEXT:    andl %edi, %ebx
+; X86-BASELINE-NEXT:    movb $16, %al
+; X86-BASELINE-NEXT:    subb %cl, %al
+; X86-BASELINE-NEXT:    movl %eax, %ecx
+; X86-BASELINE-NEXT:    shll %cl, %edi
+; X86-BASELINE-NEXT:    movzwl %di, %edi
+; X86-BASELINE-NEXT:    shrl %cl, %edi
+; X86-BASELINE-NEXT:    movw %bx, (%esi)
+; X86-BASELINE-NEXT:    movw %di, (%edx)
+; X86-BASELINE-NEXT:    popl %esi
+; X86-BASELINE-NEXT:    popl %edi
+; X86-BASELINE-NEXT:    popl %ebx
+; X86-BASELINE-NEXT:    retl
+;
+; X86-BMI1-LABEL: clear_highbits16_and_mask:
+; X86-BMI1:       # %bb.0:
+; X86-BMI1-NEXT:    pushl %ebx
+; X86-BMI1-NEXT:    pushl %edi
+; X86-BMI1-NEXT:    pushl %esi
+; X86-BMI1-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-BMI1-NEXT:    movl {{[0-9]+}}(%esp), %edx
+; X86-BMI1-NEXT:    movl {{[0-9]+}}(%esp), %esi
+; X86-BMI1-NEXT:    movzbl {{[0-9]+}}(%esp), %ebx
+; X86-BMI1-NEXT:    movb $16, %cl
+; X86-BMI1-NEXT:    subb %bl, %cl
+; X86-BMI1-NEXT:    shll $8, %ebx
+; X86-BMI1-NEXT:    bextrl %ebx, %esi, %edi
+; X86-BMI1-NEXT:    shll %cl, %esi
+; X86-BMI1-NEXT:    movzwl %si, %esi
+; X86-BMI1-NEXT:    shrl %cl, %esi
+; X86-BMI1-NEXT:    movw %di, (%edx)
+; X86-BMI1-NEXT:    movw %si, (%eax)
+; X86-BMI1-NEXT:    popl %esi
+; X86-BMI1-NEXT:    popl %edi
+; X86-BMI1-NEXT:    popl %ebx
+; X86-BMI1-NEXT:    retl
+;
+; X86-BMI2-LABEL: clear_highbits16_and_mask:
+; X86-BMI2:       # %bb.0:
+; X86-BMI2-NEXT:    pushl %ebx
+; X86-BMI2-NEXT:    pushl %esi
+; X86-BMI2-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-BMI2-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-BMI2-NEXT:    movl {{[0-9]+}}(%esp), %edx
+; X86-BMI2-NEXT:    movzbl {{[0-9]+}}(%esp), %ebx
+; X86-BMI2-NEXT:    bzhil %ebx, %eax, %esi
+; X86-BMI2-NEXT:    bzhil %ebx, %eax, %eax
+; X86-BMI2-NEXT:    movw %si, (%edx)
+; X86-BMI2-NEXT:    movw %ax, (%ecx)
+; X86-BMI2-NEXT:    popl %esi
+; X86-BMI2-NEXT:    popl %ebx
+; X86-BMI2-NEXT:    retl
+;
+; X64-BASELINE-LABEL: clear_highbits16_and_mask:
+; X64-BASELINE:       # %bb.0:
+; X64-BASELINE-NEXT:    movq %rcx, %rax
+; X64-BASELINE-NEXT:    movl %esi, %ecx
+; X64-BASELINE-NEXT:    movl $1, %r8d
+; X64-BASELINE-NEXT:    shll %cl, %r8d
+; X64-BASELINE-NEXT:    decl %r8d
+; X64-BASELINE-NEXT:    andl %edi, %r8d
+; X64-BASELINE-NEXT:    movb $16, %sil
+; X64-BASELINE-NEXT:    subb %cl, %sil
+; X64-BASELINE-NEXT:    movl %esi, %ecx
+; X64-BASELINE-NEXT:    shll %cl, %edi
+; X64-BASELINE-NEXT:    movzwl %di, %edi
+; X64-BASELINE-NEXT:    shrl %cl, %edi
+; X64-BASELINE-NEXT:    movw %r8w, (%rdx)
+; X64-BASELINE-NEXT:    movw %di, (%rax)
+; X64-BASELINE-NEXT:    retq
+;
+; X64-BMI1-LABEL: clear_highbits16_and_mask:
+; X64-BMI1:       # %bb.0:
+; X64-BMI1-NEXT:    movq %rcx, %rax
+; X64-BMI1-NEXT:    movl %esi, %r8d
+; X64-BMI1-NEXT:    shll $8, %esi
+; X64-BMI1-NEXT:    bextrl %esi, %edi, %esi
+; X64-BMI1-NEXT:    movb $16, %cl
+; X64-BMI1-NEXT:    subb %r8b, %cl
+; X64-BMI1-NEXT:    shll %cl, %edi
+; X64-BMI1-NEXT:    movzwl %di, %edi
+; X64-BMI1-NEXT:    shrl %cl, %edi
+; X64-BMI1-NEXT:    movw %si, (%rdx)
+; X64-BMI1-NEXT:    movw %di, (%rax)
+; X64-BMI1-NEXT:    retq
+;
+; X64-BMI2-LABEL: clear_highbits16_and_mask:
+; X64-BMI2:       # %bb.0:
+; X64-BMI2-NEXT:    bzhil %esi, %edi, %eax
+; X64-BMI2-NEXT:    bzhil %esi, %edi, %esi
+; X64-BMI2-NEXT:    movw %ax, (%rdx)
+; X64-BMI2-NEXT:    movw %si, (%rcx)
+; X64-BMI2-NEXT:    retq
+  %onebit = shl i16 1, %numlowbits
+  %mask = add i16 %onebit, -1
+  %masked = and i16 %val, %mask
+  %numhighbits = sub i16 16, %numlowbits
+  %sh = shl i16 %val, %numhighbits
+  %cleared = lshr i16 %sh, %numhighbits
+  store i16 %masked, ptr %p
+  store i16 %cleared, ptr %q
+  ret void
 }

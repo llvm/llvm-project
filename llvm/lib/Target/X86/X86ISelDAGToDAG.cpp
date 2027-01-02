@@ -4533,16 +4533,11 @@ bool X86DAGToDAGISel::matchBitExtract(SDNode *Node) {
 
     SDValue Extract = CurDAG->getNode(X86ISD::BZHI, DL, NVT, X, NBits);
     if (OVT != NVT) {
-      SelectCode(Extract.getNode());
-      SDValue SubRegIdx = CurDAG->getTargetConstant(
-          OVT == MVT::i8 ? X86::sub_8bit : X86::sub_16bit, DL, MVT::i32);
-      Extract = SDValue(CurDAG->getMachineNode(TargetOpcode::EXTRACT_SUBREG, DL,
-                                               OVT, Extract, SubRegIdx),
-                        0);
+      insertDAGNode(*CurDAG, SDValue(Node, 0), Extract);
+      Extract = CurDAG->getNode(ISD::TRUNCATE, DL, OVT, Extract);
     }
     ReplaceNode(Node, Extract.getNode());
-    if (OVT == NVT)
-      SelectCode(Extract.getNode());
+    SelectCode(Extract.getNode());
     return true;
   }
 
@@ -4608,17 +4603,12 @@ bool X86DAGToDAGISel::matchBitExtract(SDNode *Node) {
   }
 
   if (OVT != NVT) {
-    SelectCode(Extract.getNode());
-    SDValue SubRegIdx = CurDAG->getTargetConstant(
-        OVT == MVT::i8 ? X86::sub_8bit : X86::sub_16bit, DL, MVT::i32);
-    Extract = SDValue(CurDAG->getMachineNode(TargetOpcode::EXTRACT_SUBREG, DL,
-                                             OVT, Extract, SubRegIdx),
-                      0);
+    insertDAGNode(*CurDAG, SDValue(Node, 0), Extract);
+    Extract = CurDAG->getNode(ISD::TRUNCATE, DL, OVT, Extract);
   }
 
   ReplaceNode(Node, Extract.getNode());
-  if (OVT == NVT)
-    SelectCode(Extract.getNode());
+  SelectCode(Extract.getNode());
 
   return true;
 }
