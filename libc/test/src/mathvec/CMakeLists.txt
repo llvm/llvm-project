@@ -228,22 +228,27 @@ add_fp_unittest(
     FMA_OPT
 )
 
-add_fp_unittest(
-  erff_test
-  SUITE
-    libc-mathvec-tests
-  SRCS
-    erff_test.cpp
-  DEPENDS
-    .unit_test_wrappers
-    libc.src.math.erff
-    libc.src.mathvec.erff
-    libc.src.__support.FPUtil.fp_bits
-    libc.src.__support.CPP.simd
-  FLAGS
-    ROUND_OPT
-    FMA_OPT
-)
+# FIXME: Disabled on AMDGPU due to a backend miscompilation in long-branch
+# expansion clobbering unsaved callee-saved SGPR pairs.
+# See https://github.com/llvm/llvm-project/issues/257403.
+if(NOT LIBC_TARGET_ARCHITECTURE_IS_AMDGPU)
+  add_fp_unittest(
+    erff_test
+    SUITE
+      libc-mathvec-tests
+    SRCS
+      erff_test.cpp
+    DEPENDS
+      .unit_test_wrappers
+      libc.src.math.erff
+      libc.src.mathvec.erff
+      libc.src.__support.FPUtil.fp_bits
+      libc.src.__support.CPP.simd
+    FLAGS
+      ROUND_OPT
+      FMA_OPT
+  )
+endif()
 
 add_fp_unittest(
   exp2f_test
@@ -508,24 +513,29 @@ add_fp_unittest(
     FMA_OPT
 )
 
-add_fp_unittest(
-  tanf_test
-  SUITE
-    libc-mathvec-tests
-  SRCS
-    tanf_test.cpp
-  HDRS
-    ../math/sdcomp26094.h
-  DEPENDS
-    .unit_test_wrappers
-    libc.src.math.tanf
-    libc.src.mathvec.tanf
-    libc.src.__support.FPUtil.fp_bits
-    libc.src.__support.CPP.simd
-  FLAGS
-    ROUND_OPT
-    FMA_OPT
-)
+# FIXME: Disabled on AMDGPU due to a backend miscompilation in long-branch
+# expansion clobbering unsaved callee-saved SGPR pairs.
+# See https://github.com/llvm/llvm-project/issues/257403.
+if(NOT LIBC_TARGET_ARCHITECTURE_IS_AMDGPU)
+  add_fp_unittest(
+    tanf_test
+    SUITE
+      libc-mathvec-tests
+    SRCS
+      tanf_test.cpp
+    HDRS
+      ../math/sdcomp26094.h
+    DEPENDS
+      .unit_test_wrappers
+      libc.src.math.tanf
+      libc.src.mathvec.tanf
+      libc.src.__support.FPUtil.fp_bits
+      libc.src.__support.CPP.simd
+    FLAGS
+      ROUND_OPT
+      FMA_OPT
+  )
+endif()
 
 add_fp_unittest(
   tanhf_test

@@ -1896,17 +1896,22 @@ add_fp_unittest(
     libc.src.math.fromfpl
 )
 
-add_fp_unittest(
-  fromfpf16_test
-  SUITE
-    libc-math-smoke-tests
-  SRCS
-    fromfpf16_test.cpp
-  HDRS
-    FromfpTest.h
-  DEPENDS
-    libc.src.math.fromfpf16
-)
+# FIXME: Disabled on AMDGPU due to a backend miscompilation in long-branch
+# expansion clobbering unsaved callee-saved SGPR pairs.
+# See https://github.com/llvm/llvm-project/issues/257403.
+if(NOT LIBC_TARGET_ARCHITECTURE_IS_AMDGPU)
+  add_fp_unittest(
+    fromfpf16_test
+    SUITE
+      libc-math-smoke-tests
+    SRCS
+      fromfpf16_test.cpp
+    HDRS
+      FromfpTest.h
+    DEPENDS
+      libc.src.math.fromfpf16
+  )
+endif()
 
 add_fp_unittest(
   fromfpf128_test
@@ -1920,18 +1925,23 @@ add_fp_unittest(
     libc.src.math.fromfpf128
 )
 
-add_fp_unittest(
-  fromfpbf16_test
-  SUITE
-    libc-math-smoke-tests
-  SRCS
-    fromfpbf16_test.cpp
-  HDRS
-    FromfpTest.h
-  DEPENDS
-    libc.src.math.fromfpbf16
-    libc.src.__support.FPUtil.bfloat16
-)
+# FIXME: Disabled on AMDGPU due to a backend miscompilation in long-branch
+# expansion clobbering unsaved callee-saved SGPR pairs.
+# See https://github.com/llvm/llvm-project/issues/257403.
+if(NOT LIBC_TARGET_ARCHITECTURE_IS_AMDGPU)
+  add_fp_unittest(
+    fromfpbf16_test
+    SUITE
+      libc-math-smoke-tests
+    SRCS
+      fromfpbf16_test.cpp
+    HDRS
+      FromfpTest.h
+    DEPENDS
+      libc.src.math.fromfpbf16
+      libc.src.__support.FPUtil.bfloat16
+  )
+endif()
 
 add_fp_unittest(
   fromfpx_test
@@ -1969,17 +1979,22 @@ add_fp_unittest(
     libc.src.math.fromfpxl
 )
 
-add_fp_unittest(
-  fromfpxf16_test
-  SUITE
-    libc-math-smoke-tests
-  SRCS
-    fromfpxf16_test.cpp
-  HDRS
-    FromfpxTest.h
-  DEPENDS
-    libc.src.math.fromfpxf16
-)
+# FIXME: Disabled on AMDGPU due to a backend miscompilation in long-branch
+# expansion clobbering unsaved callee-saved SGPR pairs.
+# See https://github.com/llvm/llvm-project/issues/257403.
+if(NOT LIBC_TARGET_ARCHITECTURE_IS_AMDGPU)
+  add_fp_unittest(
+    fromfpxf16_test
+    SUITE
+      libc-math-smoke-tests
+    SRCS
+      fromfpxf16_test.cpp
+    HDRS
+      FromfpxTest.h
+    DEPENDS
+      libc.src.math.fromfpxf16
+  )
+endif()
 
 add_fp_unittest(
   fromfpxf128_test
@@ -1993,18 +2008,23 @@ add_fp_unittest(
     libc.src.math.fromfpxf128
 )
 
-add_fp_unittest(
-  fromfpxbf16_test
-  SUITE
-    libc-math-smoke-tests
-  SRCS
-    fromfpxbf16_test.cpp
-  HDRS
-    FromfpxTest.h
-  DEPENDS
-    libc.src.math.fromfpxbf16
-    libc.src.__support.FPUtil.bfloat16
-)
+# FIXME: Disabled on AMDGPU due to a backend miscompilation in long-branch
+# expansion clobbering unsaved callee-saved SGPR pairs.
+# See https://github.com/llvm/llvm-project/issues/257403.
+if(NOT LIBC_TARGET_ARCHITECTURE_IS_AMDGPU)
+  add_fp_unittest(
+    fromfpxbf16_test
+    SUITE
+      libc-math-smoke-tests
+    SRCS
+      fromfpxbf16_test.cpp
+    HDRS
+      FromfpxTest.h
+    DEPENDS
+      libc.src.math.fromfpxbf16
+      libc.src.__support.FPUtil.bfloat16
+  )
+endif()
 
 add_fp_unittest(
   ufromfp_test
@@ -5830,25 +5850,30 @@ add_fp_unittest(
     libc.src.math.erfcf16
 )
 
-add_fp_unittest(
-  pow_test
-  SUITE
-    libc-math-smoke-tests
-  SRCS
-    pow_test.cpp
-  DEPENDS
-    libc.hdr.errno_macros
-    libc.hdr.fenv_macros
-    libc.hdr.math_macros
-    libc.hdr.stdint_proxy
-    libc.src.math.pow
-    libc.src.__support.FPUtil.fenv_impl
-    libc.src.__support.FPUtil.fp_bits
-    libc.src.__support.macros.attributes
-    libc.src.__support.macros.optimization
-    libc.src.__support.math.pow_double_eval
-    libc.src.__support.math.pow_double_eval_fast
-)
+# FIXME: Disabled on AMDGPU due to a backend miscompilation in long-branch
+# expansion clobbering unsaved callee-saved SGPR pairs.
+# See https://github.com/llvm/llvm-project/issues/257403.
+if(NOT LIBC_TARGET_ARCHITECTURE_IS_AMDGPU)
+  add_fp_unittest(
+    pow_test
+    SUITE
+      libc-math-smoke-tests
+    SRCS
+      pow_test.cpp
+    DEPENDS
+      libc.hdr.errno_macros
+      libc.hdr.fenv_macros
+      libc.hdr.math_macros
+      libc.hdr.stdint_proxy
+      libc.src.math.pow
+      libc.src.__support.FPUtil.fenv_impl
+      libc.src.__support.FPUtil.fp_bits
+      libc.src.__support.macros.attributes
+      libc.src.__support.macros.optimization
+      libc.src.__support.math.pow_double_eval
+      libc.src.__support.math.pow_double_eval_fast
+  )
+endif()
 
 # TODO: Re-enable the test for GPU.
 if(NOT LIBC_TARGET_OS_IS_GPU)
