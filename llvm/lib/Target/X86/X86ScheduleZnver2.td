@@ -100,7 +100,9 @@ def : ReadAdvance<ReadInt2Fpu, 0>;
 // The Integer PRF for Zen is 168 entries, and it holds the architectural and
 // speculative version of the 64-bit integer registers.
 // Reference: "Software Optimization Guide for AMD Family 17h Processors"
-def Zn2IntegerPRF : RegisterFile<168, [GR64, CCR]>;
+def Zn2IntegerPRF : RegisterFile<168, [GR64, CCR], [1, 1], [1, 0],
+                                 4,  // Max moves that can be eliminated per cycle.
+                                 0>; // Restrict move elimination to zero regs.
 
 // 36 Entry (9x4 entries) floating-point Scheduler
 def Zn2FPU     : ProcResGroup<[Zn2FPU0, Zn2FPU1, Zn2FPU2, Zn2FPU3]> {
@@ -110,7 +112,47 @@ def Zn2FPU     : ProcResGroup<[Zn2FPU0, Zn2FPU1, Zn2FPU2, Zn2FPU3]> {
 // The Zen FP Retire Queue renames SIMD and FP uOps onto a pool of 160 128-bit
 // registers. Operations on 256-bit data types are cracked into two COPs.
 // Reference: "Software Optimization Guide for AMD Family 17h Processors"
-def Zn2FpuPRF: RegisterFile<160, [VR64, VR128, VR256], [1, 1, 2]>;
+def Zn2FpuPRF : RegisterFile<160, [VR64, VR128, VR256], [1, 1, 2], [0, 1, 1],
+                             4,  // Max moves that can be eliminated per cycle.
+                             0>; // Restrict move elimination to zero regs.
+
+def : IsOptimizableRegisterMove<[
+  InstructionEquivalenceClass<[
+    // GPR variants.
+    MOV32rr, MOV32rr_REV,
+    MOV64rr, MOV64rr_REV,
+    MOVSX32rr32,
+    XCHG32rr, XCHG32ar,
+    XCHG64rr, XCHG64ar,
+
+    // MMX variants.
+    // MMX moves are *NOT* eliminated.
+
+    // SSE variants.
+    MOVAPSrr, MOVAPSrr_REV,
+    MOVUPSrr, MOVUPSrr_REV,
+    MOVAPDrr, MOVAPDrr_REV,
+    MOVUPDrr, MOVUPDrr_REV,
+    MOVDQArr, MOVDQArr_REV,
+    MOVDQUrr, MOVDQUrr_REV,
+
+    // AVX variants.
+    VMOVAPSrr, VMOVAPSrr_REV,
+    VMOVUPSrr, VMOVUPSrr_REV,
+    VMOVAPDrr, VMOVAPDrr_REV,
+    VMOVUPDrr, VMOVUPDrr_REV,
+    VMOVDQArr, VMOVDQArr_REV,
+    VMOVDQUrr, VMOVDQUrr_REV,
+
+    // AVX YMM variants.
+    VMOVAPSYrr, VMOVAPSYrr_REV,
+    VMOVUPSYrr, VMOVUPSYrr_REV,
+    VMOVAPDYrr, VMOVAPDYrr_REV,
+    VMOVUPDYrr, VMOVUPDYrr_REV,
+    VMOVDQAYrr, VMOVDQAYrr_REV,
+    VMOVDQUYrr, VMOVDQUYrr_REV,
+  ], TruePred >
+]>;
 
 // The unit can track up to 192 macro ops in-flight.
 // The retire unit handles in-order commit of up to 8 macro ops per cycle.
