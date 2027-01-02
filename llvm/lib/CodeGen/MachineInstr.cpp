@@ -108,8 +108,23 @@ MachineInstr::MachineInstr(MachineFunction &MF, const MCInstrDesc &TID,
     Operands = MF.allocateOperandArray(CapOperands);
   }
 
-  if (!NoImp)
-    addImplicitDefUseOperands(MF);
+  if (NoImp)
+    return;
+
+  // The operand array has enough space and the instruction is not in a
+  // block yet, so no register use lists need updating.
+  auto AddImplicit = [this](MCPhysReg Reg, bool IsDef) {
+    auto *MO = new (Operands + NumOperands)
+        MachineOperand(MachineOperand::CreateReg(Reg, IsDef, /*isImp=*/true));
+    MO->ParentMI = this;
+    ++NumOperands;
+    if (!IsDef && isDebugInstr())
+      MO->setIsDebug();
+  };
+  for (MCPhysReg Reg : MCID->implicit_defs())
+    AddImplicit(Reg, /*IsDef=*/true);
+  for (MCPhysReg Reg : MCID->implicit_uses())
+    AddImplicit(Reg, /*IsDef=*/false);
 }
 
 /// MachineInstr ctor - Copies MachineInstr arg exactly.
