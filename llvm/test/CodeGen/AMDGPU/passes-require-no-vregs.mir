@@ -1,0 +1,38 @@
+# REQUIRES: asserts
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=si-optimize-exec-masking -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=amdgpu9.00 -passes=si-optimize-exec-masking -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=si-post-ra-bundler -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=amdgpu9.00 -passes=si-post-ra-bundler -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=si-post-ra-16bit-mov-folding -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=amdgpu9.00 -passes=si-post-ra-16bit-mov-folding -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=si-insert-waitcnts -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=amdgpu9.00 -passes=si-insert-waitcnts -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=si-pre-emit-peephole -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=amdgpu9.00 -passes=si-pre-emit-peephole -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=gcn-create-vopd -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=amdgpu9.00 -passes=gcn-create-vopd -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=amdgpu-insert-delay-alu -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=amdgpu9.00 -passes=amdgpu-insert-delay-alu -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=amdgpu-lower-vgpr-encoding -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=amdgpu9.00 -passes=amdgpu-lower-vgpr-encoding -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=amdgpu9.00 -run-pass=amdgpu-wait-sgpr-hazards -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=amdgpu9.00 -passes=amdgpu-wait-sgpr-hazards -filetype=null %s 2>&1 | FileCheck %s
+
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function has_vregs.
+# CHECK-NEXT: Required properties: NoVRegs
+# CHECK-NEXT: Current properties: IsSSA, NoPHIs, TracksLiveness{{$}}
+---
+name:            has_vregs
+body:             |
+  bb.0:
+    liveins: $vgpr0
+    %0:vgpr_32 = COPY $vgpr0
+...
