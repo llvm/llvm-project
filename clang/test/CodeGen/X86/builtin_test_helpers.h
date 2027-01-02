@@ -64,6 +64,14 @@ constexpr bool match_m128h(__m128h _v, _Float16 __e00, _Float16 __e01, _Float16 
   return v[ 0] == __builtin_bit_cast(unsigned short, __e00) && v[ 1] == __builtin_bit_cast(unsigned short, __e01) && v[ 2] == __builtin_bit_cast(unsigned short, __e02) && v[ 3] == __builtin_bit_cast(unsigned short, __e03) &&
          v[ 4] == __builtin_bit_cast(unsigned short, __e04) && v[ 5] == __builtin_bit_cast(unsigned short, __e05) && v[ 6] == __builtin_bit_cast(unsigned short, __e06) && v[ 7] == __builtin_bit_cast(unsigned short, __e07);
 }
+
+constexpr bool match_m128bh(__m128bh _v, __bf16 __e00, __bf16 __e01, __bf16 __e02, __bf16 __e03, __bf16 __e04, __bf16 __e05, __bf16 __e06, __bf16 __e07) {
+  __v8hu v = (__v8hu)_v;
+  return v[0] == __builtin_bit_cast(unsigned short, __e00) && v[1] == __builtin_bit_cast(unsigned short, __e01) &&
+         v[2] == __builtin_bit_cast(unsigned short, __e02) && v[3] == __builtin_bit_cast(unsigned short, __e03) &&
+         v[4] == __builtin_bit_cast(unsigned short, __e04) && v[5] == __builtin_bit_cast(unsigned short, __e05) &&
+         v[6] == __builtin_bit_cast(unsigned short, __e06) && v[7] == __builtin_bit_cast(unsigned short, __e07);
+}
 #endif
 
 constexpr bool match_m128i(__m128i _v, unsigned long long a, unsigned long long b) {

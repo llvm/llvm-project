@@ -215,8 +215,8 @@ static __inline__ void __DEFAULT_FN_ATTRS128 _mm_storeu_pbh(void *__P,
   ((struct __storeu_pbh *)__P)->__v = __A;
 }
 
-static __inline__ __m128bh __DEFAULT_FN_ATTRS128 _mm_move_sbh(__m128bh __a,
-                                                              __m128bh __b) {
+static __inline__ __m128bh __DEFAULT_FN_ATTRS128_CONSTEXPR
+_mm_move_sbh(__m128bh __a, __m128bh __b) {
   __a[0] = __b[0];
   return __a;
 }

@@ -1862,6 +1862,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `__mmask8` instead of `__mmask32`, matching GCC and the Intel Intrinsics
   Guide.
 - `-march=razorlake` is now supported.
+- Fixed wrong upper elements when constant-evaluating masked scalar x86
+  intrinsics such as `_mm_mask_add_ss`. (#GH257952)
 
 #### Arm and AArch64 Support
 
