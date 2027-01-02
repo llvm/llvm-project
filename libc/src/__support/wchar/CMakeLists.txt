@@ -112,3 +112,36 @@ add_header_library(
     .mbstate
     .string_converter
 )
+
+add_header_library(
+  c16rtomb
+  HDRS
+    c16rtomb.h
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.types.char16_t
+    libc.hdr.types.size_t
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.libc_assert
+    libc.src.__support.macros.null_check
+    .character_converter
+    .mbstate
+)
+
+add_header_library(
+  mbrtoc16
+  HDRS
+    mbrtoc16.h
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.types.char16_t
+    libc.hdr.types.char8_t
+    libc.hdr.types.size_t
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+    libc.src.__support.macros.null_check
+    .character_converter
+    .mbstate
+)
