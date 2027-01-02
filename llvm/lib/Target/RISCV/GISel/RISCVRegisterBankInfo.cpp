@@ -553,6 +553,14 @@ RISCVRegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
   case TargetOpcode::G_SITOFP:
   case TargetOpcode::G_UITOFP: {
     LLT Ty = MRI.getType(MI.getOperand(0).getReg());
+    if (Ty.isVector()) {
+      LLT SrcTy = MRI.getType(MI.getOperand(1).getReg());
+      OpdsMapping[0] =
+          getVRBValueMapping(Ty.getSizeInBits().getKnownMinValue());
+      OpdsMapping[1] =
+          getVRBValueMapping(SrcTy.getSizeInBits().getKnownMinValue());
+      break;
+    }
     OpdsMapping[0] = getFPValueMapping(Ty.getSizeInBits());
     OpdsMapping[1] = GPRValueMapping;
     break;
