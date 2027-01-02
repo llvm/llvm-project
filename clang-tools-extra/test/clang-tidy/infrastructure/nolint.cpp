@@ -10,15 +10,15 @@ void I(int& Out) {
 // CHECK-MESSAGES-NOT: :[[@LINE-4]]:{{.*}} note
 
 class A { A(int i); };
-// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: single-argument constructors must be marked explicit
+// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: single-argument constructors must be marked 'explicit'
 
 class B { B(int i); }; // NOLINT
 
 class C { C(int i); }; // NOLINT(for-some-other-check)
-// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: single-argument constructors must be marked explicit
+// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: single-argument constructors must be marked 'explicit'
 
 class C1 { C1(int i); }; // NOLINT()
-// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: single-argument constructors must be marked explicit
+// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: single-argument constructors must be marked 'explicit'
 
 class C2 { C2(int i); }; // NOLINT(*)
 
@@ -32,17 +32,17 @@ class C6 { C6(int i); }; // NOLINT without-brackets-skip-all
 
 // Other NOLINT* types (e.g. NEXTLINE) should not be misconstrued as a NOLINT:
 class C7 { C7(int i); }; // NOLINTNEXTLINE
-// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: single-argument constructors must be marked explicit
+// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: single-argument constructors must be marked 'explicit'
 
 // NOLINT must be UPPERCASE:
 // NOLINTnextline
 class C8 { C8(int i); }; // nolint
-// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: single-argument constructors must be marked explicit
+// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: single-argument constructors must be marked 'explicit'
 
 // Unrecognized marker:
 // NOLINTNEXTLINEXYZ
 class C9 { C9(int i); }; // NOLINTXYZ
-// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: single-argument constructors must be marked explicit
+// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: single-argument constructors must be marked 'explicit'
 
 // C-style comments are supported:
 class C10 { C10(int i); }; /* NOLINT */
@@ -63,17 +63,17 @@ class C17 { C17(int i); }; // NOLINT(google-explicit-constructor): suppress chec
 // NOLINT must appear in its entirety on one line:
 class C18 { C18(int i); }; /* NOL
 INT */
-// CHECK-MESSAGES: :[[@LINE-2]]:13: warning: single-argument constructors must be marked explicit
+// CHECK-MESSAGES: :[[@LINE-2]]:13: warning: single-argument constructors must be marked 'explicit'
 
 /* NO
 LINT */ class C19 { C19(int i); };
-// CHECK-MESSAGES: :[[@LINE-1]]:21: warning: single-argument constructors must be marked explicit
+// CHECK-MESSAGES: :[[@LINE-1]]:21: warning: single-argument constructors must be marked 'explicit'
 
 // Spaces between items in the comma-separated check list are ignroed:
 class C20 { C20(int i); }; // NOLINT( google-explicit-constructor )
 class C21 { C21(int i); }; // NOLINT( google-explicit-constructor , some-other-check )
 class C22 { C22(int i); }; // NOLINT(google-explicit- constructor)
-// CHECK-MESSAGES: :[[@LINE-1]]:13: warning: single-argument constructors must be marked explicit
+// CHECK-MESSAGES: :[[@LINE-1]]:13: warning: single-argument constructors must be marked 'explicit'
 
 // If there is a space between "NOLINT" and the bracket, it is treated as a regular NOLINT: 
 class C23 { C23(int i); }; // NOLINT (some-other-check)
@@ -87,7 +87,7 @@ void f() {
 
 #define MACRO(X) class X { X(int i); };
 MACRO(D)
-// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: single-argument constructors must be marked explicit
+// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: single-argument constructors must be marked 'explicit'
 MACRO(E) // NOLINT
 
 #define MACRO_NOARG class F { F(int i); };
@@ -120,7 +120,7 @@ class D1 { D1(int x); }; // NOLINT(google*)
 class D2 { D2(int x); }; // NOLINT(*explicit-constructor)
 class D3 { D3(int x); }; // NOLINT(*explicit*)
 class D4 { D4(int x); }; // NOLINT(-explicit-constructor)
-// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: single-argument constructors must be marked explicit
+// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: single-argument constructors must be marked 'explicit'
 class D5 { D5(int x); }; // NOLINT(google*,-google*)
 class D6 { D6(int x); }; // NOLINT(*,-google*)
 

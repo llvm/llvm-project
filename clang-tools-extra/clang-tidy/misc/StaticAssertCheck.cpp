@@ -140,7 +140,8 @@ void StaticAssertCheck::check(const MatchFinder::MatchResult &Result) {
     }
   }
 
-  diag(AssertLoc, "found assert() that could be replaced by static_assert()")
+  diag(AssertLoc,
+       "found 'assert()' that could be replaced by 'static_assert()'")
       << FixItHints;
 }
 

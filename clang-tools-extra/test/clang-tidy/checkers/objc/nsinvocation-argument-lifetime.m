@@ -39,27 +39,27 @@ void foo(NSInvocation *Invocation) {
   [Invocation getArgument:&IntVar atIndex:2];
 
   [Invocation getArgument:&Arg3 atIndex:3];
-  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: NSInvocation '-getArgument:atIndex:' should only pass pointers to objects with ownership __unsafe_unretained [objc-nsinvocation-argument-lifetime]
+  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: NSInvocation '-getArgument:atIndex:' should only pass pointers to objects with ownership '__unsafe_unretained' [objc-nsinvocation-argument-lifetime]
 
   [Invocation getArgument:&Arg4 atIndex:4];
-  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: NSInvocation '-getArgument:atIndex:' should only pass pointers to objects with ownership __unsafe_unretained [objc-nsinvocation-argument-lifetime]
+  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: NSInvocation '-getArgument:atIndex:' should only pass pointers to objects with ownership '__unsafe_unretained' [objc-nsinvocation-argument-lifetime]
 
   [Invocation getArgument:&Arg5 atIndex:5];
-  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: NSInvocation '-getArgument:atIndex:' should only pass pointers to objects with ownership __unsafe_unretained [objc-nsinvocation-argument-lifetime]
+  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: NSInvocation '-getArgument:atIndex:' should only pass pointers to objects with ownership '__unsafe_unretained' [objc-nsinvocation-argument-lifetime]
 
   [Invocation getArgument:&BlockArg1 atIndex:6];
-  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: NSInvocation '-getArgument:atIndex:' should only pass pointers to objects with ownership __unsafe_unretained [objc-nsinvocation-argument-lifetime]
+  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: NSInvocation '-getArgument:atIndex:' should only pass pointers to objects with ownership '__unsafe_unretained' [objc-nsinvocation-argument-lifetime]
 
   [Invocation getArgument:&BlockArg2 atIndex:6];
 
   [Invocation getReturnValue:&ReturnValue];
-  // CHECK-MESSAGES: :[[@LINE-1]]:30: warning: NSInvocation '-getReturnValue:' should only pass pointers to objects with ownership __unsafe_unretained [objc-nsinvocation-argument-lifetime]
+  // CHECK-MESSAGES: :[[@LINE-1]]:30: warning: NSInvocation '-getReturnValue:' should only pass pointers to objects with ownership '__unsafe_unretained' [objc-nsinvocation-argument-lifetime]
 
   [Invocation getArgument:(void *)0 atIndex:6];
 
   [Invocation getArgument:&Bar.Field1 atIndex:2];
   [Invocation getArgument:&Bar.Field2 atIndex:2];
-  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: NSInvocation '-getArgument:atIndex:' should only pass pointers to objects with ownership __unsafe_unretained [objc-nsinvocation-argument-lifetime]
+  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: NSInvocation '-getArgument:atIndex:' should only pass pointers to objects with ownership '__unsafe_unretained' [objc-nsinvocation-argument-lifetime]
   [Invocation getArgument:&Bar.IntField atIndex:2];
 }
 
@@ -81,16 +81,16 @@ void bar(OtherClass *OC) {
 
 - (void)processInvocation:(NSInvocation *)Invocation {
   [Invocation getArgument:&Argument1 atIndex:2];
-  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: NSInvocation '-getArgument:atIndex:' should only pass pointers to objects with ownership __unsafe_unretained [objc-nsinvocation-argument-lifetime]
+  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: NSInvocation '-getArgument:atIndex:' should only pass pointers to objects with ownership '__unsafe_unretained' [objc-nsinvocation-argument-lifetime]
   [Invocation getArgument:&self->Argument1 atIndex:2];
-  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: NSInvocation '-getArgument:atIndex:' should only pass pointers to objects with ownership __unsafe_unretained [objc-nsinvocation-argument-lifetime]
+  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: NSInvocation '-getArgument:atIndex:' should only pass pointers to objects with ownership '__unsafe_unretained' [objc-nsinvocation-argument-lifetime]
   [Invocation getArgument:&Argument2 atIndex:2];
   [Invocation getArgument:&self->Argument2 atIndex:2];
   [Invocation getArgument:&self->IntIvar atIndex:2];
 
   [Invocation getReturnValue:&(self->Bar.Field1)];
   [Invocation getReturnValue:&(self->Bar.Field2)];
-  // CHECK-MESSAGES: :[[@LINE-1]]:30: warning: NSInvocation '-getReturnValue:' should only pass pointers to objects with ownership __unsafe_unretained [objc-nsinvocation-argument-lifetime]
+  // CHECK-MESSAGES: :[[@LINE-1]]:30: warning: NSInvocation '-getReturnValue:' should only pass pointers to objects with ownership '__unsafe_unretained' [objc-nsinvocation-argument-lifetime]
   [Invocation getReturnValue:&(self->Bar.IntField)];
 }
 
@@ -98,6 +98,6 @@ void bar(OtherClass *OC) {
 
 void baz(NSInvocation *Invocation, TestClass *Obj) {
   [Invocation getArgument:&Obj->Argument1 atIndex:2];
-  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: NSInvocation '-getArgument:atIndex:' should only pass pointers to objects with ownership __unsafe_unretained [objc-nsinvocation-argument-lifetime]
+  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: NSInvocation '-getArgument:atIndex:' should only pass pointers to objects with ownership '__unsafe_unretained' [objc-nsinvocation-argument-lifetime]
   [Invocation getArgument:&Obj->Argument2 atIndex:2];
 }

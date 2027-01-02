@@ -109,7 +109,7 @@ void ReplaceAutoPtrCheck::check(const MatchFinder::MatchResult &Result) {
       return;
 
     const auto Diag =
-        diag(Range.getBegin(), "use std::move to transfer ownership")
+        diag(Range.getBegin(), "use 'std::move' to transfer ownership")
         << FixItHint::CreateInsertion(Range.getBegin(), "std::move(")
         << FixItHint::CreateInsertion(Range.getEnd(), ")")
         << Inserter.createMainFileIncludeInsertion("<utility>");
@@ -146,7 +146,7 @@ void ReplaceAutoPtrCheck::check(const MatchFinder::MatchResult &Result) {
 
   const SourceLocation EndLoc =
       AutoPtrLoc.getLocWithOffset(strlen("auto_ptr") - 1);
-  diag(AutoPtrLoc, "auto_ptr is deprecated, use unique_ptr instead")
+  diag(AutoPtrLoc, "'auto_ptr' is deprecated, use 'unique_ptr' instead")
       << FixItHint::CreateReplacement(SourceRange(AutoPtrLoc, EndLoc),
                                       "unique_ptr");
 }

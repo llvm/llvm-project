@@ -28,9 +28,10 @@ void CloexecCreatCheck::check(const MatchFinder::MatchResult &Result) {
        ", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, " +
        getSpellingArg(Result, 1) + ")")
           .str();
-  replaceFunc(Result,
-              "prefer open() to creat() because open() allows O_CLOEXEC",
-              ReplacementText);
+  replaceFunc(
+      Result,
+      "prefer 'open()' to 'creat()' because 'open()' allows 'O_CLOEXEC'",
+      ReplacementText);
 }
 
 } // namespace clang::tidy::android

@@ -141,7 +141,7 @@ void AssertSideEffectCheck::check(const MatchFinder::MatchResult &Result) {
   if (AssertMacroName.empty())
     return;
 
-  diag(Loc, "side effect in %0() condition discarded in release builds")
+  diag(Loc, "side effect in '%0()' condition discarded in release builds")
       << AssertMacroName;
 }
 

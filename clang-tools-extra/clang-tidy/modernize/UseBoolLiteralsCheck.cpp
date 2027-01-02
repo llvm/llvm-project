@@ -64,7 +64,7 @@ void UseBoolLiteralsCheck::check(const MatchFinder::MatchResult &Result) {
 
   const auto Diag =
       diag(Expression->getExprLoc(),
-           "converting integer literal to bool, use bool literal instead");
+           "converting integer literal to 'bool', use 'bool' literal instead");
 
   if (!InMacro)
     Diag << FixItHint::CreateReplacement(

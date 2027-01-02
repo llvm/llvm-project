@@ -13,16 +13,16 @@ namespace nonstd {
 
 void testFunction1() {
   int i = std::rand();
-  // CHECK-MESSAGES: :[[@LINE-1]]:11: warning: rand() has limited randomness; use C++11 random library instead [misc-predictable-rand]
+  // CHECK-MESSAGES: :[[@LINE-1]]:11: warning: 'rand()' has limited randomness; use C++11 random library instead [misc-predictable-rand]
 
   int j = ::rand();
-  // CHECK-MESSAGES: :[[@LINE-1]]:11: warning: rand() has limited randomness; use C++11 random library instead [misc-predictable-rand]
+  // CHECK-MESSAGES: :[[@LINE-1]]:11: warning: 'rand()' has limited randomness; use C++11 random library instead [misc-predictable-rand]
 
   int k = rand(i);
 
   int l = nonstd::rand();
 
   int m = rand();
-  // CHECK-MESSAGES: :[[@LINE-1]]:11: warning: rand() has limited randomness; use C++11 random library instead [misc-predictable-rand]
+  // CHECK-MESSAGES: :[[@LINE-1]]:11: warning: 'rand()' has limited randomness; use C++11 random library instead [misc-predictable-rand]
 }
 

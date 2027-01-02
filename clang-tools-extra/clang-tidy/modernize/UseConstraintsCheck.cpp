@@ -481,7 +481,7 @@ void UseConstraintsCheck::check(const MatchFinder::MatchResult &Result) {
   // Case 1. Return type of function
   if (auto EnableIf = matchEnableIfSpecialization(*ReturnType)) {
     diag(ReturnType->getBeginLoc(),
-         "use C++20 requires constraints instead of enable_if")
+         "use C++20 'requires' constraints instead of 'enable_if'")
         << handleReturnType(Function, *ReturnType, *EnableIf, *Result.Context);
     return;
   }
@@ -491,7 +491,7 @@ void UseConstraintsCheck::check(const MatchFinder::MatchResult &Result) {
           matchTrailingTemplateParam(FunctionTemplate);
       EnableIf && LastTemplateParam) {
     diag(LastTemplateParam->getSourceRange().getBegin(),
-         "use C++20 requires constraints instead of enable_if")
+         "use C++20 'requires' constraints instead of 'enable_if'")
         << handleTrailingTemplateType(FunctionTemplate, Function,
                                       LastTemplateParam, *EnableIf,
                                       *Result.Context);

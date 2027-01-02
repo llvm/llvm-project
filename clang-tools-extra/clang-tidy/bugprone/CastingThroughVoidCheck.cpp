@@ -39,7 +39,7 @@ void CastingThroughVoidCheck::check(const MatchFinder::MatchResult &Result) {
   const auto VT = *Result.Nodes.getNodeAs<QualType>("void_type");
   const auto *CE = Result.Nodes.getNodeAs<ExplicitCastExpr>("cast");
   diag(CE->getExprLoc(),
-       "do not cast %0 to %1 through %2; use reinterpret_cast instead")
+       "do not cast %0 to %1 through %2; use 'reinterpret_cast' instead")
       << ST << TT << VT;
 }
 

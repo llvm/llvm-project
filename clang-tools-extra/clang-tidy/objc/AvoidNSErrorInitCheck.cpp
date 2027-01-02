@@ -23,9 +23,9 @@ void AvoidNSErrorInitCheck::registerMatchers(MatchFinder *Finder) {
 void AvoidNSErrorInitCheck::check(const MatchFinder::MatchResult &Result) {
   const auto *MatchedExpr =
       Result.Nodes.getNodeAs<ObjCMessageExpr>("nserrorInit");
-  diag(MatchedExpr->getBeginLoc(),
-       "use errorWithDomain:code:userInfo: or initWithDomain:code:userInfo: to "
-       "create a new NSError");
+  diag(MatchedExpr->getBeginLoc(), "use 'errorWithDomain:code:userInfo:' or "
+                                   "'initWithDomain:code:userInfo:' to "
+                                   "create a new 'NSError'");
 }
 
 } // namespace clang::tidy::objc

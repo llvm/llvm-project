@@ -32,7 +32,7 @@ extern const char kText3[];
 
 void Test() {
   std::string str('x', 4);
-  // CHECK-MESSAGES: [[@LINE-1]]:15: warning: string constructor parameters are probably swapped; expecting string(count, character) [bugprone-string-constructor]
+  // CHECK-MESSAGES: [[@LINE-1]]:15: warning: string constructor parameters are probably swapped; expecting 'string(count, character)' [bugprone-string-constructor]
   // CHECK-FIXES: std::string str(4, 'x');
   std::wstring wstr(L'x', 4);
   // CHECK-MESSAGES: [[@LINE-1]]:16: warning: string constructor parameters are probably swapped
@@ -59,9 +59,9 @@ void Test() {
   std::string q5(kText3,  0x1000000);
   // CHECK-MESSAGES: [[@LINE-1]]:15: warning: suspicious large length parameter
   std::string q6(nullptr);
-  // CHECK-MESSAGES: [[@LINE-1]]:15: warning: constructing string from nullptr is undefined behaviour
+  // CHECK-MESSAGES: [[@LINE-1]]:15: warning: constructing string from 'nullptr' is undefined behaviour
   std::string q7 = 0;
-  // CHECK-MESSAGES: [[@LINE-1]]:20: warning: constructing string from nullptr is undefined behaviour
+  // CHECK-MESSAGES: [[@LINE-1]]:20: warning: constructing string from 'nullptr' is undefined behaviour
 
   std::string r1("test", 1, 0);
   // CHECK-MESSAGES: [[@LINE-1]]:15: warning: constructor creating an empty string
@@ -93,9 +93,9 @@ void TestView() {
   std::string_view q5(kText3, 0x1000000);
   // CHECK-MESSAGES: [[@LINE-1]]:20: warning: suspicious large length parameter
   std::string_view q6(nullptr);
-  // CHECK-MESSAGES: [[@LINE-1]]:20: warning: constructing string from nullptr is undefined behaviour
+  // CHECK-MESSAGES: [[@LINE-1]]:20: warning: constructing string from 'nullptr' is undefined behaviour
   std::string_view q7 = 0;
-  // CHECK-MESSAGES: [[@LINE-1]]:25: warning: constructing string from nullptr is undefined behaviour
+  // CHECK-MESSAGES: [[@LINE-1]]:25: warning: constructing string from 'nullptr' is undefined behaviour
 }
 
 void TestUnsignedArguments() {
@@ -111,19 +111,19 @@ void TestUnsignedArguments() {
 
 std::string StringFromZero() {
   return 0;
-  // CHECK-MESSAGES: [[@LINE-1]]:10: warning: constructing string from nullptr is undefined behaviour
+  // CHECK-MESSAGES: [[@LINE-1]]:10: warning: constructing string from 'nullptr' is undefined behaviour
 }
 
 std::string_view StringViewFromZero() {
   return 0;
-  // CHECK-MESSAGES: [[@LINE-1]]:10: warning: constructing string from nullptr is undefined behaviour
+  // CHECK-MESSAGES: [[@LINE-1]]:10: warning: constructing string from 'nullptr' is undefined behaviour
 }
 
 void TestExplicitAllocator() {
   std::allocator<char> a;
 
   std::string s1('x', 5, a);
-  // CHECK-MESSAGES: [[@LINE-1]]:15: warning: string constructor parameters are probably swapped; expecting string(count, character) [bugprone-string-constructor]
+  // CHECK-MESSAGES: [[@LINE-1]]:15: warning: string constructor parameters are probably swapped; expecting 'string(count, character)' [bugprone-string-constructor]
   // CHECK-FIXES: std::string s1(5, 'x', a);
   std::string s2(0, 'x', a);
   // CHECK-MESSAGES: [[@LINE-1]]:15: warning: constructor creating an empty string

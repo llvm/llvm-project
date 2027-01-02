@@ -8,4 +8,4 @@
 // CHECK-LIST-NEXT: misc-explicit-constructor
 
 class A { A(int); };
-// CHECK-DAG: :[[@LINE-1]]:11: warning: single-argument constructors must be marked explicit
+// CHECK-DAG: :[[@LINE-1]]:11: warning: single-argument constructors must be marked 'explicit'

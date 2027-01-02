@@ -9,5 +9,5 @@ void Positive() {
   std::shared_ptr<int> x;
   if (MACRO(x) == nullptr)
     ;
-  // CHECK-MESSAGES: :[[@LINE-2]]:13: warning: redundant get() call on smart pointer
+  // CHECK-MESSAGES: :[[@LINE-2]]:13: warning: redundant 'get()' call on smart pointer
 };

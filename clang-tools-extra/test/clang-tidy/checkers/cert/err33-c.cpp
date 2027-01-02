@@ -22,5 +22,5 @@ extern "C" int fclose(FILE *);
 void positiveCheckedFunction() {
   fclose(nullptr);
   // CHECK-MESSAGES: [[@LINE-1]]:3: warning: the value returned by this function should not be disregarded; neglecting it may lead to errors
-  // CHECK-MESSAGES: [[@LINE-2]]:3: note: cast the expression to void to silence this warning
+  // CHECK-MESSAGES: [[@LINE-2]]:3: note: cast the expression to 'void' to silence this warning
 }

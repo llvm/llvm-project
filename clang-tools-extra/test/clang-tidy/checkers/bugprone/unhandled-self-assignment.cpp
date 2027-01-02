@@ -28,7 +28,7 @@ private:
 };
 
 PtrField &PtrField::operator=(const PtrField &object) {
-  // CHECK-MESSAGES: [[@LINE-1]]:21: warning: operator=() does not handle self-assignment properly [bugprone-unhandled-self-assignment]
+  // CHECK-MESSAGES: [[@LINE-1]]:21: warning: 'operator=()' does not handle self-assignment properly [bugprone-unhandled-self-assignment]
   // ...
   return *this;
 }
@@ -37,7 +37,7 @@ PtrField &PtrField::operator=(const PtrField &object) {
 class InlineDefinition {
 public:
   InlineDefinition &operator=(const InlineDefinition &object) {
-    // CHECK-MESSAGES: [[@LINE-1]]:21: warning: operator=() does not handle self-assignment properly [bugprone-unhandled-self-assignment]
+    // CHECK-MESSAGES: [[@LINE-1]]:21: warning: 'operator=()' does not handle self-assignment properly [bugprone-unhandled-self-assignment]
     // ...
     return *this;
   }
@@ -49,7 +49,7 @@ private:
 class UniquePtrField {
 public:
   UniquePtrField &operator=(const UniquePtrField &object) {
-    // CHECK-MESSAGES: [[@LINE-1]]:19: warning: operator=() does not handle self-assignment properly [bugprone-unhandled-self-assignment]
+    // CHECK-MESSAGES: [[@LINE-1]]:19: warning: 'operator=()' does not handle self-assignment properly [bugprone-unhandled-self-assignment]
     // ...
     return *this;
   }
@@ -61,7 +61,7 @@ private:
 class SharedPtrField {
 public:
   SharedPtrField &operator=(const SharedPtrField &object) {
-    // CHECK-MESSAGES: [[@LINE-1]]:19: warning: operator=() does not handle self-assignment properly [bugprone-unhandled-self-assignment]
+    // CHECK-MESSAGES: [[@LINE-1]]:19: warning: 'operator=()' does not handle self-assignment properly [bugprone-unhandled-self-assignment]
     // ...
     return *this;
   }
@@ -73,7 +73,7 @@ private:
 class WeakPtrField {
 public:
   WeakPtrField &operator=(const WeakPtrField &object) {
-    // CHECK-MESSAGES: [[@LINE-1]]:17: warning: operator=() does not handle self-assignment properly [bugprone-unhandled-self-assignment]
+    // CHECK-MESSAGES: [[@LINE-1]]:17: warning: 'operator=()' does not handle self-assignment properly [bugprone-unhandled-self-assignment]
     // ...
     return *this;
   }
@@ -85,7 +85,7 @@ private:
 class AutoPtrField {
 public:
   AutoPtrField &operator=(const AutoPtrField &object) {
-    // CHECK-MESSAGES: [[@LINE-1]]:17: warning: operator=() does not handle self-assignment properly [bugprone-unhandled-self-assignment]
+    // CHECK-MESSAGES: [[@LINE-1]]:17: warning: 'operator=()' does not handle self-assignment properly [bugprone-unhandled-self-assignment]
     // ...
     return *this;
   }
@@ -98,7 +98,7 @@ private:
 class CArrayField {
 public:
   CArrayField &operator=(const CArrayField &object) {
-    // CHECK-MESSAGES: [[@LINE-1]]:16: warning: operator=() does not handle self-assignment properly [bugprone-unhandled-self-assignment]
+    // CHECK-MESSAGES: [[@LINE-1]]:16: warning: 'operator=()' does not handle self-assignment properly [bugprone-unhandled-self-assignment]
     // ...
     return *this;
   }
@@ -112,7 +112,7 @@ private:
 class CopyConstruct {
 public:
   CopyConstruct &operator=(const CopyConstruct &object) {
-    // CHECK-MESSAGES: [[@LINE-1]]:18: warning: operator=() does not handle self-assignment properly [bugprone-unhandled-self-assignment]
+    // CHECK-MESSAGES: [[@LINE-1]]:18: warning: 'operator=()' does not handle self-assignment properly [bugprone-unhandled-self-assignment]
     WeakPtrField a;
     WeakPtrField b(a);
     // ...
@@ -128,7 +128,7 @@ private:
 class AssignOperator {
 public:
   AssignOperator &operator=(const AssignOperator &object) {
-    // CHECK-MESSAGES: [[@LINE-1]]:19: warning: operator=() does not handle self-assignment properly [bugprone-unhandled-self-assignment]
+    // CHECK-MESSAGES: [[@LINE-1]]:19: warning: 'operator=()' does not handle self-assignment properly [bugprone-unhandled-self-assignment]
     a.operator=(object.a);
     // ...
     return *this;
@@ -142,7 +142,7 @@ private:
 class NotSelfCheck {
 public:
   NotSelfCheck &operator=(const NotSelfCheck &object) {
-    // CHECK-MESSAGES: [[@LINE-1]]:17: warning: operator=() does not handle self-assignment properly [bugprone-unhandled-self-assignment]
+    // CHECK-MESSAGES: [[@LINE-1]]:17: warning: 'operator=()' does not handle self-assignment properly [bugprone-unhandled-self-assignment]
     if (&object == this->doSomething()) {
       // ...
     }
@@ -161,7 +161,7 @@ template <class T>
 class TemplatePtrField {
 public:
   TemplatePtrField<T> &operator=(const TemplatePtrField<T> &object) {
-    // CHECK-MESSAGES: [[@LINE-1]]:24: warning: operator=() does not handle self-assignment properly [bugprone-unhandled-self-assignment]
+    // CHECK-MESSAGES: [[@LINE-1]]:24: warning: 'operator=()' does not handle self-assignment properly [bugprone-unhandled-self-assignment]
     // ...
     return *this;
   }
@@ -174,7 +174,7 @@ template <class T>
 class TemplateCArrayField {
 public:
   TemplateCArrayField<T> &operator=(const TemplateCArrayField<T> &object) {
-    // CHECK-MESSAGES: [[@LINE-1]]:27: warning: operator=() does not handle self-assignment properly [bugprone-unhandled-self-assignment]
+    // CHECK-MESSAGES: [[@LINE-1]]:27: warning: 'operator=()' does not handle self-assignment properly [bugprone-unhandled-self-assignment]
     // ...
     return *this;
   }
@@ -188,7 +188,7 @@ template <class T>
 class WrongTemplateCopyAndMove {
 public:
   WrongTemplateCopyAndMove<T> &operator=(const WrongTemplateCopyAndMove<T> &object) {
-    // CHECK-MESSAGES: [[@LINE-1]]:32: warning: operator=() does not handle self-assignment properly [bugprone-unhandled-self-assignment]
+    // CHECK-MESSAGES: [[@LINE-1]]:32: warning: 'operator=()' does not handle self-assignment properly [bugprone-unhandled-self-assignment]
     TemplatePtrField<T> temp;
     TemplatePtrField<T> temp2(temp);
     return *this;
@@ -204,7 +204,7 @@ template <int a>
 bool operator!=(Foo2 &, Foo2 &) {
   class Bar2 {
     Bar2 &operator=(const Bar2 &other) {
-      // CHECK-MESSAGES: [[@LINE-1]]:11: warning: operator=() does not handle self-assignment properly [bugprone-unhandled-self-assignment]
+      // CHECK-MESSAGES: [[@LINE-1]]:11: warning: 'operator=()' does not handle self-assignment properly [bugprone-unhandled-self-assignment]
       p = other.p;
       return *this;
     }
@@ -228,7 +228,7 @@ class AllocatorAwareClassNoSwap {
     }
 
     AllocatorAwareClassNoSwap& operator=(const AllocatorAwareClassNoSwap& other) {
-        // CHECK-MESSAGES: [[@LINE-1]]:32: warning: operator=() does not handle self-assignment properly [bugprone-unhandled-self-assignment]
+        // CHECK-MESSAGES: [[@LINE-1]]:32: warning: 'operator=()' does not handle self-assignment properly [bugprone-unhandled-self-assignment]
         AllocatorAwareClassNoSwap tmp(other, get_allocator());
         return *this;
     }
@@ -253,7 +253,7 @@ class AllocatorAwareClassSwapWrongArgType {
     }
 
     AllocatorAwareClassSwapWrongArgType& operator=(const AllocatorAwareClassSwapWrongArgType& other) {
-        // CHECK-MESSAGES: [[@LINE-1]]:42: warning: operator=() does not handle self-assignment properly [bugprone-unhandled-self-assignment]
+        // CHECK-MESSAGES: [[@LINE-1]]:42: warning: 'operator=()' does not handle self-assignment properly [bugprone-unhandled-self-assignment]
         int tmp = 0;
         swap(tmp);
         
@@ -284,7 +284,7 @@ class AllocatorAwareClassAdlSwapWrongArgType {
     }
 
     AllocatorAwareClassAdlSwapWrongArgType& operator=(const AllocatorAwareClassAdlSwapWrongArgType& other) {
-        // CHECK-MESSAGES: [[@LINE-1]]:45: warning: operator=() does not handle self-assignment properly [bugprone-unhandled-self-assignment]
+        // CHECK-MESSAGES: [[@LINE-1]]:45: warning: 'operator=()' does not handle self-assignment properly [bugprone-unhandled-self-assignment]
         int tmp = 0;
         swap(*this, tmp);
         
@@ -314,7 +314,7 @@ class AllocatorAwareClassAdlSwapWrongArgs {
     }
 
     AllocatorAwareClassAdlSwapWrongArgs& operator=(const AllocatorAwareClassAdlSwapWrongArgs& other) {
-        // CHECK-MESSAGES: [[@LINE-1]]:42: warning: operator=() does not handle self-assignment properly [bugprone-unhandled-self-assignment]
+        // CHECK-MESSAGES: [[@LINE-1]]:42: warning: 'operator=()' does not handle self-assignment properly [bugprone-unhandled-self-assignment]
         AllocatorAwareClassAdlSwapWrongArgs tmp1(other, get_allocator());
         AllocatorAwareClassAdlSwapWrongArgs tmp2(*this, get_allocator());
         swap(tmp1, tmp2);
@@ -748,7 +748,7 @@ private:
 class ArrayCopy {
 public:
   ArrayCopy &operator=(const ArrayCopy &object) {
-    // CHECK-MESSAGES: [[@LINE-1]]:14: warning: operator=() does not handle self-assignment properly [bugprone-unhandled-self-assignment]
+    // CHECK-MESSAGES: [[@LINE-1]]:14: warning: 'operator=()' does not handle self-assignment properly [bugprone-unhandled-self-assignment]
     for (int i = 0; i < 256; i++)
       array[i] = object.array[i];
     return *this;
@@ -761,7 +761,7 @@ private:
 class GetterSetter {
 public:
   GetterSetter &operator=(const GetterSetter &object) {
-    // CHECK-MESSAGES: [[@LINE-1]]:17: warning: operator=() does not handle self-assignment properly [bugprone-unhandled-self-assignment]
+    // CHECK-MESSAGES: [[@LINE-1]]:17: warning: 'operator=()' does not handle self-assignment properly [bugprone-unhandled-self-assignment]
     setValue(object.getValue());
     return *this;
   }
@@ -781,7 +781,7 @@ private:
 class CustomSelfCheck {
 public:
   CustomSelfCheck &operator=(const CustomSelfCheck &object) {
-    // CHECK-MESSAGES: [[@LINE-1]]:20: warning: operator=() does not handle self-assignment properly [bugprone-unhandled-self-assignment]
+    // CHECK-MESSAGES: [[@LINE-1]]:20: warning: 'operator=()' does not handle self-assignment properly [bugprone-unhandled-self-assignment]
     if (index != object.index) {
       // ...
     }

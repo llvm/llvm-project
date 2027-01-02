@@ -2,7 +2,7 @@
 
 struct BadModifier {
   BadModifier& operator=(const BadModifier&) const;
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: operator=() should not be marked 'const'
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: 'operator=()' should not be marked 'const'
 };
 
 struct PR35468 {

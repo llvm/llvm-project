@@ -42,12 +42,12 @@ int abort(void);
 - (void)foo {
   int x = 0;
   NSAssert((++x) == 1, @"Ugh.");
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in NSAssert() condition discarded in release builds [bugprone-assert-side-effect]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in 'NSAssert()' condition discarded in release builds [bugprone-assert-side-effect]
 }
 @end
 
 void foo(void) {
   int x = 0;
   NSCAssert((++x) == 1, @"Ugh.");
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in NSCAssert() condition discarded in release builds [bugprone-assert-side-effect]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in 'NSCAssert()' condition discarded in release builds [bugprone-assert-side-effect]
 }

@@ -2,7 +2,7 @@
 
 template<typename T>
 struct A { A(T); };
-// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: single-argument constructors must be marked explicit
+// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: single-argument constructors must be marked 'explicit'
 
 void f() {
   A<int> a(0);

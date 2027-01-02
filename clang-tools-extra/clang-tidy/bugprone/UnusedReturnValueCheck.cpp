@@ -226,7 +226,7 @@ void UnusedReturnValueCheck::check(const MatchFinder::MatchResult &Result) {
       return;
 
     diag(Matched->getBeginLoc(),
-         "cast the expression to void to silence this warning",
+         "cast the expression to 'void' to silence this warning",
          DiagnosticIDs::Note);
   }
 }

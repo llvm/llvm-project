@@ -38,5 +38,5 @@ void TestWarnOnLargeLengthAndThreshold() {
 
 void TestStringNames() {
   custom::String cs1(nullptr);
-  // CHECK-MESSAGES: [[@LINE-1]]:18: warning: constructing string from nullptr is undefined behaviour [bugprone-string-constructor]
+  // CHECK-MESSAGES: [[@LINE-1]]:18: warning: constructing string from 'nullptr' is undefined behaviour [bugprone-string-constructor]
 }

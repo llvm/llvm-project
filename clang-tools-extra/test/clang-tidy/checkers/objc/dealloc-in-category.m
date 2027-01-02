@@ -26,7 +26,7 @@
 }
 
 - (void)dealloc {
-  // CHECK-MESSAGES: :[[@LINE-1]]:1: warning: category 'BarCategory' should not implement -dealloc [objc-dealloc-in-category]
+  // CHECK-MESSAGES: :[[@LINE-1]]:1: warning: category 'BarCategory' should not implement '-dealloc' [objc-dealloc-in-category]
 }
 @end
 

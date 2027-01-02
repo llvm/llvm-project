@@ -16,8 +16,8 @@
 #include "header1.h"
 // CHECK-NOT: warning:
 // CHECK-QUIET-NOT: warning:
-// CHECK2: header1.h:1:12: warning: single-argument constructors must be marked explicit
-// CHECK2-QUIET: header1.h:1:12: warning: single-argument constructors must be marked explicit
+// CHECK2: header1.h:1:12: warning: single-argument constructors must be marked 'explicit'
+// CHECK2-QUIET: header1.h:1:12: warning: single-argument constructors must be marked 'explicit'
 // CHECK3-NOT: warning:
 // CHECK3-QUIET-NOT: warning:
 // CHECK4: header1.h:1:12: warning: single-argument constructors

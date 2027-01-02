@@ -60,7 +60,7 @@ static constexpr StringRef AllowedVariadics[] = {
 };
 
 static constexpr StringRef VaArgWarningMessage =
-    "do not use va_arg to define c-style vararg functions; "
+    "do not use 'va_arg' to define c-style vararg functions; "
     "use variadic templates instead";
 
 namespace {
@@ -198,7 +198,7 @@ void ProTypeVarargCheck::check(const MatchFinder::MatchResult &Result) {
     const auto SR = Matched->getSourceRange();
     if (SR.isInvalid())
       return; // some implicitly generated builtins take va_list
-    diag(SR.getBegin(), "do not declare variables of type va_list; "
+    diag(SR.getBegin(), "do not declare variables of type 'va_list'; "
                         "use variadic templates instead");
   }
 }

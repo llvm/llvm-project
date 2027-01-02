@@ -73,9 +73,10 @@ void ProBoundsArrayToPointerDecayCheck::registerMatchers(MatchFinder *Finder) {
 void ProBoundsArrayToPointerDecayCheck::check(
     const MatchFinder::MatchResult &Result) {
   const auto *MatchedCast = Result.Nodes.getNodeAs<ImplicitCastExpr>("cast");
-  diag(MatchedCast->getExprLoc(), "do not implicitly decay an array into a "
-                                  "pointer; consider using gsl::array_view or "
-                                  "an explicit cast instead");
+  diag(MatchedCast->getExprLoc(),
+       "do not implicitly decay an array into a "
+       "pointer; consider using 'gsl::array_view' or "
+       "an explicit cast instead");
 }
 
 } // namespace clang::tidy::cppcoreguidelines

@@ -34,9 +34,10 @@ void ExplicitConstructorCheck::registerMatchers(MatchFinder *Finder) {
 
 void ExplicitConstructorCheck::check(const MatchFinder::MatchResult &Result) {
   constexpr char NoExpressionWarningMessage[] =
-      "%0 must be marked explicit to avoid unintentional implicit conversions";
+      "%0 must be marked 'explicit' to avoid unintentional implicit "
+      "conversions";
   constexpr char WithExpressionWarningMessage[] =
-      "%0 explicit expression evaluates to 'false'";
+      "%0 'explicit' expression evaluates to 'false'";
 
   if (const auto *Conversion =
           Result.Nodes.getNodeAs<CXXConversionDecl>("conversion")) {
@@ -96,7 +97,7 @@ void ExplicitConstructorCheck::check(const MatchFinder::MatchResult &Result) {
       ConstructorDescription = "initializer-list";
 
     const auto Diag = diag(Ctor->getLocation(),
-                           "%0 constructor should not be declared explicit")
+                           "%0 constructor should not be declared 'explicit'")
                       << ConstructorDescription;
     if (ExplicitTokenRange.isValid())
       Diag << FixItHint::CreateRemoval(ExplicitTokenRange);

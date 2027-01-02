@@ -6,16 +6,16 @@ __typeof(@"abc") getStr(void) {
 }
 void foo(void) {
   XCTAssertEqual(getStr(), @"abc");
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use XCTAssertEqualObjects for comparing objects
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use 'XCTAssertEqualObjects' for comparing objects
   // CHECK-FIXES: XCTAssertEqualObjects(getStr(), @"abc");
   XCTAssertEqual(@"abc", @"abc");
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use XCTAssertEqualObjects for comparing objects
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use 'XCTAssertEqualObjects' for comparing objects
   // CHECK-FIXES: XCTAssertEqualObjects(@"abc", @"abc");
   XCTAssertEqual(@"abc", getStr());
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use XCTAssertEqualObjects for comparing objects
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use 'XCTAssertEqualObjects' for comparing objects
   // CHECK-FIXES: XCTAssertEqualObjects(@"abc", getStr());
   XCTAssertEqual(getStr(), getStr());
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use XCTAssertEqualObjects for comparing objects
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: use 'XCTAssertEqualObjects' for comparing objects
   // CHECK-FIXES: XCTAssertEqualObjects(getStr(), getStr());
   // Primitive types should be ok
   XCTAssertEqual(123, 123);

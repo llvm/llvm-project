@@ -35,15 +35,15 @@ struct C {
 
 struct D {
   explicit(ConstFalse) D(int);
-  // CHECK-MESSAGES: :[[@LINE-1]]:24: warning: single-argument constructors explicit expression evaluates to 'false'
+  // CHECK-MESSAGES: :[[@LINE-1]]:24: warning: single-argument constructors 'explicit' expression evaluates to 'false'
   template <typename T>
   explicit(ConstFalse) D(T *);
-  // CHECK-MESSAGES: :[[@LINE-1]]:24: warning: single-argument constructors explicit expression evaluates to 'false'
+  // CHECK-MESSAGES: :[[@LINE-1]]:24: warning: single-argument constructors 'explicit' expression evaluates to 'false'
   explicit(ConstFalse) operator bool() const;
-  // CHECK-MESSAGES: :[[@LINE-1]]:24: warning: 'operator bool' explicit expression evaluates to 'false'
+  // CHECK-MESSAGES: :[[@LINE-1]]:24: warning: 'operator bool' 'explicit' expression evaluates to 'false'
   template <typename T>
   explicit(ConstFalse) operator T *() const;
-  // CHECK-MESSAGES: :[[@LINE-1]]:24: warning: 'operator type-parameter-0-0 *' explicit expression evaluates to 'false'
+  // CHECK-MESSAGES: :[[@LINE-1]]:24: warning: 'operator type-parameter-0-0 *' 'explicit' expression evaluates to 'false'
 };
 
 template <typename>
@@ -67,9 +67,9 @@ struct G {
 template <typename>
 struct H {
   explicit(ConstFalse) H(int);
-  // CHECK-MESSAGES: :[[@LINE-1]]:24: warning: single-argument constructors explicit expression evaluates to 'false'
+  // CHECK-MESSAGES: :[[@LINE-1]]:24: warning: single-argument constructors 'explicit' expression evaluates to 'false'
   explicit(ConstFalse) operator bool() const;
-  // CHECK-MESSAGES: :[[@LINE-1]]:24: warning: 'operator bool' explicit expression evaluates to 'false'
+  // CHECK-MESSAGES: :[[@LINE-1]]:24: warning: 'operator bool' 'explicit' expression evaluates to 'false'
 };
 
 template <int Val>

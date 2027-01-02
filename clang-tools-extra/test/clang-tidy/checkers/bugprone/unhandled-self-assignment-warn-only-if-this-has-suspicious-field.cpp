@@ -6,7 +6,7 @@
 class PtrField {
 public:
   PtrField &operator=(const PtrField &object) {
-    // CHECK-MESSAGES: [[@LINE-1]]:13: warning: operator=() does not handle self-assignment properly [bugprone-unhandled-self-assignment]
+    // CHECK-MESSAGES: [[@LINE-1]]:13: warning: 'operator=()' does not handle self-assignment properly [bugprone-unhandled-self-assignment]
     return *this;
   }
 
@@ -18,7 +18,7 @@ private:
 class TrivialFields {
 public:
   TrivialFields &operator=(const TrivialFields &object) {
-    // CHECK-MESSAGES: [[@LINE-1]]:18: warning: operator=() does not handle self-assignment properly [bugprone-unhandled-self-assignment]
+    // CHECK-MESSAGES: [[@LINE-1]]:18: warning: 'operator=()' does not handle self-assignment properly [bugprone-unhandled-self-assignment]
     return *this;
   }
 
@@ -34,7 +34,7 @@ private:
 class ClassWithoutFields {
 public:
   ClassWithoutFields &operator=(const ClassWithoutFields &object) {
-    // CHECK-MESSAGES: [[@LINE-1]]:23: warning: operator=() does not handle self-assignment properly [bugprone-unhandled-self-assignment]
+    // CHECK-MESSAGES: [[@LINE-1]]:23: warning: 'operator=()' does not handle self-assignment properly [bugprone-unhandled-self-assignment]
     return *this;
   }
 };

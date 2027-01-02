@@ -10,10 +10,10 @@ void OSSpinlockUnlock(OSSpinLock *l);
 - (void)f {
     int i = 1;
     OSSpinlockLock(&i);
-    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: use os_unfair_lock_lock() or dispatch queue APIs instead of the deprecated OSSpinLock [darwin-avoid-spinlock]
+    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: use 'os_unfair_lock_lock()' or dispatch queue APIs instead of the deprecated 'OSSpinLock' [darwin-avoid-spinlock]
     OSSpinlockTry(&i);
-    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: use os_unfair_lock_lock() or dispatch queue APIs instead of the deprecated OSSpinLock [darwin-avoid-spinlock]
+    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: use 'os_unfair_lock_lock()' or dispatch queue APIs instead of the deprecated 'OSSpinLock' [darwin-avoid-spinlock]
     OSSpinlockUnlock(&i);
-    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: use os_unfair_lock_lock() or dispatch queue APIs instead of the deprecated OSSpinLock [darwin-avoid-spinlock]
+    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: use 'os_unfair_lock_lock()' or dispatch queue APIs instead of the deprecated 'OSSpinLock' [darwin-avoid-spinlock]
 }
 @end

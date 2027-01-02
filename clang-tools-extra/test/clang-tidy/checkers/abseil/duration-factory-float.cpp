@@ -6,26 +6,26 @@ void ConvertFloatTest() {
   absl::Duration d;
 
   d = absl::Seconds(60.0);
-  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of absl::Seconds [abseil-duration-factory-float]
+  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of 'absl::Seconds' [abseil-duration-factory-float]
   // CHECK-FIXES: d = absl::Seconds(60);
   d = absl::Minutes(300.0);
-  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of absl::Minutes [abseil-duration-factory-float]
+  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of 'absl::Minutes' [abseil-duration-factory-float]
   // CHECK-FIXES: d = absl::Minutes(300);
 
   d = absl::Milliseconds(1e2);
-  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of absl::Milliseconds [abseil-duration-factory-float]
+  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of 'absl::Milliseconds' [abseil-duration-factory-float]
   // CHECK-FIXES: d = absl::Milliseconds(100);
   d = absl::Seconds(3.0f);
-  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of absl::Seconds [abseil-duration-factory-float]
+  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of 'absl::Seconds' [abseil-duration-factory-float]
   // CHECK-FIXES: d = absl::Seconds(3);
   d = absl::Seconds(3.);
-  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of absl::Seconds [abseil-duration-factory-float]
+  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of 'absl::Seconds' [abseil-duration-factory-float]
   // CHECK-FIXES: d = absl::Seconds(3);
   d = absl::Seconds(0x3.p0);
-  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of absl::Seconds [abseil-duration-factory-float]
+  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of 'absl::Seconds' [abseil-duration-factory-float]
   // CHECK-FIXES: d = absl::Seconds(3);
   d = absl::Seconds(0x3.p1);
-  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of absl::Seconds [abseil-duration-factory-float]
+  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of 'absl::Seconds' [abseil-duration-factory-float]
   // CHECK-FIXES: d = absl::Seconds(6);
 
 
@@ -64,7 +64,7 @@ void InTemplate() {
   // ^ No replacement here.
 
   d = absl::Minutes(1.0);  // 2
-  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of absl::Minutes [abseil-duration-factory-float]
+  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of 'absl::Minutes' [abseil-duration-factory-float]
   // CHECK-FIXES: d = absl::Minutes(1);  // 2
 }
 
@@ -77,27 +77,27 @@ void ConvertCastTest() {
   absl::Duration d;
 
   d = absl::Seconds(static_cast<double>(5));
-  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of absl::Seconds [abseil-duration-factory-float]
+  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of 'absl::Seconds' [abseil-duration-factory-float]
   // CHECK-FIXES: d = absl::Seconds(5);
 
   d = absl::Minutes(static_cast<float>(5));
-  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of absl::Minutes [abseil-duration-factory-float]
+  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of 'absl::Minutes' [abseil-duration-factory-float]
   // CHECK-FIXES: d = absl::Minutes(5);
 
   d = absl::Seconds((double) 5);
-  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of absl::Seconds [abseil-duration-factory-float]
+  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of 'absl::Seconds' [abseil-duration-factory-float]
   // CHECK-FIXES: d = absl::Seconds(5);
 
   d = absl::Minutes((float) 5);
-  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of absl::Minutes [abseil-duration-factory-float]
+  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of 'absl::Minutes' [abseil-duration-factory-float]
   // CHECK-FIXES: d = absl::Minutes(5);
 
   d = absl::Seconds(double(5));
-  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of absl::Seconds [abseil-duration-factory-float]
+  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of 'absl::Seconds' [abseil-duration-factory-float]
   // CHECK-FIXES: d = absl::Seconds(5);
 
   d = absl::Minutes(float(5));
-  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of absl::Minutes [abseil-duration-factory-float]
+  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: use the integer version of 'absl::Minutes' [abseil-duration-factory-float]
   // CHECK-FIXES: d = absl::Minutes(5);
 
   // This should not be flagged

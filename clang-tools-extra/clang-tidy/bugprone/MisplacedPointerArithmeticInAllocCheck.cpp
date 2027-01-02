@@ -91,7 +91,7 @@ void MisplacedPointerArithmeticInAllocCheck::check(
       PtrArith->getEndLoc(), 0, *Result.SourceManager, getLangOpts());
 
   diag(PtrArith->getBeginLoc(),
-       "arithmetic operation is applied to the result of %0() instead of its "
+       "arithmetic operation is applied to the result of '%0()' instead of its "
        "size-like argument")
       << CallName << FixItHint::CreateRemoval(OldRParen)
       << FixItHint::CreateInsertion(NewRParen, RParen);

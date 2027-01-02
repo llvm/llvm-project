@@ -100,7 +100,7 @@ void StringViewConversionsCheck::check(const MatchFinder::MatchResult &Result) {
   if (IsCStrPattern && CStrCall) {
     // Handle std::string(sv).c_str() or std::string(sv).data() pattern
     diag(RedundantExpr->getBeginLoc(),
-         "redundant conversion to %0 and calling .%1() and then back to %2")
+         "redundant conversion to %0 and calling '.%1()' and then back to %2")
         << CStrCall->getImplicitObjectArgument()->getType() << MethodName
         << StringView->getType() << FixRedundantConversion;
   } else {

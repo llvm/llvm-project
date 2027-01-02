@@ -257,7 +257,7 @@ void MakeMemberFunctionConstCheck::check(
   const auto *Declaration = Definition->getCanonicalDecl();
 
   const auto Diag =
-      diag(Definition->getLocation(), "method %0 can be made const")
+      diag(Definition->getLocation(), "method %0 can be made 'const'")
       << Definition
       << FixItHint::CreateInsertion(getConstInsertionPoint(Definition),
                                     " const");

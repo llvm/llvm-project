@@ -9,7 +9,7 @@ extern "C" FILE *open(const char *filename, const char *mode, ...);
 
 void f() {
   fopen("filename", "r");
-  // CHECK-MESSAGES: :[[@LINE-1]]:21: warning: use 'fopen' mode 'e' to set O_CLOEXEC [android-cloexec-fopen]
+  // CHECK-MESSAGES: :[[@LINE-1]]:21: warning: use 'fopen' mode 'e' to set 'O_CLOEXEC' [android-cloexec-fopen]
   // CHECK-FIXES: fopen("filename", "re");
 
   fopen("filename", FILE_OPEN_RO);

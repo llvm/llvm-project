@@ -42,12 +42,12 @@ static StringRef trySuggestPpc(StringRef Name) {
 
   return llvm::StringSwitch<StringRef>(Name)
       // [simd.alg]
-      .Case("max", "$std::max")
-      .Case("min", "$std::min")
+      .Case("max", "'$std::max'")
+      .Case("min", "'$std::min'")
       // [simd.binary]
-      .Case("add", "operator+ on $simd objects")
-      .Case("sub", "operator- on $simd objects")
-      .Case("mul", "operator* on $simd objects")
+      .Case("add", "'operator+' on '$simd' objects")
+      .Case("sub", "'operator-' on '$simd' objects")
+      .Case("mul", "'operator*' on '$simd' objects")
       .Default({});
 }
 
@@ -58,17 +58,17 @@ static StringRef trySuggestX86(StringRef Name) {
 
   // [simd.alg]
   if (Name.starts_with("max_"))
-    return "$simd::max";
+    return "'$simd::max'";
   if (Name.starts_with("min_"))
-    return "$simd::min";
+    return "'$simd::min'";
 
   // [simd.binary]
   if (Name.starts_with("add_"))
-    return "operator+ on $simd objects";
+    return "'operator+' on '$simd' objects";
   if (Name.starts_with("sub_"))
-    return "operator- on $simd objects";
+    return "'operator-' on '$simd' objects";
   if (Name.starts_with("mul_"))
-    return "operator* on $simd objects";
+    return "'operator*' on '$simd' objects";
 
   return {};
 }

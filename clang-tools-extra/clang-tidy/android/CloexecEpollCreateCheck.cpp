@@ -21,9 +21,9 @@ void CloexecEpollCreateCheck::registerMatchers(MatchFinder *Finder) {
 
 void CloexecEpollCreateCheck::check(const MatchFinder::MatchResult &Result) {
   replaceFunc(Result,
-              "prefer epoll_create() to epoll_create1() "
-              "because epoll_create1() allows "
-              "EPOLL_CLOEXEC",
+              "prefer 'epoll_create()' to 'epoll_create1()' "
+              "because 'epoll_create1()' allows "
+              "'EPOLL_CLOEXEC'",
               "epoll_create1(EPOLL_CLOEXEC)");
 }
 

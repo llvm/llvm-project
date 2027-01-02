@@ -18,7 +18,7 @@ size_t s();
 void f() {
   int a[5];
   pointerfun(a);
-  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: do not implicitly decay an array into a pointer; consider using gsl::array_view or an explicit cast instead [cppcoreguidelines-pro-bounds-array-to-pointer-decay]
+  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: do not implicitly decay an array into a pointer; consider using 'gsl::array_view' or an explicit cast instead [cppcoreguidelines-pro-bounds-array-to-pointer-decay]
   pointerfun((int *)a); // OK, explicit cast
   arrayfun(a);
   // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: do not implicitly decay an array into a pointer

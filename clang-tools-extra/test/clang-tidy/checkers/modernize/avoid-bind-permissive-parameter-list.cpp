@@ -49,10 +49,10 @@ placeholder _1;
 
 void testLiteralParameters() {
   auto AAA = std::bind(add, 2, 2);
-  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: prefer a lambda to std::bind [modernize-avoid-bind]
+  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: prefer a lambda to 'std::bind' [modernize-avoid-bind]
   // CHECK-FIXES: auto AAA = [](auto && ...) { return add(2, 2); };
 
   auto BBB = std::bind(add, _1, 2);
-  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: prefer a lambda to std::bind [modernize-avoid-bind]
+  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: prefer a lambda to 'std::bind' [modernize-avoid-bind]
   // CHECK-FIXES: auto BBB = [](auto && PH1, auto && ...) { return add(std::forward<decltype(PH1)>(PH1), 2); };
 }

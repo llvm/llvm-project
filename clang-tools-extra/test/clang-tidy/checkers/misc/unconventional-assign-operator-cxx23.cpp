@@ -2,7 +2,7 @@
 
 struct BadArgument {
   BadArgument &operator=(this BadArgument& self, BadArgument &);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: operator=() should take 'BadArgument const&', 'BadArgument&&' or 'BadArgument'
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: 'operator=()' should take 'BadArgument const&', 'BadArgument&&' or 'BadArgument'
 };
 
 struct GoodArgument {

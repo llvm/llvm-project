@@ -222,7 +222,7 @@ void AvoidCStyleCastCheck::check(const MatchFinder::MatchResult &Result) {
     Diag << FixItHint::CreateReplacement(ReplaceRange, CastText);
   };
   const auto ReplaceWithNamedCast = [&](StringRef CastType) {
-    Diag << CastType;
+    Diag << ("'" + CastType + "'").str();
     ReplaceWithCast((CastType + "<" + DestTypeString + ">").str());
   };
   const auto ReplaceWithConstructorCall = [&]() {
@@ -247,7 +247,7 @@ void AvoidCStyleCastCheck::check(const MatchFinder::MatchResult &Result) {
       return;
     }
     if (SourceType == DestType) {
-      Diag << "static_cast (if needed, the cast may be redundant)";
+      Diag << "'static_cast' (if needed, the cast may be redundant)";
       ReplaceWithCast(("static_cast<" + DestTypeString + ">").str());
       return;
     }
@@ -307,7 +307,7 @@ void AvoidCStyleCastCheck::check(const MatchFinder::MatchResult &Result) {
     break;
   }
 
-  Diag << "static_cast/const_cast/reinterpret_cast";
+  Diag << "'static_cast'/'const_cast'/'reinterpret_cast'";
 }
 
 } // namespace clang::tidy::modernize

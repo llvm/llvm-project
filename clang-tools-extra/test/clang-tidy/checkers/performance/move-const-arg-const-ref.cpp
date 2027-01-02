@@ -15,7 +15,7 @@ void g() {
   // Some basic test to ensure that other warnings from
   // performance-move-const-arg are still working and enabled.
   f(std::move(obj));
-  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: std::move of the variable 'obj' of the trivially-copyable type 'TriviallyCopyable' has no effect; remove std::move() [performance-move-const-arg]
+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: 'std::move' of the variable 'obj' of the trivially-copyable type 'TriviallyCopyable' has no effect; remove 'std::move()' [performance-move-const-arg]
   // CHECK-FIXES: f(obj);
 }
 

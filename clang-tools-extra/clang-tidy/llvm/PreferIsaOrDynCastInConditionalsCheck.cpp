@@ -71,15 +71,16 @@ void PreferIsaOrDynCastInConditionalsCheck::check(
   const SourceLocation EndLoc = Callee->getNameInfo().getEndLoc();
 
   if (Result.Nodes.getNodeAs<VarDecl>("var")) {
-    diag(StartLoc,
-         "cast<> in conditional will assert rather than return a null pointer")
+    diag(
+        StartLoc,
+        "'cast<>' in conditional will assert rather than return a null pointer")
         << FixItHint::CreateReplacement(SourceRange(StartLoc, EndLoc),
                                         "dyn_cast");
   } else if (Result.Nodes.getNodeAs<CallExpr>("cond")) {
     StringRef Message =
-        "cast<> in conditional will assert rather than return a null pointer";
+        "'cast<>' in conditional will assert rather than return a null pointer";
     if (Callee->getDecl()->getName() == "dyn_cast")
-      Message = "return value from dyn_cast<> not used";
+      Message = "return value from 'dyn_cast<>' not used";
 
     diag(StartLoc, Message)
         << FixItHint::CreateReplacement(SourceRange(StartLoc, EndLoc), "isa");
@@ -112,8 +113,8 @@ void PreferIsaOrDynCastInConditionalsCheck::check(
         GetText(SourceRange(Callee->getLAngleLoc(), RHS->getEndLoc())));
 
     diag(LHS->getBeginLoc(),
-         "isa_and_nonnull<> is preferred over an explicit test for null "
-         "followed by calling isa<>")
+         "'isa_and_nonnull<>' is preferred over an explicit test for null "
+         "followed by calling 'isa<>'")
         << FixItHint::CreateReplacement(
                SourceRange(LHS->getBeginLoc(), RHS->getEndLoc()), Replacement);
   } else {

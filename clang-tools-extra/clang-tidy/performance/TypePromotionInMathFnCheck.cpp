@@ -178,7 +178,7 @@ void TypePromotionInMathFnCheck::check(const MatchFinder::MatchResult &Result) {
   }
 
   const auto Diag =
-      diag(Call->getExprLoc(), "call to '%0' promotes float to double")
+      diag(Call->getExprLoc(), "call to '%0' promotes 'float' to 'double'")
       << OldFnName
       << FixItHint::CreateReplacement(Call->getCallee()->getSourceRange(),
                                       NewFnName);

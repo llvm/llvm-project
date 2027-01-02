@@ -14,7 +14,7 @@ Examples:
 
 ```cpp
 std::string s;
-int a = 47 + sizeof(s); // warning: sizeof() doesn't return the size of the container. Did you mean .size()?
+int a = 47 + sizeof(s); // warning: 'sizeof()' doesn't return the size of the container. Did you mean '.size()'?
 
 int b = sizeof(std::string); // no warning, probably intended.
 

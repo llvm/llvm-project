@@ -5,4 +5,4 @@
 #include "not_real.h"
 
 X *ptr = 0;
-// CHECK: warning: use nullptr [modernize-use-nullptr]
+// CHECK: warning: use 'nullptr' [modernize-use-nullptr]

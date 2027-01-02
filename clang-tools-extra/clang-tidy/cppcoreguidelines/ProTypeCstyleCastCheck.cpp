@@ -67,7 +67,7 @@ void ProTypeCstyleCastCheck::check(const MatchFinder::MatchResult &Result) {
       const auto DiagBuilder = diag(
           MatchedCast->getBeginLoc(),
           "do not use C-style cast to downcast from a base to a derived class; "
-          "use dynamic_cast instead");
+          "use 'dynamic_cast' instead");
 
       const Expr *SubExpr =
           MatchedCast->getSubExprAsWritten()->IgnoreImpCasts();

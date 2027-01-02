@@ -39,10 +39,10 @@ void DispatchOnceNonstaticCheck::check(const MatchFinder::MatchResult &Result) {
       // Catch function/method parameters, as any dispatch_once_t should be
       // passed by pointer instead.
       diag(PD->getTypeSpecStartLoc(),
-           "dispatch_once_t variables must have static or global storage "
+           "'dispatch_once_t' variables must have static or global storage "
            "duration; function parameters should be pointer references");
     } else {
-      diag(VD->getTypeSpecStartLoc(), "dispatch_once_t variables must have "
+      diag(VD->getTypeSpecStartLoc(), "'dispatch_once_t' variables must have "
                                       "static or global storage duration")
           << FixItHint::CreateInsertion(VD->getTypeSpecStartLoc(), "static ");
     }
@@ -50,7 +50,7 @@ void DispatchOnceNonstaticCheck::check(const MatchFinder::MatchResult &Result) {
 
   if (const auto *D = Result.Nodes.getNodeAs<ObjCIvarDecl>("ivar")) {
     diag(D->getTypeSpecStartLoc(),
-         "dispatch_once_t variables must have static or global storage "
+         "'dispatch_once_t' variables must have static or global storage "
          "duration and cannot be Objective-C instance variables");
   }
 }

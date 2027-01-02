@@ -5,7 +5,7 @@ int nonrand(void);
 
 int cTest(void) {
   int i = rand();
-  // CHECK-MESSAGES: :[[@LINE-1]]:11: warning: rand() has limited randomness [misc-predictable-rand]
+  // CHECK-MESSAGES: :[[@LINE-1]]:11: warning: 'rand()' has limited randomness [misc-predictable-rand]
 
   int k = nonrand();
 

@@ -58,7 +58,7 @@ public:
 };
 
 void OverloadedAutoLambdaTest::CallFunVar() {
-  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: method 'CallFunVar' can be made static [readability-convert-member-functions-to-static]
+  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: method 'CallFunVar' can be made 'static' [readability-convert-member-functions-to-static]
   auto fun = [&](auto a) {
     var(a);
   };
@@ -77,7 +77,7 @@ void OverloadedAutoLambdaTest::LambdaUsesThis2(int a) {
 }
 
 void OverloadedAutoLambdaTest::LambdaNoThis1(int a) {
-  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: method 'LambdaNoThis1' can be made static [readability-convert-member-functions-to-static]
+  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: method 'LambdaNoThis1' can be made 'static' [readability-convert-member-functions-to-static]
   OverloadedAutoLambdaTest f;
   auto fun = [&](auto b) {
     f.OverloadedMethod(b);
@@ -95,7 +95,7 @@ void OverloadedAutoLambdaTest::LambdaUsesThis3(int a) {
 }
 
 void OverloadedAutoLambdaTest::LambdaNoThis2(int a) {
-  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: method 'LambdaNoThis2' can be made static [readability-convert-member-functions-to-static]
+  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: method 'LambdaNoThis2' can be made 'static' [readability-convert-member-functions-to-static]
   OverloadedAutoLambdaTest g;
   auto fun1 = [&](auto a) {
     auto fun2 = [&](auto b) {
@@ -112,7 +112,7 @@ void OverloadedAutoLambdaTest::LambdaUsesThis4() {
 }
 
 void OverloadedAutoLambdaTest::LambdaNoThis3(int a) {
-  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: method 'LambdaNoThis3' can be made static [readability-convert-member-functions-to-static]
+  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: method 'LambdaNoThis3' can be made 'static' [readability-convert-member-functions-to-static]
   OverloadedAutoLambdaTest f;
   auto fun = [&](auto b) {
     f.OverloadedMethod(b);
@@ -120,7 +120,7 @@ void OverloadedAutoLambdaTest::LambdaNoThis3(int a) {
 }
 
 void OverloadedAutoLambdaTest::LambdaNoThis4(int a) {
-  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: method 'LambdaNoThis4' can be made static [readability-convert-member-functions-to-static]
+  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: method 'LambdaNoThis4' can be made 'static' [readability-convert-member-functions-to-static]
   BaseOverloadedAutoLambdaTest f;
   auto fun = [&](auto b) {
     f.BaseOverloadedMethod(b);
@@ -128,7 +128,7 @@ void OverloadedAutoLambdaTest::LambdaNoThis4(int a) {
 }
 
 void OverloadedAutoLambdaTest::LambdaNoThis5(int a) {
-  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: method 'LambdaNoThis5' can be made static [readability-convert-member-functions-to-static]
+  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: method 'LambdaNoThis5' can be made 'static' [readability-convert-member-functions-to-static]
   OverloadedAutoLambdaTest f;
   auto fun = [&](auto b) {
     f.BaseOverloadedMethod(b);

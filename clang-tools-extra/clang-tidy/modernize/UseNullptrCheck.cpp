@@ -117,7 +117,7 @@ static void replaceWithNullptr(ClangTidyCheck &Check, const SourceManager &SM,
   const SourceLocation PreviousLocation = StartLoc.getLocWithOffset(-1);
   const bool NeedsSpace =
       isAlphanumeric(*SM.getCharacterData(PreviousLocation));
-  Check.diag(Range.getBegin(), "use nullptr") << FixItHint::CreateReplacement(
+  Check.diag(Range.getBegin(), "use 'nullptr'") << FixItHint::CreateReplacement(
       Range, NeedsSpace ? " nullptr" : "nullptr");
 }
 
@@ -537,7 +537,7 @@ void UseNullptrCheck::storeOptions(ClangTidyOptions::OptionMap &Opts) {
 void UseNullptrCheck::check(const MatchFinder::MatchResult &Result) {
   if (const auto *MatchedTypeLoc =
           Result.Nodes.getNodeAs<TypeLoc>("matchDecltypeNullptr")) {
-    diag(MatchedTypeLoc->getBeginLoc(), "use std::nullptr_t instead")
+    diag(MatchedTypeLoc->getBeginLoc(), "use 'std::nullptr_t' instead")
         << IncludeInserter.createIncludeInsertion(
                Result.SourceManager->getFileID(MatchedTypeLoc->getBeginLoc()),
                "<cstddef>")

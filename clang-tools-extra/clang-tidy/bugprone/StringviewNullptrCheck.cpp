@@ -34,24 +34,24 @@ AST_MATCHER(VarDecl, isDirectInitialization) {
 } // namespace
 
 static RewriteRuleWith<std::string> stringviewNullptrCheckImpl() {
-  const auto ConstructionWarning =
-      cat("constructing basic_string_view from null is undefined; replace with "
-          "the default constructor");
+  const auto ConstructionWarning = cat(
+      "constructing 'basic_string_view' from null is undefined; replace with "
+      "the default constructor");
   const auto StaticCastWarning =
-      cat("casting to basic_string_view from null is undefined; replace with "
+      cat("casting to 'basic_string_view' from null is undefined; replace with "
           "the empty string");
   const auto ArgumentConstructionWarning =
-      cat("passing null as basic_string_view is undefined; replace with the "
+      cat("passing null as 'basic_string_view' is undefined; replace with the "
           "empty string");
   const auto AssignmentWarning =
-      cat("assignment to basic_string_view from null is undefined; replace "
+      cat("assignment to 'basic_string_view' from null is undefined; replace "
           "with the default constructor");
-  const auto RelativeComparisonWarning =
-      cat("comparing basic_string_view to null is undefined; replace with the "
-          "empty string");
-  const auto EqualityComparisonWarning =
-      cat("comparing basic_string_view to null is undefined; replace with the "
-          "emptiness query");
+  const auto RelativeComparisonWarning = cat(
+      "comparing 'basic_string_view' to null is undefined; replace with the "
+      "empty string");
+  const auto EqualityComparisonWarning = cat(
+      "comparing 'basic_string_view' to null is undefined; replace with the "
+      "emptiness query");
 
   // Matches declarations and expressions of type `basic_string_view`
   auto HasBasicStringViewType = hasType(hasUnqualifiedDesugaredType(recordType(

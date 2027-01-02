@@ -10,4 +10,4 @@ inline void demo() {}
 
 //--- main.cpp
 #include "sample"
-// CHECK-MESSAGES-CUSTOM: sample:1:13: warning: function 'demo' can be made static or moved into an anonymous namespace to enforce internal linkage
+// CHECK-MESSAGES-CUSTOM: sample:1:13: warning: function 'demo' can be made 'static' or moved into an anonymous namespace to enforce internal linkage

@@ -106,7 +106,7 @@ void DurationUnnecessaryConversionCheck::check(
         tooling::fixit::getText(*Arg, *Result.Context));
   }
   diag(OuterCall->getBeginLoc(),
-       "remove unnecessary absl::Duration conversions")
+       "remove unnecessary 'absl::Duration' conversions")
       << Hint;
 }
 

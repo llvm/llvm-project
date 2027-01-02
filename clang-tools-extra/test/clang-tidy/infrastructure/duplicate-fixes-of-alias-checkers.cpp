@@ -18,6 +18,6 @@ private:
 class Bar {
 public:
   Bar(int);
-  // CHECK-MESSAGES: warning: single-argument constructors must be marked explicit to avoid unintentional implicit conversions [cppcoreguidelines-explicit-constructor,misc-explicit-constructor]
+  // CHECK-MESSAGES: warning: single-argument constructors must be marked 'explicit' to avoid unintentional implicit conversions [cppcoreguidelines-explicit-constructor,misc-explicit-constructor]
   // CHECK-FIXES: explicit Bar(int);
 };

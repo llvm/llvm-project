@@ -331,7 +331,7 @@ void UseAutoCheck::replaceIterators(const DeclStmt *D, ASTContext *Context) {
 
   const SourceRange Range(
       V->getTypeSourceInfo()->getTypeLoc().getSourceRange());
-  diag(Range.getBegin(), "use auto when declaring iterators")
+  diag(Range.getBegin(), "use 'auto' when declaring iterators")
       << FixItHint::CreateReplacement(Range, "auto");
 }
 
@@ -446,7 +446,7 @@ void UseAutoCheck::check(const MatchFinder::MatchResult &Result) {
                  Result.Nodes.getNodeAs<DeclStmt>(DeclWithNewId)) {
     replaceExpr(
         Decl, Result.Context, [](const Expr *Expr) { return Expr->getType(); },
-        "use auto when initializing with new to avoid "
+        "use 'auto' when initializing with new to avoid "
         "duplicating the type name");
   } else if (const auto *Decl =
                  Result.Nodes.getNodeAs<DeclStmt>(DeclWithCastId)) {
@@ -455,7 +455,8 @@ void UseAutoCheck::check(const MatchFinder::MatchResult &Result) {
         [](const Expr *Expr) {
           return cast<ExplicitCastExpr>(Expr)->getTypeAsWritten();
         },
-        "use auto when initializing with a cast to avoid duplicating the type "
+        "use 'auto' when initializing with a cast to avoid duplicating the "
+        "type "
         "name");
   } else if (const auto *Decl =
                  Result.Nodes.getNodeAs<DeclStmt>(DeclWithTemplateCastId)) {
@@ -466,7 +467,8 @@ void UseAutoCheck::check(const MatchFinder::MatchResult &Result) {
               ->getDirectCallee()
               ->getReturnType();
         },
-        "use auto when initializing with a template cast to avoid duplicating "
+        "use 'auto' when initializing with a template cast to avoid "
+        "duplicating "
         "the type name");
   } else {
     llvm_unreachable("Bad Callback. No node provided.");

@@ -39,63 +39,63 @@ struct ThrowOnAnything {
 
 class A {
   A(A &&);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: move constructors should be marked noexcept [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: move constructors should be marked 'noexcept' [performance-noexcept-move-constructor]
   // CHECK-FIXES: A(A &&) noexcept ;
   A &operator=(A &&);
-  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: move assignment operators should be marked noexcept [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: move assignment operators should be marked 'noexcept' [performance-noexcept-move-constructor]
   // CHECK-FIXES: A &operator=(A &&) noexcept ;
 };
 
 struct B {
   static constexpr bool kFalse = false;
   B(B &&) noexcept(kFalse);
-  // CHECK-MESSAGES: :[[@LINE-1]]:20: warning: noexcept specifier on the move constructor evaluates to 'false' [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:20: warning: 'noexcept' specifier on the move constructor evaluates to 'false' [performance-noexcept-move-constructor]
   B &operator=(B &&) noexcept(kFalse);
-  // CHECK-MESSAGES: :[[@LINE-1]]:31: warning: noexcept specifier on the move assignment operator evaluates to 'false' [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:31: warning: 'noexcept' specifier on the move assignment operator evaluates to 'false' [performance-noexcept-move-constructor]
 };
 
 template <typename>
 struct C {
   C(C &&);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: move constructors should be marked noexcept [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: move constructors should be marked 'noexcept' [performance-noexcept-move-constructor]
   // CHECK-FIXES: C(C &&) noexcept ;
   C& operator=(C &&);
-  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: move assignment operators should be marked noexcept [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: move assignment operators should be marked 'noexcept' [performance-noexcept-move-constructor]
   // CHECK-FIXES: C& operator=(C &&) noexcept ;
 };
 
 struct D {
   static constexpr bool kFalse = false;
   D(D &&) noexcept(kFalse) = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:20: warning: noexcept specifier on the move constructor evaluates to 'false' [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:20: warning: 'noexcept' specifier on the move constructor evaluates to 'false' [performance-noexcept-move-constructor]
   D& operator=(D &&) noexcept(kFalse) = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:31: warning: noexcept specifier on the move assignment operator evaluates to 'false' [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:31: warning: 'noexcept' specifier on the move assignment operator evaluates to 'false' [performance-noexcept-move-constructor]
 };
 
 template <typename>
 struct E {
   static constexpr bool kFalse = false;
   E(E &&) noexcept(kFalse);
-  // CHECK-MESSAGES: :[[@LINE-1]]:20: warning: noexcept specifier on the move constructor evaluates to 'false' [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:20: warning: 'noexcept' specifier on the move constructor evaluates to 'false' [performance-noexcept-move-constructor]
   E& operator=(E &&) noexcept(kFalse);
-  // CHECK-MESSAGES: :[[@LINE-1]]:31: warning: noexcept specifier on the move assignment operator evaluates to 'false'
+  // CHECK-MESSAGES: :[[@LINE-1]]:31: warning: 'noexcept' specifier on the move assignment operator evaluates to 'false'
 };
 
 template <typename>
 struct F {
   static constexpr bool kFalse = false;
   F(F &&) noexcept(kFalse) = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:20: warning: noexcept specifier on the move constructor evaluates to 'false' [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:20: warning: 'noexcept' specifier on the move constructor evaluates to 'false' [performance-noexcept-move-constructor]
   F& operator=(F &&) noexcept(kFalse) = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:31: warning: noexcept specifier on the move assignment operator evaluates to 'false' [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:31: warning: 'noexcept' specifier on the move assignment operator evaluates to 'false' [performance-noexcept-move-constructor]
 };
 
 struct G {
   G(G &&) = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: move constructors should be marked noexcept [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: move constructors should be marked 'noexcept' [performance-noexcept-move-constructor]
   // CHECK-FIXES: G(G &&)  noexcept = default;
   G& operator=(G &&) = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: move assignment operators should be marked noexcept [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: move assignment operators should be marked 'noexcept' [performance-noexcept-move-constructor]
   // CHECK-FIXES: G& operator=(G &&)  noexcept = default;
 
   ThrowOnAnything field;
@@ -105,17 +105,17 @@ void throwing_function() noexcept(false) {}
 
 struct H {
   H(H &&) noexcept(noexcept(throwing_function()));
-  // CHECK-MESSAGES: :[[@LINE-1]]:20: warning: noexcept specifier on the move constructor evaluates to 'false' [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:20: warning: 'noexcept' specifier on the move constructor evaluates to 'false' [performance-noexcept-move-constructor]
   H &operator=(H &&) noexcept(noexcept(throwing_function()));
-  // CHECK-MESSAGES: :[[@LINE-1]]:31: warning: noexcept specifier on the move assignment operator evaluates to 'false' [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:31: warning: 'noexcept' specifier on the move assignment operator evaluates to 'false' [performance-noexcept-move-constructor]
 };
 
 template <typename>
 struct I {
   I(I &&) noexcept(noexcept(throwing_function()));
-  // CHECK-MESSAGES: :[[@LINE-1]]:20: warning: noexcept specifier on the move constructor evaluates to 'false' [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:20: warning: 'noexcept' specifier on the move constructor evaluates to 'false' [performance-noexcept-move-constructor]
   I &operator=(I &&) noexcept(noexcept(throwing_function()));
-  // CHECK-MESSAGES: :[[@LINE-1]]:31: warning: noexcept specifier on the move assignment operator evaluates to 'false' [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:31: warning: 'noexcept' specifier on the move assignment operator evaluates to 'false' [performance-noexcept-move-constructor]
 };
 
 template <typename T> struct TemplatedType {
@@ -128,17 +128,17 @@ template <> struct TemplatedType<int> {
 
 struct J {
   J(J &&) noexcept(noexcept(TemplatedType<double>::f()));
-  // CHECK-MESSAGES: :[[@LINE-1]]:20: warning: noexcept specifier on the move constructor evaluates to 'false' [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:20: warning: 'noexcept' specifier on the move constructor evaluates to 'false' [performance-noexcept-move-constructor]
   J &operator=(J &&) noexcept(noexcept(TemplatedType<double>::f()));
-  // CHECK-MESSAGES: :[[@LINE-1]]:31: warning: noexcept specifier on the move assignment operator evaluates to 'false' [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:31: warning: 'noexcept' specifier on the move assignment operator evaluates to 'false' [performance-noexcept-move-constructor]
 };
 
 struct K : public ThrowOnAnything {
   K(K &&) = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: move constructors should be marked noexcept [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: move constructors should be marked 'noexcept' [performance-noexcept-move-constructor]
   // CHECK-FIXES: K(K &&)  noexcept = default;
   K &operator=(K &&) = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: move assignment operators should be marked noexcept [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: move assignment operators should be marked 'noexcept' [performance-noexcept-move-constructor]
   // CHECK-FIXES: K &operator=(K &&)  noexcept = default;
 };
 
@@ -147,10 +147,10 @@ struct InheritFromThrowOnAnything : public ThrowOnAnything
 
 struct L {
   L(L &&) = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: move constructors should be marked noexcept [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: move constructors should be marked 'noexcept' [performance-noexcept-move-constructor]
   // CHECK-FIXES: L(L &&)  noexcept = default;
   L &operator=(L &&) = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: move assignment operators should be marked noexcept [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: move assignment operators should be marked 'noexcept' [performance-noexcept-move-constructor]
   // CHECK-FIXES: L &operator=(L &&)  noexcept = default;
 
   InheritFromThrowOnAnything IFF;
@@ -158,28 +158,28 @@ struct L {
 
 struct M : public InheritFromThrowOnAnything {
   M(M &&) = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: move constructors should be marked noexcept [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: move constructors should be marked 'noexcept' [performance-noexcept-move-constructor]
   // CHECK-FIXES: M(M &&)  noexcept = default;
   M &operator=(M &&) = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: move assignment operators should be marked noexcept [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: move assignment operators should be marked 'noexcept' [performance-noexcept-move-constructor]
   // CHECK-FIXES: M &operator=(M &&)  noexcept = default;
 };
 
 struct N : public IntWrapper, ThrowOnAnything {
   N(N &&) = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: move constructors should be marked noexcept [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: move constructors should be marked 'noexcept' [performance-noexcept-move-constructor]
   // CHECK-FIXES: N(N &&)  noexcept = default;
   N &operator=(N &&) = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: move assignment operators should be marked noexcept [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: move assignment operators should be marked 'noexcept' [performance-noexcept-move-constructor]
   // CHECK-FIXES: N &operator=(N &&)  noexcept = default;
 };
 
 struct O : virtual IntWrapper, ThrowOnAnything {
   O(O &&) = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: move constructors should be marked noexcept [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: move constructors should be marked 'noexcept' [performance-noexcept-move-constructor]
   // CHECK-FIXES: O(O &&)  noexcept = default;
   O &operator=(O &&) = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: move assignment operators should be marked noexcept [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: move assignment operators should be marked 'noexcept' [performance-noexcept-move-constructor]
   // CHECK-FIXES: O &operator=(O &&)  noexcept = default;
 };
 
@@ -187,10 +187,10 @@ struct P {
   P() = default;
 
   P(P &&) = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: move constructors should be marked noexcept [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: move constructors should be marked 'noexcept' [performance-noexcept-move-constructor]
   // CHECK-FIXES: P(P &&)  noexcept = default;
   P &operator=(P &&) = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: move assignment operators should be marked noexcept [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: move assignment operators should be marked 'noexcept' [performance-noexcept-move-constructor]
   // CHECK-FIXES: P &operator=(P &&)  noexcept = default;
 
   InheritFromThrowOnAnything IFF;
@@ -204,7 +204,7 @@ void p() {
 
 struct Q {
   Q &operator=(Q &&) = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: move assignment operators should be marked noexcept [performance-noexcept-move-constructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: move assignment operators should be marked 'noexcept' [performance-noexcept-move-constructor]
   // CHECK-FIXES: Q &operator=(Q &&)  noexcept = default;
 
   ThrowOnAnything additional_field[1];

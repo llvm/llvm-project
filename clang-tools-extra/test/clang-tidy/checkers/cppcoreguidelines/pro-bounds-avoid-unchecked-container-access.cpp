@@ -322,6 +322,7 @@ auto b23 = a[];
 // CHECK-FIXES-FUNC-EMPTY-ARGS-CXX-23: auto b23 = g(a);
 // CHECK-MESSAGES-FUNC-EMPTY-ARGS-EMPTY-CXX-23: :[[@LINE-5]]:13: warning: possibly unsafe 'operator[]' [cppcoreguidelines-pro-bounds-avoid-unchecked-container-access] 
 // CHECK-MESSAGES-FUNC-EMPTY-ARGS-EMPTY-CXX-23-NOT: :[[@LINE-6]]:{{.*}}: note: FIX-IT applied suggested code changes 
+// CHECK-MESSAGES-FUNC-EMPTY-ARGS-CXX-23: :[[@LINE-7]]:13: warning: possibly unsafe 'operator[]', use safe function 'g()' instead [cppcoreguidelines-pro-bounds-avoid-unchecked-container-access]
 
 auto fa23 = (&a)->operator[]();
 // CHECK-MESSAGES-DEFAULT-CXX-23: :[[@LINE-1]]:13: warning: possibly unsafe 'operator[]', consider bounds-safe alternatives [cppcoreguidelines-pro-bounds-avoid-unchecked-container-access]
@@ -330,6 +331,7 @@ auto fa23 = (&a)->operator[]();
 // CHECK-FIXES-FUNC-EMPTY-ARGS-CXX-23: auto fa23 = g(*(&a));
 // CHECK-MESSAGES-FUNC-EMPTY-ARGS-EMPTY-CXX-23: :[[@LINE-5]]:13: warning: possibly unsafe 'operator[]' [cppcoreguidelines-pro-bounds-avoid-unchecked-container-access] 
 // CHECK-MESSAGES-FUNC-EMPTY-ARGS-EMPTY-CXX-23-NOT: :[[@LINE-6]]:{{.*}}: note: FIX-IT applied suggested code changes 
+// CHECK-MESSAGES-FUNC-EMPTY-ARGS-CXX-23: :[[@LINE-7]]:13: warning: possibly unsafe 'operator[]', use safe function 'g()' instead [cppcoreguidelines-pro-bounds-avoid-unchecked-container-access]
 
 auto fd23 = a.operator[]();
 // CHECK-MESSAGES-DEFAULT-CXX-23: :[[@LINE-1]]:13: warning: possibly unsafe 'operator[]', consider bounds-safe alternatives [cppcoreguidelines-pro-bounds-avoid-unchecked-container-access]
@@ -338,4 +340,5 @@ auto fd23 = a.operator[]();
 // CHECK-FIXES-FUNC-EMPTY-ARGS-CXX-23: auto fd23 = g(a);
 // CHECK-MESSAGES-FUNC-EMPTY-ARGS-EMPTY-CXX-23: :[[@LINE-5]]:13: warning: possibly unsafe 'operator[]' [cppcoreguidelines-pro-bounds-avoid-unchecked-container-access] 
 // CHECK-MESSAGES-FUNC-EMPTY-ARGS-EMPTY-CXX-23-NOT: :[[@LINE-6]]:{{.*}}: note: FIX-IT applied suggested code changes 
+// CHECK-MESSAGES-FUNC-EMPTY-ARGS-CXX-23: :[[@LINE-7]]:13: warning: possibly unsafe 'operator[]', use safe function 'g()' instead [cppcoreguidelines-pro-bounds-avoid-unchecked-container-access]
 #endif

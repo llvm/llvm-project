@@ -42,8 +42,8 @@ void ProTypeStaticCastDowncastCheck::check(
 
   if (SourceDecl->isPolymorphic()) {
     diag(MatchedCast->getOperatorLoc(),
-         "do not use static_cast to downcast from a base to a derived class; "
-         "use dynamic_cast instead")
+         "do not use 'static_cast' to downcast from a base to a derived class; "
+         "use 'dynamic_cast' instead")
         << FixItHint::CreateReplacement(MatchedCast->getOperatorLoc(),
                                         "dynamic_cast");
     return;
@@ -53,7 +53,7 @@ void ProTypeStaticCastDowncastCheck::check(
     return;
 
   diag(MatchedCast->getOperatorLoc(),
-       "do not use static_cast to downcast from a base to a derived class");
+       "do not use 'static_cast' to downcast from a base to a derived class");
 }
 
 } // namespace clang::tidy::cppcoreguidelines

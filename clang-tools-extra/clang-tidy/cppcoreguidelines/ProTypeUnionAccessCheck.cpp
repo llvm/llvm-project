@@ -25,8 +25,9 @@ void ProTypeUnionAccessCheck::check(const MatchFinder::MatchResult &Result) {
   SourceLocation Loc = Matched->getMemberLoc();
   if (Loc.isInvalid())
     Loc = Matched->getBeginLoc();
-  diag(Loc, "do not access members of unions; consider using (boost::)variant "
-            "instead");
+  diag(Loc,
+       "do not access members of unions; consider using '(boost::)variant' "
+       "instead");
 }
 
 } // namespace clang::tidy::cppcoreguidelines

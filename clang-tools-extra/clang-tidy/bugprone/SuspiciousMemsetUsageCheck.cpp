@@ -62,7 +62,7 @@ void SuspiciousMemsetUsageCheck::check(const MatchFinder::MatchResult &Result) {
 
     const SourceRange CharRange = CharZeroFill->getSourceRange();
     const auto Diag =
-        diag(CharZeroFill->getBeginLoc(), "memset fill value is char '0', "
+        diag(CharZeroFill->getBeginLoc(), "'memset' fill value is char '0', "
                                           "potentially mistaken for int 0");
 
     // Only suggest a fix if no macros are involved.
@@ -84,7 +84,7 @@ void SuspiciousMemsetUsageCheck::check(const MatchFinder::MatchResult &Result) {
     if (NumValue >= 0 && NumValue <= UCharMax)
       return;
 
-    diag(NumFill->getBeginLoc(), "memset fill value is out of unsigned "
+    diag(NumFill->getBeginLoc(), "'memset' fill value is out of unsigned "
                                  "character range, gets truncated");
   } else if (const auto *Call = Result.Nodes.getNodeAs<CallExpr>("call")) {
     // Case 3: byte_count of memset() is zero. This is most likely an
@@ -115,7 +115,7 @@ void SuspiciousMemsetUsageCheck::check(const MatchFinder::MatchResult &Result) {
     // either not known or known to be a positive integer. Emit a warning
     // and fix-its to swap the arguments.
     const auto D = diag(Call->getBeginLoc(),
-                        "memset of size zero, potentially swapped arguments");
+                        "'memset' of size zero, potentially swapped arguments");
     const StringRef RHSString =
         tooling::fixit::getText(*ByteCount, *Result.Context);
     const StringRef LHSString =

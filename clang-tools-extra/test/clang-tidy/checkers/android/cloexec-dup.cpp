@@ -3,7 +3,7 @@
 extern "C" int dup(int oldfd);
 void f() {
   dup(1);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: prefer fcntl() to dup() because fcntl() allows F_DUPFD_CLOEXEC [android-cloexec-dup]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: prefer 'fcntl()' to 'dup()' because 'fcntl()' allows 'F_DUPFD_CLOEXEC' [android-cloexec-dup]
   // CHECK-FIXES: fcntl(1, F_DUPFD_CLOEXEC);
   int oldfd = 0;
   dup(oldfd);

@@ -181,9 +181,9 @@ void UseInternalLinkageCheck::registerMatchers(MatchFinder *Finder) {
         this);
 }
 
-static constexpr StringRef Message =
-    "%0 %1 can be made static %select{|or moved into an anonymous namespace }2"
-    "to enforce internal linkage";
+static constexpr StringRef Message = "%0 %1 can be made 'static' %select{|or "
+                                     "moved into an anonymous namespace }2"
+                                     "to enforce internal linkage";
 
 void UseInternalLinkageCheck::check(const MatchFinder::MatchResult &Result) {
   if (const auto *FD = Result.Nodes.getNodeAs<FunctionDecl>("fn")) {

@@ -20,7 +20,7 @@ namespace clang::tidy::abseil {
 
 static RewriteRuleWith<std::string> cleanupCtadCheckImpl() {
   const auto WarningMessage =
-      cat("prefer absl::Cleanup's class template argument "
+      cat("prefer 'absl::Cleanup' class template argument "
           "deduction pattern in C++17 and higher");
 
   return makeRule(

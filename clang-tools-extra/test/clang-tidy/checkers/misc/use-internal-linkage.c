@@ -5,7 +5,7 @@
 #include "func.h"
 
 void func(void) {}
-// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: function 'func' can be made static to enforce internal linkage
+// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: function 'func' can be made 'static' to enforce internal linkage
 // CHECK-FIXES: static void func(void) {}
 
 void func_header(void) {}
@@ -18,11 +18,11 @@ int main(void) {}
 #include "var.h"
 
 int global;
-// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: variable 'global' can be made static to enforce internal linkage
+// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: variable 'global' can be made 'static' to enforce internal linkage
 // CHECK-FIXES: static int global;
 
 const int const_global = 123;
-// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: variable 'const_global' can be made static to enforce internal linkage
+// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: variable 'const_global' can be made 'static' to enforce internal linkage
 // CHECK-FIXES: static const int const_global = 123;
 
 int global_header;

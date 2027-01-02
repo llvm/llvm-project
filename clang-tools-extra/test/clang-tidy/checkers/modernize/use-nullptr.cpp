@@ -79,7 +79,7 @@ void test_macro_expansion3() {
 void test_macro_expansion4() {
 #define MY_NULL NULL
   int *p = MY_NULL;
-  // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: use nullptr [modernize-use-nullptr]
+  // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: use 'nullptr' [modernize-use-nullptr]
   // CHECK-FIXES: int *p = nullptr;
 #undef MY_NULL
 }
@@ -90,14 +90,14 @@ template <typename T> struct pear {
   // because in this test NULL is defined as 0, but real library implementations
   // it is often defined as __null and the check will catch it.)
   void f() { x = __null; }
-  // CHECK-MESSAGES: :[[@LINE-1]]:18: warning: use nullptr [modernize-use-nullptr]
+  // CHECK-MESSAGES: :[[@LINE-1]]:18: warning: use 'nullptr' [modernize-use-nullptr]
   // CHECK-FIXES: void f() { x = nullptr; }
 
   // But if you say 0, we allow the possibility that T can be used with integral
   // and pointer types, and "0" is an acceptable initializer (even if "{}" might
   // be even better).
   void g() { y = 0; }
-  // CHECK-MESSAGES-NOT: :[[@LINE-1]] warning: use nullptr
+  // CHECK-MESSAGES-NOT: :[[@LINE-1]] warning: use 'nullptr'
 
   T x;
   T y;
@@ -115,27 +115,27 @@ void test_macro_args() {
   int *Ptr;
 
   IS_EQ(static_cast<int*>(0), Ptr);
-  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: use nullptr
+  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: use 'nullptr'
   // CHECK-FIXES: IS_EQ(static_cast<int*>(nullptr), Ptr);
 
   // literal
   IS_EQ(0, Ptr);
-  // CHECK-MESSAGES: :[[@LINE-1]]:9: warning: use nullptr
+  // CHECK-MESSAGES: :[[@LINE-1]]:9: warning: use 'nullptr'
   // CHECK-FIXES: IS_EQ(nullptr, Ptr);
 
   // macro
   IS_EQ(NULL, Ptr);
-  // CHECK-MESSAGES: :[[@LINE-1]]:9: warning: use nullptr
+  // CHECK-MESSAGES: :[[@LINE-1]]:9: warning: use 'nullptr'
   // CHECK-FIXES: IS_EQ(nullptr, Ptr);
 
   // These are ok since the null literal is not spelled within a macro.
 #define myassert(x) if (!(x)) return;
   myassert(0 == Ptr);
-  // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: use nullptr
+  // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: use 'nullptr'
   // CHECK-FIXES: myassert(nullptr == Ptr);
 
   myassert(NULL == Ptr);
-  // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: use nullptr
+  // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: use 'nullptr'
   // CHECK-FIXES: myassert(nullptr == Ptr);
 
   // These are bad as the null literal is buried in a macro.
@@ -154,29 +154,29 @@ void test_macro_args() {
   // to transform.
 #define EQUALS_PTR(X) IS_EQ(X, Ptr);
   EQUALS_PTR(0);
-  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: use nullptr
+  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: use 'nullptr'
   // CHECK-FIXES: EQUALS_PTR(nullptr);
   EQUALS_PTR(NULL);
-  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: use nullptr
+  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: use 'nullptr'
   // CHECK-FIXES: EQUALS_PTR(nullptr);
 
   // Same as above but testing extra macro expansion.
 #define EQUALS_PTR_I(X) EQUALS_PTR(X)
   EQUALS_PTR_I(0);
-  // CHECK-MESSAGES: :[[@LINE-1]]:16: warning: use nullptr
+  // CHECK-MESSAGES: :[[@LINE-1]]:16: warning: use 'nullptr'
   // CHECK-FIXES: EQUALS_PTR_I(nullptr);
   EQUALS_PTR_I(NULL);
-  // CHECK-MESSAGES: :[[@LINE-1]]:16: warning: use nullptr
+  // CHECK-MESSAGES: :[[@LINE-1]]:16: warning: use 'nullptr'
   // CHECK-FIXES: EQUALS_PTR_I(nullptr);
 
   // Ok since null literal not within macro. However, now testing macro
   // used as arg to another macro.
 #define decorate(EXPR) side_effect(); EXPR;
   decorate(IS_EQ(NULL, Ptr));
-  // CHECK-MESSAGES: :[[@LINE-1]]:18: warning: use nullptr
+  // CHECK-MESSAGES: :[[@LINE-1]]:18: warning: use 'nullptr'
   // CHECK-FIXES: decorate(IS_EQ(nullptr, Ptr));
   decorate(IS_EQ(0, Ptr));
-  // CHECK-MESSAGES: :[[@LINE-1]]:18: warning: use nullptr
+  // CHECK-MESSAGES: :[[@LINE-1]]:18: warning: use 'nullptr'
   // CHECK-FIXES: decorate(IS_EQ(nullptr, Ptr));
 
   // This macro causes a NullToPointer cast to happen where 0 is assigned to z
@@ -189,10 +189,10 @@ void test_macro_args() {
   // is possible.
 #define PTR_AND_PTR_USE(X) do { int *z = X; if (X != z) break; } while(false)
   PTR_AND_PTR_USE(0);
-  // CHECK-MESSAGES: :[[@LINE-1]]:19: warning: use nullptr
+  // CHECK-MESSAGES: :[[@LINE-1]]:19: warning: use 'nullptr'
   // CHECK-FIXES: PTR_AND_PTR_USE(nullptr);
   PTR_AND_PTR_USE(NULL);
-  // CHECK-MESSAGES: :[[@LINE-1]]:19: warning: use nullptr
+  // CHECK-MESSAGES: :[[@LINE-1]]:19: warning: use 'nullptr'
   // CHECK-FIXES: PTR_AND_PTR_USE(nullptr);
 
 #define OPTIONAL_CODE(...) __VA_ARGS__
@@ -205,8 +205,8 @@ void test_macro_args() {
   struct A {
     int *Ptr;
   } a[2] = {ENTRY(0), {0}};
-  // CHECK-MESSAGES: :[[@LINE-1]]:19: warning: use nullptr
-  // CHECK-MESSAGES: :[[@LINE-2]]:24: warning: use nullptr
+  // CHECK-MESSAGES: :[[@LINE-1]]:19: warning: use 'nullptr'
+  // CHECK-MESSAGES: :[[@LINE-2]]:24: warning: use 'nullptr'
   // CHECK-FIXES: } a[2] = {ENTRY(nullptr), {nullptr}};
 #undef ENTRY
 
@@ -214,10 +214,10 @@ void test_macro_args() {
 #define assert2 assert1
   int *p;
   assert2(p == 0);
-  // CHECK-MESSAGES: :[[@LINE-1]]:16: warning: use nullptr
+  // CHECK-MESSAGES: :[[@LINE-1]]:16: warning: use 'nullptr'
   // CHECK-FIXES: assert2(p == nullptr);
   assert2(p == NULL);
-  // CHECK-MESSAGES: :[[@LINE-1]]:16: warning: use nullptr
+  // CHECK-MESSAGES: :[[@LINE-1]]:16: warning: use 'nullptr'
   // CHECK-FIXES: assert2(p == nullptr);
 #undef assert2
 #undef assert1
@@ -227,7 +227,7 @@ void test_macro_args() {
   int *pp;
   ASSERT_NULL(pp);
   ASSERT_NULL(NULL);
-  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: use nullptr
+  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: use 'nullptr'
   // CHECK-FIXES: ASSERT_NULL(nullptr);
 #undef ASSERT_NULL
 #undef ASSERT_EQ
@@ -240,14 +240,14 @@ char function(NoDef *p);
 template<class T, T t>
 class C {};
 C<bool, F(0)> c;
-// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: use nullptr
+// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: use 'nullptr'
 // CHECK-FIXES: C<bool, F(nullptr)> c;
 #undef F
 
 // Test default argument expression.
 struct D {
   explicit D(void *t, int *c = NULL) {}
-  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: use nullptr
+  // CHECK-MESSAGES: :[[@LINE-1]]:32: warning: use 'nullptr'
   // CHECK-FIXES: explicit D(void *t, int *c = nullptr) {}
 };
 
@@ -259,7 +259,7 @@ void test_default_argument() {
 typedef unsigned long long uint64;
 struct ZZ {
   explicit ZZ(uint64, const uint64* = NULL) {}
-// CHECK-MESSAGES: :[[@LINE-1]]:39: warning: use nullptr
+// CHECK-MESSAGES: :[[@LINE-1]]:39: warning: use 'nullptr'
 // CHECK-FIXES: explicit ZZ(uint64, const uint64* = nullptr) {}
   operator bool()  { return true; }
 };
@@ -280,7 +280,7 @@ class TemplateClass {
   void h(T *default_value = 0) {}
 
   void f(int* p = 0) {}
-// CHECK-MESSAGES: :[[@LINE-1]]:19: warning: use nullptr
+// CHECK-MESSAGES: :[[@LINE-1]]:19: warning: use 'nullptr'
 // CHECK-FIXES: void f(int* p = nullptr) {}
 };
 
@@ -291,7 +291,7 @@ void IgnoreSubstTemplateType() {
 // Test on casting nullptr.
 struct G {
   explicit G(bool, const char * = NULL) {}
-  // CHECK-MESSAGES: :[[@LINE-1]]:35: warning: use nullptr
+  // CHECK-MESSAGES: :[[@LINE-1]]:35: warning: use 'nullptr'
   // CHECK-FIXES: explicit G(bool, const char * = nullptr) {}
 };
 bool g(const char*);
@@ -312,20 +312,20 @@ public:
 bool h(int *, int *, int * = nullptr);
 void test_multiple_nulls() {
   T(h(NULL, NULL));
-// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use nullptr
-// CHECK-MESSAGES: :[[@LINE-2]]:13: warning: use nullptr
+// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use 'nullptr'
+// CHECK-MESSAGES: :[[@LINE-2]]:13: warning: use 'nullptr'
 // CHECK-FIXES: T(h(nullptr, nullptr));
   T(h(NULL, nullptr));
-// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use nullptr
+// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use 'nullptr'
 // CHECK-FIXES: T(h(nullptr, nullptr));
   T(h(nullptr, NULL));
-// CHECK-MESSAGES: :[[@LINE-1]]:16: warning: use nullptr
+// CHECK-MESSAGES: :[[@LINE-1]]:16: warning: use 'nullptr'
 // CHECK-FIXES: T(h(nullptr, nullptr));
   T(h(nullptr, nullptr));
   T(h(NULL, NULL, NULL));
-// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use nullptr
-// CHECK-MESSAGES: :[[@LINE-2]]:13: warning: use nullptr
-// CHECK-MESSAGES: :[[@LINE-3]]:19: warning: use nullptr
+// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use 'nullptr'
+// CHECK-MESSAGES: :[[@LINE-2]]:13: warning: use 'nullptr'
+// CHECK-MESSAGES: :[[@LINE-3]]:19: warning: use 'nullptr'
 // CHECK-FIXES: T(h(nullptr, nullptr, nullptr));
 }
 #undef T

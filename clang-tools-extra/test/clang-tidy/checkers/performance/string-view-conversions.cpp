@@ -32,11 +32,11 @@ void positive(std::string_view sv, std::wstring_view wsv) {
   // CHECK-FIXES: foo_sv(42, sv, 3.14);
 
   foo_sv(42, std::string(sv).c_str(), 3.14);
-  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: redundant conversion to 'const std::basic_string<char>' and calling .c_str() and then back to 'std::string_view' (aka 'basic_string_view<char>') [performance-string-view-conversions]
+  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: redundant conversion to 'const std::basic_string<char>' and calling '.c_str()' and then back to 'std::string_view' (aka 'basic_string_view<char>') [performance-string-view-conversions]
   // CHECK-FIXES: foo_sv(42, sv, 3.14);
 
   foo_sv(42, std::string(sv).data(), 3.14);
-  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: redundant conversion to 'const std::basic_string<char>' and calling .data() and then back to 'std::string_view' (aka 'basic_string_view<char>') [performance-string-view-conversions]
+  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: redundant conversion to 'const std::basic_string<char>' and calling '.data()' and then back to 'std::string_view' (aka 'basic_string_view<char>') [performance-string-view-conversions]
   // CHECK-FIXES: foo_sv(42, sv, 3.14);
 
   foo_sv(42, std::string("Hello, world"), 3.14);
@@ -84,7 +84,7 @@ void positive(std::string_view sv, std::wstring_view wsv) {
   // CHECK-FIXES: foo_wsv(42, wsv, 3.14);
 
   foo_wsv(42, std::wstring(wsv).c_str(), 3.14);
-  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: redundant conversion to 'const std::basic_string<wchar_t>' and calling .c_str() and then back to 'std::wstring_view' (aka 'basic_string_view<wchar_t>') [performance-string-view-conversions]
+  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: redundant conversion to 'const std::basic_string<wchar_t>' and calling '.c_str()' and then back to 'std::wstring_view' (aka 'basic_string_view<wchar_t>') [performance-string-view-conversions]
   // CHECK-FIXES: foo_wsv(42, wsv, 3.14);
 
   const wchar_t *wptr = L"Hello, world";
@@ -126,7 +126,7 @@ void positive(std::string_view sv, std::wstring_view wsv) {
   // CHECK-FIXES: std::string_view{foo_sv(1)};
 
   std::string_view(std::string("hmm").data());
-  // CHECK-MESSAGES: :[[@LINE-1]]:20: warning: redundant conversion to 'const std::basic_string<char>' and calling .data() and then back to 'std::string_view' (aka 'basic_string_view<char>') [performance-string-view-conversions]
+  // CHECK-MESSAGES: :[[@LINE-1]]:20: warning: redundant conversion to 'const std::basic_string<char>' and calling '.data()' and then back to 'std::string_view' (aka 'basic_string_view<char>') [performance-string-view-conversions]
   // CHECK-FIXES: std::string_view("hmm");
 }
 

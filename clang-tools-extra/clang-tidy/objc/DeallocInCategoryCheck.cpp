@@ -31,7 +31,8 @@ void DeallocInCategoryCheck::check(const MatchFinder::MatchResult &Result) {
   const auto *DeallocDecl = Result.Nodes.getNodeAs<ObjCMethodDecl>("dealloc");
   const auto *CID = Result.Nodes.getNodeAs<ObjCCategoryImplDecl>("impl");
   assert(DeallocDecl != nullptr);
-  diag(DeallocDecl->getLocation(), "category %0 should not implement -dealloc")
+  diag(DeallocDecl->getLocation(),
+       "category %0 should not implement '-dealloc'")
       << CID;
 }
 

@@ -13,7 +13,7 @@ class A {
   static int static_field;
 
   void no_use() {
-    // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: method 'no_use' can be made static
+    // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: method 'no_use' can be made 'static'
     // CHECK-FIXES: static void no_use() {
     int i = 1;
   }
@@ -29,25 +29,25 @@ class A {
   int call_non_const_member() { return read_field(); }
 
   int call_static_member() {
-    // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: method 'call_static_member' can be made static
+    // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: method 'call_static_member' can be made 'static'
     // CHECK-FIXES: static int call_static_member() {
     already_static();
     return 0;
   }
 
   int read_static() {
-    // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: method 'read_static' can be made static
+    // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: method 'read_static' can be made 'static'
     // CHECK-FIXES: static int read_static() {
     return static_field;
   }
   void write_static() {
-    // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: method 'write_static' can be made static
+    // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: method 'write_static' can be made 'static'
     // CHECK-FIXES: static void write_static() {
     static_field = 1;
   }
 
   void static_nested() {
-    // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: method 'static_nested' can be made static
+    // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: method 'static_nested' can be made 'static'
     // CHECK-FIXES: static void static_nested() {
     struct Nested {
       int Foo;
@@ -69,13 +69,13 @@ class A {
   int already_const() const { return field; }
 
   int already_const_convert_to_static() const {
-    // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: method 'already_const_convert_to_static' can be made static
+    // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: method 'already_const_convert_to_static' can be made 'static'
     // CHECK-FIXES: static int already_const_convert_to_static() {
     return static_field;
   }
 
   int lifetime_bound() const [[clang::lifetimebound]] {
-    // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: method 'lifetime_bound' can be made static
+    // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: method 'lifetime_bound' can be made 'static'
     // CHECK-FIXES: static int lifetime_bound() {{\[\[}}clang::lifetimebound{{\]\]}} {
     return static_field;
   }
@@ -91,13 +91,13 @@ class A {
 int A::out_of_line_already_static() { return 0; }
 
 void A::out_of_line_call_static() {
-  // CHECK-MESSAGES: :[[@LINE-1]]:9: warning: method 'out_of_line_call_static' can be made static
+  // CHECK-MESSAGES: :[[@LINE-1]]:9: warning: method 'out_of_line_call_static' can be made 'static'
   // CHECK-FIXES: void A::out_of_line_call_static() {
   already_static();
 }
 
 int A::out_of_line_const_to_static() const {
-  // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: method 'out_of_line_const_to_static' can be made static
+  // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: method 'out_of_line_const_to_static' can be made 'static'
   // CHECK-FIXES: int A::out_of_line_const_to_static() {
   return 0;
 }
@@ -164,27 +164,27 @@ void instantiate() {
 
 struct Trailing {
   auto g() const -> int {
-    // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: method 'g' can be made static
+    // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: method 'g' can be made 'static'
     // CHECK-FIXES: static auto g() -> int {
     return 0;
   }
 
   void vol() volatile {
-    // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: method 'vol' can be made static
+    // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: method 'vol' can be made 'static'
     return;
   }
 
   void ref() const & {
-    // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: method 'ref' can be made static
+    // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: method 'ref' can be made 'static'
     return;
   }
   void refref() const && {
-    // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: method 'refref' can be made static
+    // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: method 'refref' can be made 'static'
     return;
   }
 
   void restr() __restrict {
-    // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: method 'restr' can be made static
+    // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: method 'restr' can be made 'static'
     return;
   }
 };
@@ -210,7 +210,7 @@ struct LambdaCapturesThis {
 struct NoFixitInMacro {
 #define CONST const
   int no_use_macro_const() CONST {
-    // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: method 'no_use_macro_const' can be made static
+    // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: method 'no_use_macro_const' can be made 'static'
     return 0;
   }
 
@@ -237,7 +237,7 @@ struct NoFixitInMacro {
 
 #define VOLATILE volatile
   void volatileMacro() VOLATILE {
-    // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: method 'volatileMacro' can be made static
+    // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: method 'volatileMacro' can be made 'static'
     return;
   }
 };
@@ -252,7 +252,7 @@ struct OverloadedMethods {
 
   void h(int) { this->i++; };
   void h(float) const {
-    // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: method 'h' can be made static
+    // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: method 'h' can be made 'static'
     // CHECK-FIXES: static void h(float) {
     ;
   };
@@ -289,7 +289,7 @@ void OverloadedMethods::g_out_of_class(int) const { ; }
 
 void OverloadedMethods::h_out_of_class(int) { this->i++; }
 void OverloadedMethods::h_out_of_class(float) const { ; }
-// CHECK-MESSAGES: :[[@LINE-1]]:25: warning: method 'h_out_of_class' can be made static
+// CHECK-MESSAGES: :[[@LINE-1]]:25: warning: method 'h_out_of_class' can be made 'static'
 // CHECK-FIXES: static void h_out_of_class(float) ;
 
 void OverloadedMethods::j_out_of_class() { this->i++; }

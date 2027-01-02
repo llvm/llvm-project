@@ -45,7 +45,7 @@ void StaticallyConstructedObjectsCheck::check(
     const MatchFinder::MatchResult &Result) {
   if (const auto *D = Result.Nodes.getNodeAs<VarDecl>("decl"))
     diag(D->getBeginLoc(), "static objects are disallowed; if possible, use a "
-                           "constexpr constructor instead");
+                           "'constexpr' constructor instead");
 }
 
 } // namespace clang::tidy::fuchsia

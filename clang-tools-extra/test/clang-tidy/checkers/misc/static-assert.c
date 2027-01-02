@@ -28,12 +28,12 @@ void f(void) {
 
   #define static_assert(x, msg) _Static_assert(x, msg)
   assert(11 == 5 + 6);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: found assert() that could be
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: found 'assert()' that could be
   // CHECK-FIXES: static_assert(11 == 5 + 6, "");
   #undef static_assert
 
   assert(10 == 5 + 5);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: found assert() that could be
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: found 'assert()' that could be
   // CHECK-FIXES: static_assert(10 == 5 + 5, "");
 }
 
@@ -42,6 +42,6 @@ void conditionalInArgument(int n) {
   // CHECK-FIXES: assert(1 ? n : 0);
 
   assert(1 ? 1 : 0);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: found assert() that could be
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: found 'assert()' that could be
   // CHECK-FIXES: static_assert(1 ? 1 : 0, "");
 }

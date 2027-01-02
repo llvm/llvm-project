@@ -84,11 +84,11 @@ typedef struct {} TypedefedStruct;
 
 struct Named {} Variable;
 // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: struct 'Named' can be moved into an anonymous namespace to enforce internal linkage
-// CHECK-MESSAGES: :[[@LINE-2]]:17: warning: variable 'Variable' can be made static or moved into an anonymous namespace to enforce internal linkage
+// CHECK-MESSAGES: :[[@LINE-2]]:17: warning: variable 'Variable' can be made 'static' or moved into an anonymous namespace to enforce internal linkage
 // CHECK-FIXES: static struct Named {} Variable;
 
 struct {} VariableOfUnnamedType;
-// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: variable 'VariableOfUnnamedType' can be made static or moved into an anonymous namespace to enforce internal linkage
+// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: variable 'VariableOfUnnamedType' can be made 'static' or moved into an anonymous namespace to enforce internal linkage
 // CHECK-FIXES: static struct {} VariableOfUnnamedType;
 
 #define MACRO struct ClassDefinedInMacro {};

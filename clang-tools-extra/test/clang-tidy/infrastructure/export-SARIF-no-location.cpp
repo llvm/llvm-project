@@ -9,7 +9,7 @@ class A { A(int) {} };
 //NOTE: omits locations entirely. 
 
 //CHECK-MESSAGES: error: unknown argument: '-fake-command' [clang-diagnostic-error]
-//CHECK-MESSAGES: -input.cpp:1:11: warning: single-argument constructors must be marked explicit to avoid unintentional implicit conversions [google-explicit-constructor]
+//CHECK-MESSAGES: -input.cpp:1:11: warning: single-argument constructors must be marked 'explicit' to avoid unintentional implicit conversions [google-explicit-constructor]
 
 //CHECK-SARIF: {
 //CHECK-SARIF-NEXT:   "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/cos02/schemas/sarif-schema-2.1.0.json",
@@ -57,7 +57,7 @@ class A { A(int) {} };
 //CHECK-SARIF-NEXT:             }
 //CHECK-SARIF-NEXT:           ],
 //CHECK-SARIF-NEXT:           "message": {
-//CHECK-SARIF-NEXT:             "text": "single-argument constructors must be marked explicit to avoid unintentional implicit conversions"
+//CHECK-SARIF-NEXT:             "text": "single-argument constructors must be marked 'explicit' to avoid unintentional implicit conversions"
 //CHECK-SARIF-NEXT:           },
 //CHECK-SARIF-NEXT:           "ruleId": "google-explicit-constructor",
 //CHECK-SARIF-NEXT:           "ruleIndex": 1

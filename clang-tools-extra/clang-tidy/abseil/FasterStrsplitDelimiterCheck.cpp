@@ -115,7 +115,7 @@ void FasterStrsplitDelimiterCheck::check(
 
   diag(
       Literal->getBeginLoc(),
-      "%select{absl::StrSplit()|absl::MaxSplits()}0 called with a string "
+      "'%select{absl::StrSplit()|absl::MaxSplits()}0' called with a string "
       "literal "
       "consisting of a single character; consider using the character overload")
       << (Result.Nodes.getNodeAs<CallExpr>("StrSplit") ? 0 : 1)

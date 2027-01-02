@@ -36,8 +36,8 @@ void DurationDivisionCheck::registerMatchers(MatchFinder *Finder) {
 void DurationDivisionCheck::check(const MatchFinder::MatchResult &Result) {
   const auto *OpCall = Result.Nodes.getNodeAs<CXXOperatorCallExpr>("OpCall");
   diag(OpCall->getOperatorLoc(),
-       "operator/ on absl::Duration objects performs integer division; "
-       "did you mean to use FDivDuration()?")
+       "'operator/' on 'absl::Duration' objects performs integer division; "
+       "did you mean to use 'FDivDuration()'?")
       << FixItHint::CreateInsertion(OpCall->getBeginLoc(),
                                     "absl::FDivDuration(")
       << FixItHint::CreateReplacement(

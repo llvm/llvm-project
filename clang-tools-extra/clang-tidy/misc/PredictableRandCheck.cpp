@@ -27,7 +27,7 @@ void PredictableRandCheck::check(const MatchFinder::MatchResult &Result) {
     Msg = "; use C++11 random library instead";
 
   const auto *MatchedDecl = Result.Nodes.getNodeAs<CallExpr>("randomGenerator");
-  diag(MatchedDecl->getBeginLoc(), "rand() has limited randomness" + Msg);
+  diag(MatchedDecl->getBeginLoc(), "'rand()' has limited randomness" + Msg);
 }
 
 } // namespace clang::tidy::misc

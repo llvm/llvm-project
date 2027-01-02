@@ -52,7 +52,7 @@ void UseToStringCheck::check(const MatchFinder::MatchResult &Result) {
 
   const auto Loc = Call->getBeginLoc();
   const auto Diag =
-      diag(Loc, "use std::to_%0 instead of boost::lexical_cast<std::%0>")
+      diag(Loc, "use 'std::to_%0' instead of 'boost::lexical_cast<std::%0>'")
       << StringType;
 
   if (Loc.isMacroID())

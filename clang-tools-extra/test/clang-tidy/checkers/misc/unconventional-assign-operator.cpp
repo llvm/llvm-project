@@ -17,30 +17,30 @@ struct AlsoGood {
 
 struct BadReturnType {
   void operator=(const BadReturnType&);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: operator=() should return 'BadReturnType&' [misc-unconventional-assign-operator]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: 'operator=()' should return 'BadReturnType&' [misc-unconventional-assign-operator]
   const BadReturnType& operator=(BadReturnType&&);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: operator=() should return 'Bad
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: 'operator=()' should return 'Bad
   void operator=(int);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: operator=() should return 'Bad
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: 'operator=()' should return 'Bad
 };
 
 struct BadReturnType2 {
   BadReturnType2&& operator=(const BadReturnType2&);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: operator=() should return 'Bad
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: 'operator=()' should return 'Bad
   int operator=(BadReturnType2&&);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: operator=() should return 'Bad
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: 'operator=()' should return 'Bad
 };
 
 struct BadArgument {
   BadArgument& operator=(BadArgument&);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: operator=() should take 'BadArgument const&', 'BadArgument&&' or 'BadArgument'
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: 'operator=()' should take 'BadArgument const&', 'BadArgument&&' or 'BadArgument'
   BadArgument& operator=(const BadArgument&&);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: operator=() should take 'BadArgument const&', 'BadArgument&&' or 'BadArgument'
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: 'operator=()' should take 'BadArgument const&', 'BadArgument&&' or 'BadArgument'
 };
 
 struct BadModifier {
   BadModifier& operator=(const BadModifier&) const;
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: operator=() should not be marked 'const'
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: 'operator=()' should not be marked 'const'
 };
 
 struct Deleted {
@@ -57,7 +57,7 @@ class Private {
 
 struct Virtual {
   virtual Virtual& operator=(const Virtual &);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: operator=() should not be marked 'virtual'
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: 'operator=()' should not be marked 'virtual'
 };
 
 class BadReturnStatement {
@@ -67,12 +67,12 @@ public:
   BadReturnStatement& operator=(BadReturnStatement&& rhs) {
     n = std::move(rhs.n);
     return *&rhs;
-// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: operator=() should always return '*this'
+// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: 'operator=()' should always return '*this'
   }
 
   // Do not check if return type is different from '&BadReturnStatement'
   int operator=(int i) {
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: operator=() should return 'Bad
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: 'operator=()' should return 'Bad
     n = i;
     return n;
   }
@@ -94,7 +94,7 @@ UnresolvedOperator<int> UnresolvedOperatorInt;
 template <typename>
 struct Template {
   Template &operator=(const Template &) { return this; }
-  // CHECK-MESSAGES: :[[@LINE-1]]:43: warning: operator=() should always return '*this'
+  // CHECK-MESSAGES: :[[@LINE-1]]:43: warning: 'operator=()' should always return '*this'
 };
 
 Template<int> TemplateInt;
@@ -114,7 +114,7 @@ struct AssignmentCallAtReturn {
   AssignmentCallAtReturn &operator=(float rhs) {
     // Do not allow calls to other functions.
     return returnThis();
-    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: operator=() should always return '*this'
+    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: 'operator=()' should always return '*this'
   }
 };
 
@@ -151,7 +151,7 @@ struct TemplateTypeAlias {
 
   // Using a different type parameter in the return type should give a warning
   Alias3<TypeAlias::Alias> &operator=(double) { return *this; }
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: operator=() should return 'TemplateTypeAlias&' [misc-unconventional-assign-operator]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: 'operator=()' should return 'TemplateTypeAlias&' [misc-unconventional-assign-operator]
 };
 
 namespace gh143237 {

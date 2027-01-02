@@ -184,7 +184,7 @@ void RedundantSmartptrGetCheck::check(const MatchFinder::MatchResult &Result) {
   // Replace foo->get() with *foo, and foo.get() with foo.
   const std::string Replacement =
       Twine(IsPtrToPtr ? "*" : "", SmartptrText).str();
-  diag(GetCall->getBeginLoc(), "redundant get() call on smart pointer")
+  diag(GetCall->getBeginLoc(), "redundant 'get()' call on smart pointer")
       << FixItHint::CreateReplacement(SR, Replacement);
 }
 
