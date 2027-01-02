@@ -223,6 +223,12 @@ void AMDGPUAtomicOptimizerImpl::visitAtomicRMWInst(AtomicRMWInst &I) {
     break;
   }
 
+  // AtomicExpand diagnoses wider atomics and erases them, so don't build
+  // cross-lane operations around one for selection to crash on.
+  if (DL.getTypeSizeInBits(I.getType()) >
+      ST.getTargetLowering()->getMaxAtomicSizeInBitsSupported())
+    return;
+
   // Only 32 and 64 bit floating point atomic ops are supported.
   if (AtomicRMWInst::isFPOperation(Op) &&
       !(I.getType()->isFloatTy() || I.getType()->isDoubleTy())) {
@@ -344,6 +350,15 @@ void AMDGPUAtomicOptimizerImpl::visitIntrinsicInst(IntrinsicInst &I) {
       *AMDGPU::lookupBufferIntrinsic(I.getIntrinsicID());
   auto *Aux = cast<ConstantInt>(I.getArgOperand(*BufInfo.getAuxArg()));
   if (Aux->getZExtValue() & AMDGPU::CPol::VOLATILE)
+    return;
+
+  // AtomicExpand ignores buffer intrinsics, but cross-lane operations
+  // wider than the supported atomics still won't legalize. Check the kind
+  // first, since llvm_any_ty also lets through types with no fixed width.
+  Type *Ty = I.getType();
+  if (!(Ty->isIntegerTy() || Ty->isFloatingPointTy() || Ty->isByteTy()) ||
+      DL.getTypeSizeInBits(Ty) >
+          ST.getTargetLowering()->getMaxAtomicSizeInBitsSupported())
     return;
 
   const unsigned ValIdx = *BufInfo.getVDataArg();

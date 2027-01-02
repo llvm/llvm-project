@@ -53,3 +53,12 @@ define <2 x half> @test_atomicrmw_fadd_v2f16_global_agent_align2(ptr addrspace(1
   %res = atomicrmw fadd ptr addrspace(1) %ptr, <2 x half> %value syncscope("agent") seq_cst, align 2
   ret <2 x half> %res
 }
+
+; The atomic optimizer must not build cross-lane operations around this,
+; since they'd survive the diagnostic and crash selection.
+; CHECK: error: unsupported atomicrmw add: target supports atomics up to 8 bytes, but this atomic accesses 16 bytes
+define amdgpu_kernel void @uniform_global_atomicrmw_add_i128(ptr addrspace(1) %ptr, ptr addrspace(1) %out) {
+  %old = atomicrmw add ptr addrspace(1) %ptr, i128 1 seq_cst, align 16
+  store i128 %old, ptr addrspace(1) %out, align 16
+  ret void
+}
