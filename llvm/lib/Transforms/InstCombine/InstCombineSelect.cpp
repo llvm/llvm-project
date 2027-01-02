@@ -2248,7 +2248,10 @@ static Value *foldSelectInstWithICmpConst(SelectInst &SI, ICmpInst *ICI,
 
   ConstantRange InvDomCR = ConstantRange::makeExactICmpRegion(CPred, *CmpC);
   const APInt *OpC;
-  if (match(Op, m_BinOp(m_Specific(V), m_APInt(OpC)))) {
+  // A shift by the bit width or more is poison, but ConstantRange still gives
+  // 0 or the sign bit for lshr and ashr, so such a shift cannot stand in for C.
+  if (match(Op, m_BinOp(m_Specific(V), m_APInt(OpC))) &&
+      !(Op->isShift() && OpC->uge(OpC->getBitWidth()))) {
     ConstantRange R = InvDomCR.binaryOp(
         static_cast<Instruction::BinaryOps>(Op->getOpcode()), *OpC);
     if (R == *C) {
