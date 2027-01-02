@@ -89,6 +89,8 @@ public:
                        MCRegister PhysReg) const override;
   bool isInlineAsmReadOnlyReg(const MachineFunction &MF,
                               MCRegister PhysReg) const override;
+  bool isArgumentRegister(const MachineFunction &MF,
+                          MCRegister PhysReg) const override;
 
   const TargetRegisterClass *
   getCrossCopyRegClass(const TargetRegisterClass *RC) const override;

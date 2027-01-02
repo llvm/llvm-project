@@ -412,6 +412,8 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to the ARM Backend
 
+* The function attribute `"zero-call-used-regs"` is now implemented: the
+  registers that a call may change are cleared before a function returns.
 * Using the hard-float procedure call standard without floating-point registers
   is now an error. Previously this would fall back to the soft-float PCS while
   still emitting the hard-float ABI attribute tag.
