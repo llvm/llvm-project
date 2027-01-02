@@ -4,7 +4,7 @@
 define float @f(float %val) !prof !0 {
 ; CHECK-LABEL: @f(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[RES:%.*]] = tail call float @sqrtf(float [[VAL:%.*]]) #[[ATTR0:[0-9]+]]
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.sqrt.f32(float [[VAL:%.*]])
 ; CHECK-NEXT:    [[TMP0:%.*]] = fcmp oge float [[VAL]], 0.000000e+00
 ; CHECK-NEXT:    br i1 [[TMP0]], label [[ENTRY_SPLIT:%.*]], label [[CALL_SQRT:%.*]], !prof [[PROF1:![0-9]+]]
 ; CHECK:       call.sqrt:
@@ -21,7 +21,7 @@ entry:
 
 define float @f_writeonly(float %val) !prof !0 {
 ; CHECK-LABEL: @f_writeonly(
-; CHECK-NEXT:    [[RES:%.*]] = tail call float @sqrtf(float [[VAL:%.*]]) #[[ATTR0]]
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.sqrt.f32(float [[VAL:%.*]])
 ; CHECK-NEXT:    [[TMP1:%.*]] = fcmp oge float [[VAL]], 0.000000e+00
 ; CHECK-NEXT:    br i1 [[TMP1]], label [[DOTSPLIT:%.*]], label [[CALL_SQRT:%.*]], !prof [[PROF1]]
 ; CHECK:       call.sqrt:
@@ -44,11 +44,27 @@ define float @f_readonly(float %val) {
   ret float %res
 }
 
+define float @f_fmf(float %val) {
+; CHECK-LABEL: @f_fmf(
+; CHECK-NEXT:    [[TMP1:%.*]] = call nnan afn float @llvm.sqrt.f32(float [[VAL:%.*]])
+; CHECK-NEXT:    [[TMP2:%.*]] = fcmp oge float [[VAL]], 0.000000e+00
+; CHECK-NEXT:    br i1 [[TMP2]], label [[DOTSPLIT:%.*]], label [[CALL_SQRT:%.*]]
+; CHECK:       call.sqrt:
+; CHECK-NEXT:    [[RES:%.*]] = tail call nnan afn float @sqrtf(float [[VAL]])
+; CHECK-NEXT:    br label [[DOTSPLIT]]
+; CHECK:       .split:
+; CHECK-NEXT:    [[TMP3:%.*]] = phi float [ [[TMP1]], [[TMP0:%.*]] ], [ [[RES]], [[CALL_SQRT]] ]
+; CHECK-NEXT:    ret float [[TMP3]]
+;
+  %res = tail call nnan afn float @sqrtf(float %val)
+  ret float %res
+}
+
 declare float @sqrtf(float)
 
 !0 = !{!"function_entry_count", i32 10}
 ;.
-; CHECK: attributes #[[ATTR0]] = { memory(none) }
+; CHECK: attributes #[[ATTR0:[0-9]+]] = { nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none) }
 ; CHECK: attributes #[[ATTR1]] = { memory(write) }
 ; CHECK: attributes #[[ATTR2]] = { memory(read) }
 ;.

@@ -16,14 +16,14 @@ entry:
 define float @f2(float %val) {
 ; CHECK-LABEL: @f2(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[RES:%.*]] = tail call float @sqrtf(float [[VAL:%.*]]) #0
+; CHECK-NEXT:    [[SQRT:%.*]] = call float @llvm.sqrt.f32(float [[VAL:%.*]])
 ; CHECK-NEXT:    [[TMP0:%.*]] = fcmp oge float [[VAL]], 0.000000e+00
 ; CHECK-NEXT:    br i1 [[TMP0]], label [[ENTRY_SPLIT:%.*]], label [[CALL_SQRT:%.*]]
 ; CHECK:       call.sqrt:
-; CHECK-NEXT:    [[TMP1:%.*]] = tail call float @sqrtf(float [[VAL]])
+; CHECK-NEXT:    [[RES:%.*]] = tail call float @sqrtf(float [[VAL]])
 ; CHECK-NEXT:    br label [[ENTRY_SPLIT]]
 ; CHECK:       entry.split:
-; CHECK-NEXT:    [[TMP2:%.*]] = phi float [ [[RES]], [[ENTRY:%.*]] ], [ [[TMP1]], [[CALL_SQRT]] ]
+; CHECK-NEXT:    [[TMP2:%.*]] = phi float [ [[SQRT]], [[ENTRY:%.*]] ], [ [[RES]], [[CALL_SQRT]] ]
 ; CHECK-NEXT:    ret float [[TMP2]]
 entry:
   %res = tail call float @sqrtf(float %val)
