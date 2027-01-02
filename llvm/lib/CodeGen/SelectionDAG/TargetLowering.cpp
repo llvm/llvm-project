@@ -9764,6 +9764,26 @@ SDValue TargetLowering::expandPDEP(SDNode *Node, SelectionDAG &DAG) const {
   SDValue Msk = Node->getOperand(1);
   unsigned BW = VT.getScalarSizeInBits();
 
+  // Squaring maps input bit i to output bit 2*i. Shift the result left
+  // by one to deposit into odd positions instead.
+  if (const auto *Mask = dyn_cast<ConstantSDNode>(Msk);
+      Mask && BW >= 2 &&
+      isOperationLegalOrCustom(ISD::CLMUL,
+                               getTypeToTransformTo(*DAG.getContext(), VT))) {
+    const APInt &Bits = Mask->getAPIntValue();
+    const APInt EvenMask = APInt::getSplat(BW, APInt(2, 1));
+    const bool IsOddMask = Bits == ~EvenMask;
+
+    if (Bits == EvenMask || IsOddMask) {
+      SDValue X = DAG.getFreeze(Val);
+      SDValue Square = DAG.getNode(ISD::CLMUL, DL, VT, X, X);
+      if (IsOddMask)
+        return DAG.getNode(ISD::SHL, DL, VT, Square,
+                           DAG.getShiftAmountConstant(1, VT, DL));
+      return Square;
+    }
+  }
+
   // Hacker's Delight §7-5: Expand, or Generalized Insert.
   unsigned LogBW = Log2_32_Ceil(BW);
   SmallVector<SDValue, 8> MvArray(LogBW);
