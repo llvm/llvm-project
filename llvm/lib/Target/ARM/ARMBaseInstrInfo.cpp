@@ -5944,6 +5944,15 @@ ARMBaseInstrInfo::getOutliningCandidateInfo(
       RepeatedSequenceLocs, SequenceSize, NumBytesToCreateFrame, FrameID);
 }
 
+// Callers sharing an outlined function need the same stack adjustment, even
+// if some of them have already saved LR in their prologues.
+static int getOutliningStackAdjustment(const MachineFunction &MF) {
+  const auto &ST = MF.getSubtarget<ARMSubtarget>();
+  const auto &AFI = *MF.getInfo<ARMFunctionInfo>();
+  return alignTo(AFI.shouldSignReturnAddress(/*SpillsLR=*/true) ? 8 : 4,
+                 ST.getStackAlignment());
+}
+
 bool ARMBaseInstrInfo::checkAndUpdateStackOffset(MachineInstr *MI,
                                                  int64_t Fixup,
                                                  bool Updt) const {
@@ -6248,7 +6257,7 @@ outliner::InstrType ARMBaseInstrInfo::getOutliningTypeImpl(
 
     // At this point, we have a stack instruction that we might need to fix up.
     // up. We'll handle it if it's a load or store.
-    if (checkAndUpdateStackOffset(&MI, Subtarget.getStackAlignment().value(),
+    if (checkAndUpdateStackOffset(&MI, getOutliningStackAdjustment(*MI.getMF()),
                                   false))
       return outliner::InstrType::Legal;
 
@@ -6269,17 +6278,17 @@ outliner::InstrType ARMBaseInstrInfo::getOutliningTypeImpl(
 }
 
 void ARMBaseInstrInfo::fixupPostOutline(MachineBasicBlock &MBB) const {
-  for (MachineInstr &MI : MBB) {
-    checkAndUpdateStackOffset(&MI, Subtarget.getStackAlignment().value(), true);
-  }
+  const int Fixup = getOutliningStackAdjustment(*MBB.getParent());
+  for (MachineInstr &MI : MBB)
+    checkAndUpdateStackOffset(&MI, Fixup, true);
 }
 
 void ARMBaseInstrInfo::saveLROnStack(MachineBasicBlock &MBB,
                                      MachineBasicBlock::iterator It, bool CFI,
                                      bool Auth) const {
-  int Align = std::max(Subtarget.getStackAlignment().value(), uint64_t(8));
+  int Align = getOutliningStackAdjustment(*MBB.getParent());
   unsigned MIFlags = CFI ? MachineInstr::FrameSetup : 0;
-  assert(Align >= 8 && Align <= 256);
+  assert(Align >= (Auth ? 8 : 4) && Align <= 256);
   if (Auth) {
     assert(Subtarget.isThumb2());
     // Compute PAC in R12. Outlining ensures R12 is dead across the outlined
@@ -6322,7 +6331,7 @@ void ARMBaseInstrInfo::saveLROnStack(MachineBasicBlock &MBB,
 void ARMBaseInstrInfo::restoreLRFromStack(MachineBasicBlock &MBB,
                                           MachineBasicBlock::iterator It,
                                           bool CFI, bool Auth) const {
-  int Align = Subtarget.getStackAlignment().value();
+  int Align = getOutliningStackAdjustment(*MBB.getParent());
   unsigned MIFlags = CFI ? MachineInstr::FrameDestroy : 0;
   if (Auth) {
     assert(Subtarget.isThumb2());
@@ -6343,9 +6352,7 @@ void ARMBaseInstrInfo::restoreLRFromStack(MachineBasicBlock &MBB,
                                   .addReg(ARM::SP);
     if (!Subtarget.isThumb())
       MIB.addReg(0);
-    MIB.addImm(Subtarget.getStackAlignment().value())
-        .add(predOps(ARMCC::AL))
-        .setMIFlags(MIFlags);
+    MIB.addImm(Align).add(predOps(ARMCC::AL)).setMIFlags(MIFlags);
   }
 
   if (CFI) {
