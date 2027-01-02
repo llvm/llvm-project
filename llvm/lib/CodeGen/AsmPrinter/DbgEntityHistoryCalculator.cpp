@@ -532,10 +532,11 @@ void llvm::calculateDbgEntityHistory(const MachineFunction *MF,
           // If this is a register mask operand, clobber all debug values in
           // non-CSRs.
           SmallVector<Register, 32> RegsToClobber;
-          // Don't consider SP to be clobbered by register masks.
+          // Don't consider SP or the frame register to be clobbered by register
+          // masks.
           for (auto It : RegVars) {
             Register Reg = It.first;
-            if (Register(Reg) != SP && Reg.isPhysical() &&
+            if (Reg != SP && Reg != FrameReg && Reg.isPhysical() &&
                 MO.clobbersPhysReg(Reg))
               RegsToClobber.push_back(Reg);
           }
