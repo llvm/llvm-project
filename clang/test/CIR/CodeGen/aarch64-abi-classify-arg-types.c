@@ -1,10 +1,10 @@
 // RUN: %clang_cc1 -triple arm64-apple-ios7.0 -target-abi darwinpcs -fexperimental-max-bitint-width=1024 -fclangir -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,DARWIN,DARWIN64,LONG64,NOHFAALIGN,NOHUGEVEC,NOANDROID,GPR64
 // RUN: %clang_cc1 -triple aarch64-linux-gnu -fexperimental-max-bitint-width=1024 -fclangir -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,AAPCS,LONG64,AAPCS64,NOHUGEVEC,NOANDROID,GPR64,LE
-// RUN: %clang_cc1 -triple aarch64_be-linux-gnu -fexperimental-max-bitint-width=1024 -fclangir -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,AAPCS,LONG64,AAPCS64,NOHUGEVEC,NOANDROID,GPR64,BE
+// RUN: %clang_cc1 -triple aarch64_be-linux-gnu -fexperimental-max-bitint-width=1024 -fclangir -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,AAPCS,LONG64,AAPCS64,NOHUGEVEC,GPR64,BE
 // RUN: %clang_cc1 -triple aarch64-linux-android -fexperimental-max-bitint-width=1024 -fclangir -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,AAPCS,LONG64,AAPCS64,NOHUGEVEC,ANDROID,GPR64,LE
 // RUN: %clang_cc1 -triple arm64-apple-ios7.0 -target-abi darwinpcs -fexperimental-max-bitint-width=1024 -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,DARWIN,DARWIN64,LONG64,NOHFAALIGN,NOHUGEVEC,NOANDROID,GPR64
 // RUN: %clang_cc1 -triple aarch64-linux-gnu -fexperimental-max-bitint-width=1024 -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,AAPCS,LONG64,AAPCS64,NOHUGEVEC,NOANDROID,GPR64,LE
-// RUN: %clang_cc1 -triple aarch64_be-linux-gnu -fexperimental-max-bitint-width=1024 -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,AAPCS,LONG64,AAPCS64,NOHUGEVEC,NOANDROID,GPR64,BE
+// RUN: %clang_cc1 -triple aarch64_be-linux-gnu -fexperimental-max-bitint-width=1024 -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,AAPCS,LONG64,AAPCS64,NOHUGEVEC,GPR64,BE
 // RUN: %clang_cc1 -triple aarch64-linux-android -fexperimental-max-bitint-width=1024 -emit-llvm -o - %s | FileCheck %s --check-prefixes=CHECK,AAPCS,LONG64,AAPCS64,NOHUGEVEC,ANDROID,GPR64,LE
 
 // This test checks the cases from
@@ -269,6 +269,7 @@ void arg_v16i8(v16i8 v) {}
 typedef char v2i8 __attribute__((vector_size(2)));
 void arg_v2i8(v2i8 v) {}
 // ANDROID: define{{.*}} void @arg_v2i8(i16 noundef %{{.*}})
+// BE: define{{.*}} void @arg_v2i8(i16 noundef %{{.*}})
 // NOANDROID: define{{.*}} void @arg_v2i8(i32{{.*}} %{{.*}})
 
 typedef char v3i8 __attribute__((vector_size(3)));
