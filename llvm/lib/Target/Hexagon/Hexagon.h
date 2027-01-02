@@ -65,7 +65,6 @@ void initializeHexagonSplitDoubleRegsPass(PassRegistry &);
 void initializeHexagonTfrCleanupPass(PassRegistry &);
 void initializeHexagonVExtractPass(PassRegistry &);
 void initializeHexagonVectorCombineLegacyPass(PassRegistry &);
-void initializeHexagonVectorLoopCarriedReuseLegacyPassPass(PassRegistry &);
 void initializeHexagonFixupHwLoopsPass(PassRegistry &);
 void initializeHexagonCallFrameInformationPass(PassRegistry &);
 void initializeHexagonGenExtractPass(PassRegistry &);
@@ -82,7 +81,6 @@ void initializeHexagonPostRAHandleQFPPass(PassRegistry &);
 void initializeHexagonXQFloatGeneratorPass(PassRegistry &);
 
 Pass *createHexagonLoopIdiomPass();
-Pass *createHexagonVectorLoopCarriedReuseLegacyPass();
 
 ModulePass *createHexagonAlignGlobalArrays(bool ReduceRodataSize);
 
