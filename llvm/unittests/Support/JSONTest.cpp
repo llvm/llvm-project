@@ -65,6 +65,47 @@ TEST(JSONTest, Move) {
   EXPECT_EQ("null", s(CopyN));
 }
 
+TEST(JSONTest, CopyAssignFromNestedValue) {
+  // Force a heap allocation so a dangling string is detected by ASan.
+  std::string Expected(1024, 'x');
+  Value Document = Object{{"payload", Expected}};
+
+  const Value &Payload = *Document.getAsObject()->get("payload");
+  Document = Payload;
+
+  ASSERT_TRUE(Document.getAsString());
+  EXPECT_EQ(Expected, *Document.getAsString());
+}
+
+TEST(JSONTest, MoveAssignFromNestedValue) {
+  Value Document = Object{{"payload", Object{{"items", Array{"text", 7}}}}};
+
+  Value &Payload = *Document.getAsObject()->get("payload");
+  Document = std::move(Payload);
+
+  const Object *Result = Document.getAsObject();
+  ASSERT_NE(nullptr, Result);
+  const Array *Items = Result->getArray("items");
+  ASSERT_NE(nullptr, Items);
+  ASSERT_EQ(2u, Items->size());
+  ASSERT_TRUE((*Items)[0].getAsString());
+  EXPECT_EQ("text", *(*Items)[0].getAsString());
+  EXPECT_EQ(7, (*Items)[1].getAsInteger());
+}
+
+TEST(JSONTest, SelfAssignment) {
+  std::string Expected(1024, 'x');
+  Value V = Expected;
+  Value &Alias = V;
+  V = Alias;
+  ASSERT_TRUE(V.getAsString());
+  EXPECT_EQ(Expected, *V.getAsString());
+
+  V = std::move(Alias);
+  ASSERT_TRUE(V.getAsString());
+  EXPECT_EQ(Expected, *V.getAsString());
+}
+
 TEST(JSONTest, StringOwnership) {
   char X[] = "Hello";
   Value Alias = static_cast<const char *>(X);
@@ -159,6 +200,49 @@ TEST(JSONTest, Object) {
   O.erase("b");
   EXPECT_EQ(O.size(), 2u);
   EXPECT_EQ(R"({"a":1,"c":3})", s(std::move(O)));
+}
+
+TEST(JSONTest, ObjectKeyCopyAssignment) {
+  ObjectKey Destination(std::string("owned"));
+  ObjectKey Source("borrowed");
+
+  Destination = Source;
+
+  // Assignment itself updates Data correctly.
+  EXPECT_EQ("borrowed", Destination.str());
+
+  // Copying Destination must preserve its current logical value.
+  // Without Owned.reset() in copy assignment, this incorrectly becomes "owned".
+  ObjectKey Copy = Destination;
+  EXPECT_EQ("borrowed", Copy.str());
+
+  Destination = ObjectKey(std::string("owned again"));
+  ObjectKey Moved = std::move(Destination);
+  EXPECT_EQ("owned again", Moved.str());
+  Destination = Source;
+  Destination = std::move(Moved);
+  EXPECT_EQ("owned again", Destination.str());
+}
+
+TEST(JSONTest, CopyValueAfterErasingOwnedObjectKey) {
+  Object OriginalObject;
+  OriginalObject.try_emplace(std::string("removed"), 1);
+  OriginalObject.try_emplace(std::string("remaining"), 2);
+
+  ASSERT_TRUE(OriginalObject.erase("removed"));
+  EXPECT_EQ(nullptr, OriginalObject.get("removed"));
+  EXPECT_EQ(1u, OriginalObject.size());
+
+  Value Original = std::move(OriginalObject);
+  Value Copy = Original;
+
+  const Object *CopiedObject = Copy.getAsObject();
+  ASSERT_NE(nullptr, CopiedObject);
+
+  // An erased owned key must not reappear after copying the JSON value.
+  EXPECT_EQ(nullptr, CopiedObject->get("removed"));
+  EXPECT_EQ(std::optional<int64_t>(2), CopiedObject->getInteger("remaining"));
+  EXPECT_EQ(1u, CopiedObject->size());
 }
 
 TEST(JSONTest, Parse) {
