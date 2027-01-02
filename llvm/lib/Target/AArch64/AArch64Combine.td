@@ -143,6 +143,7 @@ def v2i64extmultomull : GICombineRule<
 
 def AArch64PreLegalizerCombiner: GICombiner<
   "AArch64PreLegalizerCombinerImpl", [all_combines,
+                                      fold_carry_into_add,
                                       combine_build_unmerge_to_shuffle,
                                       select_zero_true,
                                       combine_shuffle_vector,
@@ -589,6 +590,20 @@ def and_clear_one_lane : GICombineRule<
          [{ return matchAndClearOneLane(*${root}, MRI, ${matchinfo}); }]),
   (apply [{ applyAndClearOneLane(*${root}, MRI, B, ${matchinfo}); }])>;
 
+// Keep the carry in NZCV by placing its consumer next to its producer.
+def carry_motion_sink : GIDefMatchData<"bool">;
+def pair_uaddo_uadde : GICombineRule<
+  (defs root:$root, carry_motion_sink:$sink),
+  (match (G_UADDO $lo, $carry, $a, $b):$producer,
+         (G_UADDE $hi, $cout, $x, $y, $carry):$root,
+         [{ return matchPairUAddoUAdde(*${producer}, *${root}, MRI, ${sink}); }]),
+  (apply [{
+    if (${sink})
+      ${producer}->moveBefore(${root});
+    else
+      ${root}->moveBefore(${producer}->getNextNode());
+  }])>;
+
 // Post-legalization combines which are primarily optimizations.
 def AArch64PostLegalizerCombiner
     : GICombiner<"AArch64PostLegalizerCombinerImpl",
@@ -608,6 +623,7 @@ def AArch64PostLegalizerCombiner
                         form_bitfield_extract, ubfx_sign_bit_to_lshr, ubfx_lsb0_to_and,
                         rotate_out_of_range,
                         icmp_to_true_false_known_bits, overflow_combines,
+                        pair_uaddo_uadde,
                         select_combines, select_zero_true, select_zero_false, select_not,
                         fold_merge_to_zext, merge_combines, combine_build_unmerge_to_shuffle,
                         constant_fold_binops, constant_fold_cast_op, identity_combines,

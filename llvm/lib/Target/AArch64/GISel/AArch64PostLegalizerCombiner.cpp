@@ -60,6 +60,48 @@ using namespace MIPatternMatch;
 
 namespace {
 
+static bool matchPairUAddoUAdde(MachineInstr &Producer, MachineInstr &Consumer,
+                                const MachineRegisterInfo &MRI, bool &Sink) {
+  auto &AddO = cast<GAddCarryOut>(Producer);
+  auto &AddE = cast<GAddSubCarryInOut>(Consumer);
+  // The generated matcher can look through copies. Require a direct edge.
+  if (AddO.getParent() != AddE.getParent() ||
+      AddO.getCarryOutReg() != AddE.getCarryInReg() ||
+      !MRI.hasOneNonDBGUse(AddO.getCarryOutReg()) || AddO.isBundled() ||
+      AddE.isBundled())
+    return false;
+
+  // Hoisting the consumer must not split a longer carry chain. Sinking the
+  // producer instead can also handle a late operand, e.g. a localized zero.
+  bool CanHoist = MRI.use_nodbg_empty(AddE.getCarryOutReg());
+  bool CanSink = true;
+  bool Adjacent = true;
+  MachineInstr *LHS = MRI.getVRegDef(AddE.getLHSReg());
+  MachineInstr *RHS = MRI.getVRegDef(AddE.getRHSReg());
+  unsigned Budget = 20;
+  for (MachineInstr *I = AddO.getNextNode(); I != &AddE; I = I->getNextNode()) {
+    if (I->isCall() || I->isInlineAsm() || I->isBundled())
+      return false;
+
+    if (!I->isDebugInstr()) {
+      if (!Budget--)
+        return false;
+      Adjacent = false;
+    }
+
+    // The only dependencies to check are definitions of the high operands and
+    // uses of the low sum or carry between the two additions.
+    CanHoist &= I != LHS && I != RHS;
+    CanSink &= !I->readsRegister(AddO.getDstReg(), /*TRI=*/nullptr) &&
+               !I->readsRegister(AddO.getCarryOutReg(), /*TRI=*/nullptr);
+    if (!CanHoist && !CanSink)
+      return false;
+  }
+
+  Sink = !CanHoist;
+  return !Adjacent;
+}
+
 /// This combine tries do what performExtractVectorEltCombine does in SDAG.
 /// Rewrite for pairwise fadd pattern
 ///   (s32 (g_extract_vector_elt

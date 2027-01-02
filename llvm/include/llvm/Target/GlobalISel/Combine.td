@@ -3247,6 +3247,64 @@ def avgceil_s_match : GICombineRule<
          (G_SEXT $dst, $tmp))
 >;
 
+// Narrow and irregular widths can require extra masking or expansion when
+// legalizing the carry chain. The producer and consumer may differ in width.
+defvar can_fold_carry_into_add = [{
+  auto Supported = [](LLT Ty) {
+    return Ty.isScalar(32) || Ty.isScalar(64) || Ty.isScalar(128);
+  };
+  return Supported(MRI.getType(${lo}.getReg())) &&
+         Supported(MRI.getType(${dst}.getReg())) &&
+         MRI.hasOneNonDBGUse(${carry}.getReg());
+}];
+
+// Fold (x + y) + zext(carry) into uadde(x, y, carry) in either order.
+class fold_carry_into_add_rule<dag addPat> : GICombineRule<
+  (defs root:$dst),
+  (match (G_UADDO $lo, $carry, $a, $b),
+         (G_ZEXT $ext, $carry),
+         (G_ADD $sum, $x, $y),
+         (GIHasOneUse $sum),
+         (GIHasOneUse $ext),
+         addPat,
+         can_fold_carry_into_add),
+  (apply (G_UADDE $dst, GITypeOf<"$carry">:$cout,
+                  $x, $y, $carry))
+>;
+
+// Fold acc + zext(carry) into uadde(acc, 0, carry) only when extending an
+// existing carry chain. Folding an arbitrary accumulator can prevent a
+// multiply and add from being fused.
+class fold_carry_zero_rule<dag addPat> : GICombineRule<
+  (defs root:$dst),
+  (match (G_UADDO $lo, $carry, $a, $b),
+         (G_ZEXT $ext, $carry),
+         (G_UADDE $acc, $acc_out, $x, $y, $cin),
+         addPat,
+         (GIHasOneUse $ext),
+         can_fold_carry_into_add),
+  (apply (G_UADDE $dst, GITypeOf<"$carry">:$cout,
+                  $acc, (GITypeOf<"$acc"> 0), $carry))
+>;
+
+def fold_carry_zero_rhs :
+    fold_carry_zero_rule<(G_ADD $dst, $acc, $ext)>;
+
+def fold_carry_zero_lhs :
+    fold_carry_zero_rule<(G_ADD $dst, $ext, $acc)>;
+
+def fold_carry_rhs :
+    fold_carry_into_add_rule<(G_ADD $dst, $sum, $ext)>;
+def fold_carry_lhs :
+    fold_carry_into_add_rule<(G_ADD $dst, $ext, $sum)>;
+
+def fold_carry_into_add : GICombineGroup<[
+  fold_carry_rhs,
+  fold_carry_lhs,
+  fold_carry_zero_rhs,
+  fold_carry_zero_lhs
+]>;
+
 // FIXME: These should use the custom predicate feature once it lands.
 def undef_combines : GICombineGroup<[undef_to_fp_zero, undef_to_int_zero,
                                      undef_to_negative_one,
