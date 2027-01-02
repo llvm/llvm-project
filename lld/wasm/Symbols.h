@@ -121,6 +121,9 @@ public:
   // relocatable output.
   uint32_t getOutputSymbolIndex() const;
   void setOutputSymbolIndex(uint32_t index);
+  bool hasOutputSymbolIndex() const {
+    return outputSymbolIndex != INVALID_INDEX;
+  }
 
   WasmSymbolType getWasmType() const;
   bool isImported() const;
