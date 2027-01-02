@@ -582,7 +582,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       Type *EltTy = VTy->getScalarType();
 
       DenormalMode Mode = F.getDenormalMode(EltTy->getFltSemantics());
-      Known = KnownFPClass::square(KnownLHS, Mode);
+      Known = KnownFPClass::square(KnownLHS, Mode, FMF.noSignedZeros());
       Known.knownNot(~DemandedMask);
 
       if (Constant *Folded = getFPClassConstant(VTy, Known,
@@ -700,7 +700,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       return Neg;
     }
 
-    Known = KnownFPClass::fmul(KnownLHS, KnownRHS, Mode);
+    Known = KnownFPClass::fmul(KnownLHS, KnownRHS, Mode, FMF.noSignedZeros());
     Known.knownNot(~DemandedMask);
 
     if (Constant *SingleVal = getFPClassConstant(VTy, Known,
