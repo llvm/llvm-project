@@ -18,24 +18,17 @@
 #include <iterator>
 #include <cassert>
 
+#include "test_comparisons.h"
 #include "test_macros.h"
 #include "test_iterators.h"
+#include "types.h"
 
-// move_iterator's operator<= calls the underlying iterator's operator<=
-struct CustomIt {
-  using value_type = int;
-  using difference_type = int;
-  using reference = int&;
-  using pointer = int*;
-  using iterator_category = std::input_iterator_tag;
-  CustomIt() = default;
-  TEST_CONSTEXPR_CXX17 explicit CustomIt(int* p) : p_(p) {}
-  int& operator*() const;
-  CustomIt& operator++();
-  CustomIt operator++(int);
-  TEST_CONSTEXPR_CXX17 friend bool operator<=(const CustomIt& a, const CustomIt& b) { return a.p_ <= b.p_; }
-  int *p_ = nullptr;
-};
+#if TEST_STD_VER >= 20
+static_assert(HasOperatorLessThanEqual<PointerMoveIt, CustomMoveIt>);
+static_assert(!HasOperatorLessThanEqual<CustomMoveIt, PointerMoveIt>);
+static_assert(!HasOperatorLessThanEqual<std::move_iterator<BadResult>>);
+static_assert(!(std::move_iterator<ImplicitResult>{} <= std::move_iterator<ImplicitResult>{}));
+#endif
 
 template <class It>
 TEST_CONSTEXPR_CXX17 void test_one()
@@ -57,6 +50,12 @@ TEST_CONSTEXPR_CXX17 bool test()
   test_one<random_access_iterator<int*> >();
 #if TEST_STD_VER > 17
   test_one<contiguous_iterator<int*>>();
+#endif
+#if TEST_STD_VER >= 11
+  int a[]      = {1, 2};
+  const auto x = std::make_move_iterator(CustomIt(a));
+  const auto y = std::make_move_iterator(a + 1);
+  assert(!(y <= x));
 #endif
   return true;
 }
