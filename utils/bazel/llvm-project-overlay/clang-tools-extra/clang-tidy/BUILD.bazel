@@ -171,6 +171,7 @@ clang_tidy_library(
 clang_tidy_library(
     name = "google",
     deps = [
+        ":bugprone",
         ":lib",
         ":misc",
         ":modernize",
