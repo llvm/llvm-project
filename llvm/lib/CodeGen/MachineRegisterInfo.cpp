@@ -577,6 +577,10 @@ bool MachineRegisterInfo::isConstantPhysReg(MCRegister PhysReg) const {
   if (TRI->isConstantPhysReg(PhysReg))
     return true;
 
+  // Check the register itself before enumerating its aliases.
+  if (!def_empty(PhysReg))
+    return false;
+
   // Check if any overlapping register is modified, or allocatable so it may be
   // used later.
   for (MCRegAliasIterator AI(PhysReg, TRI, true);
