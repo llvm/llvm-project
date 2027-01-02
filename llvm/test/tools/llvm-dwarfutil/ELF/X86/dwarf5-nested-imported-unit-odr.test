@@ -10,12 +10,12 @@
 ## foo1 gives ODR deduplication a type to move.
 
 # RUN: yaml2obj %s -DROOT=DW_TAG_compile_unit -DUNITTYPE=DW_UT_compile -o %t.cu.o
-# RUN: llvm-dwarfutil --linker parallel %t.cu.o %t.cu.out
+# RUN: llvm-dwarfutil --verify --linker parallel %t.cu.o %t.cu.out
 # RUN: llvm-dwarfdump --debug-info %t.cu.out | FileCheck %s -DROOT=DW_TAG_compile_unit \
 # RUN:   --implicit-check-not=DW_TAG_imported_unit
 
 # RUN: yaml2obj %s -DROOT=DW_TAG_partial_unit -DUNITTYPE=DW_UT_partial -o %t.pu.o
-# RUN: llvm-dwarfutil --linker parallel %t.pu.o %t.pu.out
+# RUN: llvm-dwarfutil --verify --linker parallel %t.pu.o %t.pu.out
 # RUN: llvm-dwarfdump --debug-info %t.pu.out | FileCheck %s -DROOT=DW_TAG_partial_unit \
 # RUN:   --implicit-check-not=DW_TAG_imported_unit
 
