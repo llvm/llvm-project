@@ -57,6 +57,7 @@ private:
   const bool TransformValues;
 
   const std::vector<StringRef> AllowedTypes;
+  
 };
 
 } // namespace clang::tidy::misc
