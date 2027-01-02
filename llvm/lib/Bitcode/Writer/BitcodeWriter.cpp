@@ -1108,6 +1108,12 @@ void ModuleBitcodeWriter::writeAttributeGroupTable() {
           // Version field for upgrading old memory effects.
           const uint64_t Version = 2;
           Record.push_back((Version << 56) | Attr.getValueAsInt());
+        } else if (Kind == Attribute::DenormalFPEnv) {
+          DenormalFPEnv Env = Attr.getDenormalFPEnv();
+          // Encode half by XORing with the default. Zero means use the default
+          // mode, preserving the encoding used by old bitcode.
+          Record.push_back(Env.toIntValue() ^
+                           (Env.DefaultMode.toIntValue() << 8));
         } else {
           Record.push_back(Attr.getValueAsInt());
         }
