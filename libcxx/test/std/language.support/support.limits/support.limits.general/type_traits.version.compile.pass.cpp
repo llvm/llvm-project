@@ -738,17 +738,11 @@
 #    error "__cpp_lib_logical_traits should have the value 201510L in c++23"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
-#    ifndef __cpp_lib_reference_from_temporary
-#      error "__cpp_lib_reference_from_temporary should be defined in c++23"
-#    endif
-#    if __cpp_lib_reference_from_temporary != 202202L
-#      error "__cpp_lib_reference_from_temporary should have the value 202202L in c++23"
-#    endif
-#  else
-#    ifdef __cpp_lib_reference_from_temporary
-#      error "__cpp_lib_reference_from_temporary should not be defined because it is unimplemented in libc++!"
-#    endif
+#  ifndef __cpp_lib_reference_from_temporary
+#    error "__cpp_lib_reference_from_temporary should be defined in c++23"
+#  endif
+#  if __cpp_lib_reference_from_temporary != 202202L
+#    error "__cpp_lib_reference_from_temporary should have the value 202202L in c++23"
 #  endif
 
 #  ifndef __cpp_lib_remove_cvref
@@ -971,17 +965,11 @@
 #    error "__cpp_lib_logical_traits should have the value 201510L in c++26"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
-#    ifndef __cpp_lib_reference_from_temporary
-#      error "__cpp_lib_reference_from_temporary should be defined in c++26"
-#    endif
-#    if __cpp_lib_reference_from_temporary != 202202L
-#      error "__cpp_lib_reference_from_temporary should have the value 202202L in c++26"
-#    endif
-#  else
-#    ifdef __cpp_lib_reference_from_temporary
-#      error "__cpp_lib_reference_from_temporary should not be defined because it is unimplemented in libc++!"
-#    endif
+#  ifndef __cpp_lib_reference_from_temporary
+#    error "__cpp_lib_reference_from_temporary should be defined in c++26"
+#  endif
+#  if __cpp_lib_reference_from_temporary != 202202L
+#    error "__cpp_lib_reference_from_temporary should have the value 202202L in c++26"
 #  endif
 
 #  ifndef __cpp_lib_remove_cvref
@@ -1204,17 +1192,11 @@
 #    error "__cpp_lib_logical_traits should have the value 201510L in c++29"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
-#    ifndef __cpp_lib_reference_from_temporary
-#      error "__cpp_lib_reference_from_temporary should be defined in c++29"
-#    endif
-#    if __cpp_lib_reference_from_temporary != 202202L
-#      error "__cpp_lib_reference_from_temporary should have the value 202202L in c++29"
-#    endif
-#  else
-#    ifdef __cpp_lib_reference_from_temporary
-#      error "__cpp_lib_reference_from_temporary should not be defined because it is unimplemented in libc++!"
-#    endif
+#  ifndef __cpp_lib_reference_from_temporary
+#    error "__cpp_lib_reference_from_temporary should be defined in c++29"
+#  endif
+#  if __cpp_lib_reference_from_temporary != 202202L
+#    error "__cpp_lib_reference_from_temporary should have the value 202202L in c++29"
 #  endif
 
 #  ifndef __cpp_lib_remove_cvref
