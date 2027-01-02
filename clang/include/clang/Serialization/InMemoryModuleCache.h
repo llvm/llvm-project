@@ -11,11 +11,36 @@
 
 #include "llvm/ADT/IntrusiveRefCntPtr.h"
 #include "llvm/ADT/StringMap.h"
+#include "llvm/Support/FileSystem/UniqueID.h"
 #include "llvm/Support/MemoryBuffer.h"
+#include <cstdint>
 #include <memory>
+#include <optional>
 
 namespace clang {
 class AtomicLineLogger;
+
+/// Best-effort revision token for a PCM stored in a \c ModuleCache.
+///
+/// Used by \c InMemoryModuleCache to distinguish a previously rejected PCM from
+/// a newer revision written by another process or thread without re-reading
+/// unchanged files. Captures more than \c (Size, time_t) because fast rebuilds
+/// within the same second can produce equal-sized files. On filesystems with
+/// synthetic UniqueIDs or coarse mtimes, an equal-size rewrite can
+/// conservatively compare equal and fall back to rebuilding.
+struct PCMVersion {
+  llvm::sys::fs::UniqueID UID{0, 0};
+  uint64_t Size = 0;
+  int64_t ModTimeNsec = 0;
+
+  friend bool operator==(const PCMVersion &LHS, const PCMVersion &RHS) {
+    return LHS.UID == RHS.UID && LHS.Size == RHS.Size &&
+           LHS.ModTimeNsec == RHS.ModTimeNsec;
+  }
+  friend bool operator!=(const PCMVersion &LHS, const PCMVersion &RHS) {
+    return !(LHS == RHS);
+  }
+};
 
 /// In-memory cache for modules.
 ///
@@ -39,14 +64,15 @@ class InMemoryModuleCache : public llvm::RefCountedBase<InMemoryModuleCache> {
     /// The modification time of this PCM.
     time_t ModTime = 0;
 
+    /// The cache revision of this PCM, if read from a \c ModuleCache. Preserved
+    /// when dropped to \c ToBuild so callers can detect when a newer revision
+    /// appears in the cache.
+    std::optional<PCMVersion> Version;
+
     /// Track whether this PCM is known to be good (either built or
     /// successfully imported by a CompilerInstance/ASTReader using this
     /// cache).
     bool IsFinal = false;
-
-    PCM() = default;
-    PCM(std::unique_ptr<llvm::MemoryBuffer> Buffer, off_t Size, time_t ModTime)
-        : Buffer(std::move(Buffer)), Size(Size), ModTime(ModTime) {}
   };
 
   /// Cache of buffers.
@@ -57,7 +83,9 @@ class InMemoryModuleCache : public llvm::RefCountedBase<InMemoryModuleCache> {
 public:
   explicit InMemoryModuleCache(AtomicLineLogger &Logger) : Logger(Logger) {}
 
-  /// There are four states for a PCM.  It must monotonically increase.
+  /// There are four states for a PCM.  It monotonically increases toward Final,
+  /// except that a dropped \c ToBuild PCM can be replaced with a newer revision
+  /// via \c addPCM() (returning to \c Tentative).
   ///
   ///  1. Unknown: the PCM has neither been read from disk nor built.
   ///  2. Tentative: the PCM has been read from disk but not yet imported or
@@ -73,12 +101,13 @@ public:
 
   /// Store the PCM under the Filename.
   ///
-  /// \pre state is Unknown
-  /// \post state is Tentative
+  /// \pre state is Unknown or ToBuild.
+  /// \post state is Tentative.
   /// \return a reference to the buffer as a convenience.
   llvm::MemoryBuffer &addPCM(llvm::StringRef Filename,
                              std::unique_ptr<llvm::MemoryBuffer> Buffer,
-                             off_t Size, time_t ModTime);
+                             off_t Size, time_t ModTime,
+                             std::optional<PCMVersion> Version = std::nullopt);
 
   /// Store a just-built PCM under the Filename.
   ///
@@ -95,6 +124,10 @@ public:
   /// \post Tentative => ToBuild or Final => Final.
   /// \return false on success, i.e. if Tentative => ToBuild.
   bool tryToDropPCM(llvm::StringRef Filename);
+
+  /// Return the recorded cache revision of \p Filename, or nullptr if unknown
+  /// or no revision was recorded.
+  const PCMVersion *getPCMVersion(llvm::StringRef Filename) const;
 
   /// Mark a PCM as final.
   ///

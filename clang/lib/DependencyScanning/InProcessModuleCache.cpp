@@ -269,6 +269,16 @@ public:
     return InMemory;
   }
 
+  // InProcessModuleCache::write() never overwrites an S_Written/S_Flushed
+  // entry with different contents, and flushing preserves contents, so S_Read
+  // vs {S_Written, S_Flushed} uniquely identifies the entry revision without
+  // touching Entry.Buffer (which flushLeftovers may clear when ReadBack=false).
+  static PCMVersion makePCMVersion(const ModuleCacheEntry &Entry) {
+    assert(Entry.State != ModuleCacheEntry::S_Unknown);
+    uint64_t Rev = Entry.State == ModuleCacheEntry::S_Read ? 1 : 2;
+    return PCMVersion{llvm::sys::fs::UniqueID(0, Rev), 0, 0};
+  }
+
   llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>>
   write(StringRef Path, std::unique_ptr<llvm::MemoryBuffer> Buffer, off_t &Size,
         time_t &ModTime) override {
@@ -296,7 +306,8 @@ public:
   }
 
   Expected<std::unique_ptr<llvm::MemoryBuffer>>
-  read(StringRef FileName, off_t &Size, time_t &ModTime) override {
+  read(StringRef FileName, off_t &Size, time_t &ModTime,
+       PCMVersion &Version) override {
     Logger.log() << "pcm_read_disk: " << FileName;
     ModuleCacheEntry &Entry = getOrCreateEntry(FileName);
     std::lock_guard<std::mutex> Lock(Entry.Mutex);
@@ -314,7 +325,24 @@ public:
     }
     Size = Entry.Buffer->getBufferSize();
     ModTime = Entry.ModTime;
+    Version = makePCMVersion(Entry);
     return std::make_unique<SharedMemoryBuffer>(Entry.Buffer);
+  }
+
+  bool hasNewerPCM(StringRef FileName,
+                   const PCMVersion *PreviousVersion) const override {
+    ModuleCacheEntry *Entry = nullptr;
+    {
+      std::lock_guard<std::mutex> Lock(Entries.Mutex);
+      auto It = Entries.Map.find(FileName);
+      if (It == Entries.Map.end())
+        return false;
+      Entry = It->second.get();
+    }
+    std::lock_guard<std::mutex> Lock(Entry->Mutex);
+    if (Entry->State == ModuleCacheEntry::S_Unknown)
+      return false;
+    return !PreviousVersion || makePCMVersion(*Entry) != *PreviousVersion;
   }
 };
 } // namespace

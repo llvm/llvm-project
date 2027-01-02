@@ -259,8 +259,15 @@ refreshAccessTime([[maybe_unused]] llvm::sys::fs::file_t FD,
 #endif
 }
 
+static PCMVersion makePCMVersion(const llvm::sys::fs::file_status &Status) {
+  return PCMVersion{
+      Status.getUniqueID(), Status.getSize(),
+      Status.getLastModificationTime().time_since_epoch().count()};
+}
+
 Expected<std::unique_ptr<llvm::MemoryBuffer>>
-clang::readImpl(StringRef FileName, off_t &Size, time_t &ModTime) {
+clang::readImpl(StringRef FileName, off_t &Size, time_t &ModTime,
+                PCMVersion *Version) {
   Expected<llvm::sys::fs::file_t> FD =
       llvm::sys::fs::openNativeFileForRead(FileName);
   if (!FD)
@@ -276,6 +283,8 @@ clang::readImpl(StringRef FileName, off_t &Size, time_t &ModTime) {
     return llvm::errorCodeToError(Buf.getError());
   Size = Status.getSize();
   ModTime = llvm::sys::toTimeT(Status.getLastModificationTime());
+  if (Version)
+    *Version = makePCMVersion(Status);
   refreshAccessTime(*FD, Status);
   return std::move(*Buf);
 }
@@ -346,11 +355,23 @@ public:
   }
 
   Expected<std::unique_ptr<llvm::MemoryBuffer>>
-  read(StringRef FileName, off_t &Size, time_t &ModTime) override {
+  read(StringRef FileName, off_t &Size, time_t &ModTime,
+       PCMVersion &Version) override {
     // This is a compiler-internal input/output, let's bypass the sandbox.
     auto BypassSandbox = llvm::sys::sandbox::scopedDisable();
 
-    return readImpl(FileName, Size, ModTime);
+    return readImpl(FileName, Size, ModTime, &Version);
+  }
+
+  bool hasNewerPCM(StringRef FileName,
+                   const PCMVersion *PreviousVersion) const override {
+    // This is a compiler-internal input/output, let's bypass the sandbox.
+    auto BypassSandbox = llvm::sys::sandbox::scopedDisable();
+
+    llvm::sys::fs::file_status Status;
+    if (llvm::sys::fs::status(FileName, Status))
+      return false;
+    return !PreviousVersion || makePCMVersion(Status) != *PreviousVersion;
   }
 };
 } // namespace

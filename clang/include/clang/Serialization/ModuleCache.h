@@ -31,6 +31,7 @@ class MemoryBufferRef;
 namespace clang {
 class AtomicLineLogger;
 class InMemoryModuleCache;
+struct PCMVersion;
 
 /// The address of an instance of this class represents the identity of a module
 /// cache directory.
@@ -99,8 +100,18 @@ public:
   write(StringRef Path, std::unique_ptr<llvm::MemoryBuffer> Buffer, off_t &Size,
         time_t &ModTime) = 0;
 
+  /// Read the PCM at \p FileName from the cache, populating \p Size,
+  /// \p ModTime, and \p Version from the revision read.
   virtual Expected<std::unique_ptr<llvm::MemoryBuffer>>
-  read(StringRef FileName, off_t &Size, time_t &ModTime) = 0;
+  read(StringRef FileName, off_t &Size, time_t &ModTime,
+       PCMVersion &Version) = 0;
+
+  /// Return true if the cache already knows about a PCM at \p FileName whose
+  /// revision differs from \p PreviousVersion (or any PCM if \p PreviousVersion
+  /// is nullptr), without reading its contents. Cross-process caches stat the
+  /// filesystem; in-process caches inspect in-memory entries without disk I/O.
+  virtual bool hasNewerPCM(StringRef FileName,
+                           const PCMVersion *PreviousVersion) const = 0;
 
   virtual ~ModuleCache() = default;
 
@@ -133,7 +144,8 @@ writeImpl(StringRef Path, llvm::MemoryBufferRef Buffer, off_t &Size,
 
 /// Shared implementation of `ModuleCache::read()`.
 Expected<std::unique_ptr<llvm::MemoryBuffer>>
-readImpl(StringRef FileName, off_t &Size, time_t &ModTime);
+readImpl(StringRef FileName, off_t &Size, time_t &ModTime,
+         PCMVersion *Version = nullptr);
 } // namespace clang
 
 #endif

@@ -1524,7 +1524,11 @@ static bool readASTAfterCompileModule(CompilerInstance &ImportingInstance,
 
   unsigned ModuleLoadCapabilities = ASTReader::ARR_Missing;
   if (OutOfDate)
-    ModuleLoadCapabilities |= ASTReader::ARR_OutOfDate;
+    // Match findOrCompileModuleAndReadAST(): treat PCMs with compiler errors as
+    // out of date before ReadControlBlock() can set permanent error flags on
+    // DiagnosticsEngine ahead of input validation.
+    ModuleLoadCapabilities |= ASTReader::ARR_OutOfDate |
+                              ASTReader::ARR_TreatModuleWithErrorsAsOutOfDate;
 
   // Try to read the module file, now that we've compiled it.
   ASTReader::ASTReadResult ReadResult =
@@ -1652,6 +1656,52 @@ compileModuleBehindLockOrRead(CompilerInstance &ImportingInstance,
         return CompileOrReadResult::FailedToCompile;
       return CompileOrReadResult::Compiled;
     }
+    if (!Owned) {
+      // Someone else is responsible for building the module. Wait for them to
+      // finish.
+      unsigned Timeout =
+          ImportingInstance.getFrontendOpts().ImplicitModulesLockTimeoutSeconds;
+      switch (Lock->waitForUnlockFor(std::chrono::seconds(Timeout))) {
+      case llvm::WaitForUnlockResult::Success:
+        break; // The interesting case.
+      case llvm::WaitForUnlockResult::OwnerDied:
+        continue; // try again to get the lock.
+      case llvm::WaitForUnlockResult::Timeout:
+        // Since the InMemoryModuleCache takes care of correctness, we try
+        // waiting for someone else to complete the build so that it does not
+        // happen twice. In case of timeout, try to build it ourselves again.
+        Diags.Report(ModuleNameLoc, diag::remark_module_lock_timeout)
+            << Module->Name;
+        // Clear the lock file so that future invocations can make progress.
+        Lock->unsafeUnlock();
+        continue;
+      }
+    }
+
+    // Try reading a PCM written by another process or thread. On the
+    // uncontended (`Owned`) path, gate ReadAST on `hasNewerPCM` so the common
+    // single-process case stays a single stat/lookup without extra ReadAST work
+    // or scan-log entries. On the contended (`!Owned`) path, skip ReadAST when
+    // a dropped PCM is still unchanged, while keeping `Unknown` ungated so
+    // disk-only builders (e.g. prescanModulesAsync) are still picked up.
+    auto &InMemCache = ModuleCache.getInMemoryModuleCache();
+    bool ShouldRead =
+        !InMemCache.isPCMFinal(ModuleFileName) &&
+        ((!Owned && InMemCache.getPCMState(ModuleFileName) ==
+                        InMemoryModuleCache::Unknown) ||
+         ModuleCache.hasNewerPCM(ModuleFileName,
+                                 InMemCache.getPCMVersion(ModuleFileName)));
+    if (ShouldRead) {
+      bool OutOfDate = false;
+      bool Missing = false;
+      if (readASTAfterCompileModule(ImportingInstance, ImportLoc, ModuleNameLoc,
+                                    Module, ModuleFileName, &OutOfDate,
+                                    &Missing))
+        return CompileOrReadResult::Read;
+      if (!OutOfDate && !Missing)
+        return CompileOrReadResult::FailedToRead;
+    }
+
     if (Owned) {
       // We're responsible for building the module ourselves.
       if (!compileModuleImpl(ImportingInstance, ImportLoc, ModuleNameLoc,
@@ -1659,35 +1709,6 @@ compileModuleBehindLockOrRead(CompilerInstance &ImportingInstance,
         return CompileOrReadResult::FailedToCompile;
       return CompileOrReadResult::Compiled;
     }
-
-    // Someone else is responsible for building the module. Wait for them to
-    // finish.
-    unsigned Timeout =
-        ImportingInstance.getFrontendOpts().ImplicitModulesLockTimeoutSeconds;
-    switch (Lock->waitForUnlockFor(std::chrono::seconds(Timeout))) {
-    case llvm::WaitForUnlockResult::Success:
-      break; // The interesting case.
-    case llvm::WaitForUnlockResult::OwnerDied:
-      continue; // try again to get the lock.
-    case llvm::WaitForUnlockResult::Timeout:
-      // Since the InMemoryModuleCache takes care of correctness, we try waiting
-      // for someone else to complete the build so that it does not happen
-      // twice. In case of timeout, try to build it ourselves again.
-      Diags.Report(ModuleNameLoc, diag::remark_module_lock_timeout)
-          << Module->Name;
-      // Clear the lock file so that future invocations can make progress.
-      Lock->unsafeUnlock();
-      continue;
-    }
-
-    // Read the module that was just written by someone else.
-    bool OutOfDate = false;
-    bool Missing = false;
-    if (readASTAfterCompileModule(ImportingInstance, ImportLoc, ModuleNameLoc,
-                                  Module, ModuleFileName, &OutOfDate, &Missing))
-      return CompileOrReadResult::Read;
-    if (!OutOfDate && !Missing)
-      return CompileOrReadResult::FailedToRead;
 
     // The module may be missing or out of date in the presence of file system
     // races. It may also be out of date if one of its imports depends on header

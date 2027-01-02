@@ -22,15 +22,18 @@ InMemoryModuleCache::getPCMState(llvm::StringRef Filename) const {
   return I->second.Buffer ? Tentative : ToBuild;
 }
 
-llvm::MemoryBuffer &
-InMemoryModuleCache::addPCM(llvm::StringRef Filename,
-                            std::unique_ptr<llvm::MemoryBuffer> Buffer,
-                            off_t Size, time_t ModTime) {
+llvm::MemoryBuffer &InMemoryModuleCache::addPCM(
+    llvm::StringRef Filename, std::unique_ptr<llvm::MemoryBuffer> Buffer,
+    off_t Size, time_t ModTime, std::optional<PCMVersion> Version) {
   Logger.log() << "pcm_add: " << Filename;
-  auto Insertion = PCMs.insert(
-      std::make_pair(Filename, PCM(std::move(Buffer), Size, ModTime)));
-  assert(Insertion.second && "Already has a PCM");
-  return *Insertion.first->second.Buffer;
+  auto &PCM = PCMs[Filename];
+  assert(!PCM.IsFinal && "Trying to override finalized PCM?");
+  assert(!PCM.Buffer && "Trying to override tentative PCM?");
+  PCM.Buffer = std::move(Buffer);
+  PCM.Size = Size;
+  PCM.ModTime = ModTime;
+  PCM.Version = Version;
+  return *PCM.Buffer;
 }
 
 llvm::MemoryBuffer &
@@ -44,6 +47,7 @@ InMemoryModuleCache::addBuiltPCM(llvm::StringRef Filename,
   PCM.Buffer = std::move(Buffer);
   PCM.Size = Size;
   PCM.ModTime = ModTime;
+  PCM.Version.reset();
   PCM.IsFinal = true;
   return *PCM.Buffer;
 }
@@ -83,6 +87,14 @@ bool InMemoryModuleCache::tryToDropPCM(llvm::StringRef Filename) {
   Logger.log() << "pcm_dropped: " << Filename;
   PCM.Buffer.reset();
   return false;
+}
+
+const PCMVersion *
+InMemoryModuleCache::getPCMVersion(llvm::StringRef Filename) const {
+  auto I = PCMs.find(Filename);
+  if (I == PCMs.end() || !I->second.Version)
+    return nullptr;
+  return &*I->second.Version;
 }
 
 void InMemoryModuleCache::finalizePCM(llvm::StringRef Filename) {

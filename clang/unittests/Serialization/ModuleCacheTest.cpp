@@ -15,14 +15,18 @@
 #include "clang/Frontend/FrontendActions.h"
 #include "clang/Frontend/Utils.h"
 #include "clang/Lex/HeaderSearch.h"
+#include "clang/Serialization/InMemoryModuleCache.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallString.h"
+#include "llvm/Support/AdvisoryLock.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 
 #include "gtest/gtest.h"
+
+#include <functional>
 
 #ifndef _WIN32
 #include <csignal>
@@ -311,6 +315,349 @@ TEST_F(ModuleCacheTest, RebuildFinalizedModuleAfterInputChange) {
   EXPECT_NE(Captured[2].Message.find("'M'"), std::string::npos);
   EXPECT_EQ(Captured[3].ID,
             (unsigned)diag::note_ast_file_input_files_validation_status);
+}
+
+/// A cross-process module cache wrapper that runs a one-shot hook on the first
+/// lock acquisition—simulating either lock contention (\p WaitResult !=
+/// nullopt, running \p OnFirstLock during waitForUnlockFor and returning
+/// *WaitResult) or a pre-lock race (\p WaitResult == nullopt, running
+/// \p OnFirstLock right before an uncontended tryLock succeeds).
+class InterceptingModuleCache : public ModuleCache {
+  class ContendedLock : public AdvisoryLock {
+    std::function<void()> Action;
+    WaitForUnlockResult Result;
+
+  public:
+    ContendedLock(std::function<void()> Action, WaitForUnlockResult Result)
+        : Action(std::move(Action)), Result(Result) {}
+    Expected<bool> tryLock() override { return false; }
+    WaitForUnlockResult waitForUnlockFor(std::chrono::seconds) override {
+      Action();
+      return Result;
+    }
+    std::error_code unsafeUnlock() override { return {}; }
+  };
+
+  std::shared_ptr<ModuleCache> Underlying;
+  std::function<void()> OnFirstLock;
+  std::optional<WaitForUnlockResult> WaitResult;
+
+public:
+  unsigned NumWrites = 0;
+  unsigned NumReads = 0;
+
+  InterceptingModuleCache(
+      std::shared_ptr<ModuleCache> Cache, std::function<void()> OnFirstLock,
+      std::optional<WaitForUnlockResult> WaitResult = std::nullopt)
+      : ModuleCache(Cache->getLogger()), Underlying(std::move(Cache)),
+        OnFirstLock(std::move(OnFirstLock)), WaitResult(WaitResult) {}
+
+  std::unique_ptr<AdvisoryLock> getLock(StringRef Path) override {
+    if (OnFirstLock) {
+      auto Action = std::exchange(OnFirstLock, nullptr);
+      if (WaitResult)
+        return std::make_unique<ContendedLock>(std::move(Action), *WaitResult);
+      Action();
+    }
+    return Underlying->getLock(Path);
+  }
+  std::time_t getModuleTimestamp(StringRef Path) override {
+    return Underlying->getModuleTimestamp(Path);
+  }
+  void updateModuleTimestamp(StringRef Path) override {
+    Underlying->updateModuleTimestamp(Path);
+  }
+  void maybePrune(StringRef Path, time_t Interval, time_t After) override {
+    Underlying->maybePrune(Path, Interval, After);
+  }
+  InMemoryModuleCache &getInMemoryModuleCache() override {
+    return Underlying->getInMemoryModuleCache();
+  }
+  const InMemoryModuleCache &getInMemoryModuleCache() const override {
+    return Underlying->getInMemoryModuleCache();
+  }
+  ErrorOr<std::unique_ptr<MemoryBuffer>>
+  write(StringRef Path, std::unique_ptr<MemoryBuffer> Buffer, off_t &Size,
+        time_t &ModTime) override {
+    ++NumWrites;
+    return Underlying->write(Path, std::move(Buffer), Size, ModTime);
+  }
+  Expected<std::unique_ptr<MemoryBuffer>> read(StringRef Path, off_t &Size,
+                                               time_t &ModTime,
+                                               PCMVersion &Version) override {
+    ++NumReads;
+    return Underlying->read(Path, Size, ModTime, Version);
+  }
+  bool hasNewerPCM(StringRef Path,
+                   const PCMVersion *PreviousVersion) const override {
+    return Underlying->hasNewerPCM(Path, PreviousVersion);
+  }
+};
+
+// Test contended lock waiters: reusing rebuilt PCMs, skipping re-reads of
+// unchanged PCMs when the lock owner fails, handling error PCMs without
+// poisoning DiagnosticsEngine, OwnerDied recovery, and validate-once sessions.
+TEST_F(ModuleCacheTest, WaitForRebuildOfOutOfDateModules) {
+  addFile("test.m", "@import Top;");
+  addFile("module.modulemap", R"cpp(
+      module Top { header "top.h" }
+      module Leaf { header "leaf.h" }
+  )cpp");
+  addFile("top.h", "@import Leaf;");
+  addFile("leaf.h", "int fixed_header;");
+
+  SmallString<256> MCPArg("-fmodules-cache-path=");
+  MCPArg.append(ModuleCachePath);
+
+  auto Compile = [&](std::shared_ptr<ModuleCache> Cache,
+                     bool AllowErrors = false,
+                     std::vector<CapturedDiag> *Captured = nullptr,
+                     ArrayRef<const char *> ExtraArgs = {}) -> bool {
+    CreateInvocationOptions CIOpts;
+    CIOpts.VFS = llvm::vfs::createPhysicalFileSystem();
+    DiagnosticOptions DiagOpts;
+    IntrusiveRefCntPtr<DiagnosticsEngine> Diags =
+        CompilerInstance::createDiagnostics(*CIOpts.VFS, DiagOpts);
+    if (Captured)
+      Diags->setClient(new CapturedDiagConsumer(*Captured),
+                       /*ShouldOwnClient=*/true);
+    CIOpts.Diags = Diags;
+
+    SmallVector<const char *, 12> Args = {
+        "clang",        "-fmodules",          "-I.",
+        MCPArg.c_str(), "-working-directory", TestDir.c_str()};
+    Args.append(ExtraArgs.begin(), ExtraArgs.end());
+    Args.push_back("test.m");
+    std::shared_ptr<CompilerInvocation> Invocation =
+        createInvocationAndEnableFree(Args, CIOpts);
+    EXPECT_TRUE(Invocation);
+    if (!Invocation)
+      return false;
+    Invocation->getFrontendOpts().AllowPCMWithCompilerErrors = AllowErrors;
+    CompilerInstance Instance(std::move(Invocation),
+                              std::make_shared<PCHContainerOperations>(),
+                              std::move(Cache));
+    Instance.setVirtualFileSystem(CIOpts.VFS);
+    Instance.setDiagnostics(Diags);
+    SyntaxOnlyAction Action;
+    EXPECT_TRUE(Instance.ExecuteAction(Action) || Captured);
+    return !Diags->hasErrorOccurred();
+  };
+
+  // Cold miss with AllowPCMWithCompilerErrors=true: another builder publishes
+  // broken PCMs for a different header snapshot, then leaf.h is restored to its
+  // original contents (matching the size already cached by module-map parsing)
+  // before our under-lock retry runs. The error PCM must be rejected as out of
+  // date before ReadControlBlock() sets permanent error flags on Diags.
+  {
+    auto Cache = std::make_shared<InterceptingModuleCache>(
+        createCrossProcessModuleCache(), [&] {
+          addFile("leaf.h", "int broken = ;");
+          std::vector<CapturedDiag> Ignored;
+          EXPECT_FALSE(Compile(createCrossProcessModuleCache(),
+                               /*AllowErrors=*/true, &Ignored));
+          addFile("leaf.h", "int fixed_header;");
+        });
+    EXPECT_TRUE(Compile(Cache, /*AllowErrors=*/true));
+    EXPECT_EQ(Cache->NumWrites, 2u);
+  }
+
+  // Both modules are out of date, and the lock owner rebuilds them.
+  addFile("leaf.h", "int fixed_header; void f(void);");
+  {
+    auto Cache = std::make_shared<InterceptingModuleCache>(
+        createCrossProcessModuleCache(),
+        [&] { EXPECT_TRUE(Compile(createCrossProcessModuleCache())); },
+        WaitForUnlockResult::Success);
+    EXPECT_TRUE(Compile(Cache));
+    EXPECT_EQ(Cache->NumWrites, 0u);
+  }
+
+  // Validate-once-per-build-session: waiter reuses rebuilt PCMs cleanly.
+  addFile("leaf.h", "int fixed_header; void f(void); void v(void);");
+  {
+    const char *SessionArgs[] = {"-fmodules-validate-once-per-build-session",
+                                 "-fbuild-session-timestamp=1"};
+    auto Cache = std::make_shared<InterceptingModuleCache>(
+        createCrossProcessModuleCache(),
+        [&] {
+          EXPECT_TRUE(Compile(createCrossProcessModuleCache(), false, nullptr,
+                              SessionArgs));
+        },
+        WaitForUnlockResult::Success);
+    EXPECT_TRUE(Compile(Cache, false, nullptr, SessionArgs));
+    EXPECT_EQ(Cache->NumWrites, 0u);
+  }
+
+  // OwnerDied after rebuilding: retry acquires the lock and reuses the rebuilt
+  // PCMs via double-checked locking.
+  addFile("leaf.h", "int fixed_header; void f(void); void v(void); void d();");
+  {
+    auto Cache = std::make_shared<InterceptingModuleCache>(
+        createCrossProcessModuleCache(),
+        [&] { EXPECT_TRUE(Compile(createCrossProcessModuleCache())); },
+        WaitForUnlockResult::OwnerDied);
+    EXPECT_TRUE(Compile(Cache));
+    EXPECT_EQ(Cache->NumWrites, 0u);
+  }
+
+  // The lock owner fails without writing new PCMs: we should not re-read the
+  // unchanged stale PCMs before rebuilding them ourselves.
+  addFile("leaf.h",
+          "int fixed_header; void f(void); void v(void); void d(); void g();");
+  {
+    auto Cache = std::make_shared<InterceptingModuleCache>(
+        createCrossProcessModuleCache(), [] {}, WaitForUnlockResult::Success);
+    EXPECT_TRUE(Compile(Cache));
+    EXPECT_EQ(Cache->NumWrites, 2u);
+    EXPECT_EQ(Cache->NumReads, 2u);
+  }
+
+  // The lock owner writes new PCMs with compiler errors while we disallow error
+  // PCMs: we must treat them as out of date and re-attempt compilation (failing
+  // with err_module_not_built, not err_ast_file_with_compiler_errors).
+  addFile("leaf.h", "int broken_again = ;");
+  {
+    std::vector<CapturedDiag> Captured;
+    auto Cache = std::make_shared<InterceptingModuleCache>(
+        createCrossProcessModuleCache(),
+        [&] {
+          std::vector<CapturedDiag> Ignored;
+          EXPECT_FALSE(Compile(createCrossProcessModuleCache(),
+                               /*AllowErrors=*/true, &Ignored));
+        },
+        WaitForUnlockResult::Success);
+    EXPECT_FALSE(Compile(Cache, /*AllowErrors=*/false, &Captured));
+    EXPECT_EQ(Cache->NumWrites, 0u);
+    bool SawNotBuilt = false;
+    bool SawFileWithErrors = false;
+    for (const CapturedDiag &D : Captured) {
+      if (D.ID == (unsigned)diag::err_module_not_built)
+        SawNotBuilt = true;
+      if (D.ID == (unsigned)diag::err_ast_file_with_compiler_errors)
+        SawFileWithErrors = true;
+    }
+    EXPECT_TRUE(SawNotBuilt);
+    EXPECT_FALSE(SawFileWithErrors);
+  }
+}
+
+// Test uncontended races: sibling modules sharing a rebuilt leaf,
+// single-module TOCTOU on cold and incremental caches, and under-lock retry
+// falling back to compileModuleImpl when the newer PCM is still out of date.
+TEST_F(ModuleCacheTest, ReuseModulesRebuiltWithoutLockContention) {
+  addFile("use_leaf.m", "@import Leaf;");
+  addFile("use_top.m", "@import Top;");
+  addFile("module.modulemap", R"cpp(
+      module Top { header "top.h" }
+      module Leaf { header "leaf.h" }
+  )cpp");
+  addFile("top.h", "@import Leaf;");
+  addFile("leaf.h", "");
+
+  SmallString<256> MCPArg("-fmodules-cache-path=");
+  MCPArg.append(ModuleCachePath);
+
+  auto Compile = [&](const char *File, std::shared_ptr<ModuleCache> Cache) {
+    CreateInvocationOptions CIOpts;
+    CIOpts.VFS = llvm::vfs::createPhysicalFileSystem();
+    DiagnosticOptions DiagOpts;
+    IntrusiveRefCntPtr<DiagnosticsEngine> Diags =
+        CompilerInstance::createDiagnostics(*CIOpts.VFS, DiagOpts);
+    CIOpts.Diags = Diags;
+
+    const char *Args[] = {"clang",
+                          "-fmodules",
+                          "-I.",
+                          MCPArg.c_str(),
+                          "-working-directory",
+                          TestDir.c_str(),
+                          File};
+    std::shared_ptr<CompilerInvocation> Invocation =
+        createInvocationAndEnableFree(Args, CIOpts);
+    ASSERT_TRUE(Invocation);
+    CompilerInstance Instance(std::move(Invocation),
+                              std::make_shared<PCHContainerOperations>(),
+                              std::move(Cache));
+    Instance.setVirtualFileSystem(CIOpts.VFS);
+    Instance.setDiagnostics(Diags);
+    SyntaxOnlyAction Action;
+    EXPECT_TRUE(Instance.ExecuteAction(Action));
+    EXPECT_FALSE(Diags->hasErrorOccurred());
+  };
+
+  // Cold cache TOCTOU: another process builds Top+Leaf before we acquire the
+  // uncontended lock on Top.
+  {
+    auto Cache = std::make_shared<InterceptingModuleCache>(
+        createCrossProcessModuleCache(),
+        [&] { Compile("use_top.m", createCrossProcessModuleCache()); });
+    Compile("use_top.m", Cache);
+    EXPECT_EQ(Cache->NumWrites, 0u);
+  }
+
+  // Sibling-module fan-out: Leaf becomes stale, we drop Top+Leaf and acquire
+  // Top's lock uncontended, while another process already rebuilt Leaf. We
+  // must rebuild only Top and reuse Leaf.
+  addFile("leaf.h", "void f(void);");
+  {
+    auto Cache = std::make_shared<InterceptingModuleCache>(
+        createCrossProcessModuleCache(),
+        [&] { Compile("use_leaf.m", createCrossProcessModuleCache()); });
+    Compile("use_top.m", Cache);
+    EXPECT_EQ(Cache->NumWrites, 1u);
+  }
+
+  // Incremental single-module TOCTOU: another process rebuilds Top+Leaf after
+  // our initial ReadAST dropped them, before we acquire Top's lock uncontended.
+  addFile("leaf.h", "void f(void); void g(void);");
+  {
+    auto Cache = std::make_shared<InterceptingModuleCache>(
+        createCrossProcessModuleCache(),
+        [&] { Compile("use_top.m", createCrossProcessModuleCache()); });
+    Compile("use_top.m", Cache);
+    EXPECT_EQ(Cache->NumWrites, 0u);
+  }
+
+  // Under-lock retry where a newer Top.pcm on disk is itself out of date (e.g.
+  // replaced with a copy of the stale PCM giving a fresh inode, while Leaf was
+  // already rebuilt with a new signature): Top's under-lock retry must drop
+  // Top back to ToBuild (without poisoning Leaf on signature mismatch) and fall
+  // through cleanly to compileModuleImpl without tripping addBuiltPCM asserts.
+  std::string StaleTopPath;
+  std::string StaleTopBytes;
+  {
+    std::error_code EC;
+    for (sys::fs::recursive_directory_iterator It(ModuleCachePath, EC), End;
+         It != End && !EC; It.increment(EC)) {
+      if (sys::path::filename(It->path()).starts_with("Top-") &&
+          sys::path::extension(It->path()) == ".pcm") {
+        StaleTopPath = It->path();
+        auto Buf = MemoryBuffer::getFile(StaleTopPath);
+        ASSERT_TRUE(static_cast<bool>(Buf));
+        StaleTopBytes = (*Buf)->getBuffer().str();
+        break;
+      }
+    }
+    ASSERT_FALSE(StaleTopPath.empty());
+  }
+  addFile("leaf.h", "void f(void); void g(void); void h(void);");
+  {
+    auto Cache = std::make_shared<InterceptingModuleCache>(
+        createCrossProcessModuleCache(), [&] {
+          // Rebuild Leaf to a fresh revision/signature, and replace Top.pcm
+          // with a fresh file (new inode) holding the stale Top contents.
+          Compile("use_leaf.m", createCrossProcessModuleCache());
+          off_t Size = 0;
+          time_t ModTime = 0;
+          ASSERT_FALSE(writeImpl(StaleTopPath,
+                                 MemoryBufferRef(StaleTopBytes, StaleTopPath),
+                                 Size, ModTime, /*ReadBack=*/false)
+                           .getError());
+        });
+    Compile("use_top.m", Cache);
+    EXPECT_EQ(Cache->NumWrites, 1u);
+  }
 }
 
 // Test that even for a small file not mmapped, the access time is still updated
