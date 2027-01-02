@@ -1,9 +1,14 @@
-//===-- PrintfMatcher.cpp ---------------------------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Unit test matcher formatting for printf_core::FormatSection.
+///
 //===----------------------------------------------------------------------===//
 
 #include "PrintfMatcher.h"
@@ -23,6 +28,7 @@ namespace testing {
 
 using printf_core::FormatFlags;
 using printf_core::FormatSection;
+using printf_core::get_ptr;
 using printf_core::LengthModifier;
 
 namespace {
@@ -40,6 +46,11 @@ namespace {
   case (LengthModifier::lm):                                                   \
     tlog << #lm << "\n\tbit width: :" << bw;                                   \
     break
+
+void display_ptr(const void *ptr) {
+  tlog << "\tpointer value: "
+       << int_to_hex<uintptr_t>(reinterpret_cast<uintptr_t>(ptr)) << "\n";
+}
 
 template <typename CharT> void display_impl(FormatSection<CharT> form) {
   tlog << "Raw String (len " << form.raw_string.size() << "): \"";
@@ -92,13 +103,22 @@ template <typename CharT> void display_impl(FormatSection<CharT> form) {
     }
     tlog << "\n";
     tlog << "\tconversion name: " << conv_name_utf8 << "\n";
-    if (conv_name_utf8 == "p" || conv_name_utf8 == "n" || conv_name_utf8 == "s")
-      tlog << "\tpointer value: "
-           << int_to_hex<uintptr_t>(
-                  reinterpret_cast<uintptr_t>(form.conv_val_ptr))
-           << "\n";
-    else if (conv_name_utf8 != "%")
+    switch (form.conv_name) {
+    case CharT{'n'}:
+      display_ptr(get_ptr<'n'>(form));
+      break;
+    case CharT{'p'}:
+      display_ptr(get_ptr<'p'>(form));
+      break;
+    case CharT{'s'}:
+      display_ptr(get_ptr<'s'>(form));
+      break;
+    case CharT{'%'}:
+      break;
+    default:
       tlog << "\tvalue: " << int_to_hex(form.conv_val_raw) << "\n";
+      break;
+    }
   }
 }
 
