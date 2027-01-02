@@ -3190,6 +3190,10 @@ static ExprResult BuiltinMaskedScatter(Sema &S, CallExpr *TheCall) {
            << IdxTy;
 
   QualType ValTy = ValArg->getType();
+  if (!ValTy->isVectorType())
+    return S.Diag(ValArg->getBeginLoc(), diag::err_builtin_invalid_arg_type)
+           << 3 << /* vector */ 2 << /* no int */ 0 << /* no fp */ 0 << ValTy;
+
   QualType MaskTy = MaskArg->getType();
   QualType PtrTy = PtrArg->getType();
 
