@@ -80,6 +80,11 @@ LLVM_ABI bool stripDebugInfo(Function &F);
 ///   All debug type metadata nodes are unreachable and garbage collected.
 LLVM_ABI bool stripNonLineTableDebugInfo(Module &M);
 
+/// Returns the name of the -preserve-hoisted-source-locations option if it is
+/// set in \p C, or an empty string otherwise.
+LLVM_ABI StringRef
+getPreserveHoistedSourceLocationsOption(const LLVMContext &C);
+
 /// Update the debug locations contained within the MD_loop metadata attached
 /// to the instruction \p I, if one exists. \p Updater is applied to Metadata
 /// operand in the MD_loop metadata: the returned value is included in the

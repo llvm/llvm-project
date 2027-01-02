@@ -1846,6 +1846,56 @@ TEST(InstructionsTest, DropLocation) {
   }
 }
 
+TEST(InstructionsTest, UpdateLocationAfterHoist) {
+  const char *IR = R"(
+      define void @f(i32 %x) !dbg !4 {
+        %a = add i32 %x, 1, !dbg !10
+        ret void
+      }
+
+      !llvm.dbg.cu = !{!0}
+      !llvm.module.flags = !{!3}
+      !0 = distinct !DICompileUnit(language: DW_LANG_C99, file: !1, producer: "", isOptimized: false, runtimeVersion: 0, emissionKind: FullDebug)
+      !1 = !DIFile(filename: "t.c", directory: "foo")
+      !3 = !{i32 2, !"Debug Info Version", i32 3}
+      !4 = distinct !DISubprogram(name: "f", scope: !1, file: !1, line: 1, type: !5, scopeLine: 1, spFlags: DISPFlagDefinition, unit: !0)
+      !5 = !DISubroutineType(types: !6)
+      !6 = !{null}
+      !7 = !DIFile(filename: "t.ir", directory: "foo")
+      !8 = !DILayerLoc(line: 100, column: 1, file: !7, kind: "IntermediateIR")
+      !9 = !DILayerLocList(!8)
+      !10 = !DILocation(line: 2, column: 7, scope: !4, irlayers: !9)
+  )";
+
+  // By default the location is dropped, as by dropLocation().
+  {
+    LLVMContext C;
+    std::unique_ptr<Module> M = parseIR(C, IR);
+    ASSERT_TRUE(M);
+    Instruction *I = &*M->getFunction("f")->front().getFirstNonPHIIt();
+    ASSERT_TRUE(I->getDebugLoc());
+    I->updateLocationAfterHoist();
+    EXPECT_EQ(I->getDebugLoc(), DebugLoc());
+  }
+
+  // With -preserve-hoisted-source-locations the whole location is kept,
+  // source position and irlayers.
+  {
+    LLVMContext C;
+    const char *Args[] = {"prog", "-preserve-hoisted-source-locations"};
+    ASSERT_TRUE(
+        cl::parseCommandLineOptions(C.getLibraryOptions(), Args, "", &nulls()));
+    std::unique_ptr<Module> M = parseIR(C, IR);
+    ASSERT_TRUE(M);
+    Instruction *I = &*M->getFunction("f")->front().getFirstNonPHIIt();
+    DebugLoc Loc = I->getDebugLoc();
+    ASSERT_TRUE(Loc);
+    ASSERT_TRUE(Loc->getIRLayers());
+    I->updateLocationAfterHoist();
+    EXPECT_EQ(I->getDebugLoc(), Loc);
+  }
+}
+
 TEST(InstructionsTest, BranchWeightOverflow) {
   LLVMContext C;
   std::unique_ptr<Module> M = parseIR(C,
