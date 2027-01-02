@@ -19,6 +19,7 @@
 #include "mlir/Interfaces/ControlFlowInterfaces.h"
 #include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "mlir/Support/LogicalResult.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/PostOrderIterator.h"
@@ -298,6 +299,15 @@ public:
   bool wasProvenLive(Operation *op) { return liveOps.count(op); }
   void setProvedLive(Operation *op) { changed |= liveOps.insert(op).second; }
 
+  /// Record forwarded operands when visiting the terminator. Looking up each
+  /// use with getSuccessorBlockArgument would scan all successors repeatedly.
+  void recordSuccessorArgument(OpOperand &use, BlockArgument arg) {
+    successorArguments.try_emplace(&use, arg);
+  }
+  BlockArgument getSuccessorArgument(OpOperand &use) const {
+    return successorArguments.lookup(&use);
+  }
+
   /// Methods for tracking if we have reached a fixed-point.
   void resetChanged() { changed = false; }
   bool hasChanged() { return changed; }
@@ -306,12 +316,13 @@ private:
   bool changed = false;
   DenseSet<Value> liveValues;
   DenseSet<Operation *> liveOps;
+  // Only queried during propagation, before deletion can move operands.
+  DenseMap<OpOperand *, BlockArgument> successorArguments;
 };
 } // namespace
 
 static bool isUseSpeciallyKnownDead(OpOperand &use, LiveMap &liveMap) {
-  Operation *owner = use.getOwner();
-  unsigned operandIndex = use.getOperandNumber();
+  assert(liveMap.wasProvenLive(use.getOwner()) && "expected a live user");
   // This pass generally treats all uses of an op as live if the op itself is
   // considered live. However, for successor operands to terminators we need a
   // finer-grained notion where we deduce liveness for operands individually.
@@ -323,20 +334,18 @@ static bool isUseSpeciallyKnownDead(OpOperand &use, LiveMap &liveMap) {
   // And similarly, because each successor operand is really an operand to a phi
   // node, rather than to the terminator op itself, a terminator op can't e.g.
   // "print" the value of a successor operand.
-  if (owner->hasTrait<OpTrait::IsTerminator>()) {
-    if (BranchOpInterface branchInterface = dyn_cast<BranchOpInterface>(owner))
-      if (auto arg = branchInterface.getSuccessorBlockArgument(operandIndex))
-        return !liveMap.wasProvenLive(*arg);
+  if (!use.getOwner()->hasTrait<OpTrait::IsTerminator>())
     return false;
-  }
+  if (BlockArgument arg = liveMap.getSuccessorArgument(use))
+    return !liveMap.wasProvenLive(arg);
   return false;
 }
 
 static void processValue(Value value, LiveMap &liveMap) {
   bool provedLive = llvm::any_of(value.getUses(), [&](OpOperand &use) {
-    if (isUseSpeciallyKnownDead(use, liveMap))
-      return false;
-    return liveMap.wasProvenLive(use.getOwner());
+    // A live terminator has already recorded its forwarded operands.
+    return liveMap.wasProvenLive(use.getOwner()) &&
+           !isUseSpeciallyKnownDead(use, liveMap);
   });
   if (provedLive)
     liveMap.setProvedLive(value);
@@ -345,7 +354,10 @@ static void processValue(Value value, LiveMap &liveMap) {
 static void propagateLiveness(Region &region, LiveMap &liveMap);
 
 static void propagateTerminatorLiveness(Operation *op, LiveMap &liveMap) {
-  // Terminators are always live.
+  // Terminators are always live. Their operand mappings and produced
+  // arguments do not change during liveness propagation.
+  if (liveMap.wasProvenLive(op))
+    return;
   liveMap.setProvedLive(op);
 
   // Check to see if we can reason about the successor operands and mutate them.
@@ -357,14 +369,22 @@ static void propagateTerminatorLiveness(Operation *op, LiveMap &liveMap) {
     return;
   }
 
-  // If we can't reason about the operand to a successor, conservatively mark
-  // it as live.
+  // Keep produced arguments live and map forwarded operands to the block
+  // arguments whose liveness they depend on.
   for (unsigned i = 0, e = op->getNumSuccessors(); i != e; ++i) {
+    auto args = op->getSuccessor(i)->getArguments();
+    // Computing a successor operand range can itself be expensive.
+    if (args.empty())
+      continue;
     SuccessorOperands successorOperands =
         branchInterface.getSuccessorOperands(i);
-    for (unsigned opI = 0, opE = successorOperands.getProducedOperandCount();
-         opI != opE; ++opI)
-      liveMap.setProvedLive(op->getSuccessor(i)->getArgument(opI));
+    unsigned produced = successorOperands.getProducedOperandCount();
+    for (BlockArgument arg : args.take_front(produced))
+      liveMap.setProvedLive(arg);
+    for (auto [use, arg] :
+         llvm::zip_equal(successorOperands.getMutableForwardedOperands(),
+                         args.drop_front(produced)))
+      liveMap.recordSuccessorArgument(use, arg);
   }
 }
 
@@ -427,8 +447,10 @@ static void eraseTerminatorSuccessorOperands(Operation *terminator,
     // since it will promote later operands of the terminator being erased
     // first, reducing the quadratic-ness.
     unsigned succ = succE - succI - 1;
-    SuccessorOperands succOperands = branchOp.getSuccessorOperands(succ);
     Block *successor = terminator->getSuccessor(succ);
+    if (successor->getNumArguments() == 0)
+      continue;
+    SuccessorOperands succOperands = branchOp.getSuccessorOperands(succ);
 
     for (unsigned argI = 0, argE = succOperands.size(); argI < argE; ++argI) {
       // Iterating args in reverse is needed for correctness, to avoid

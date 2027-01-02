@@ -333,3 +333,40 @@ func.func @nested_unreachable(%cond: i1, %init: i32) {
   }
   return
 }
+
+// -----
+
+// The same value feeds a dead argument on one edge and a live argument on
+// the other. Only the second edge has a produced argument before its operands.
+// CHECK-LABEL: func.func @forwarded_uses(
+// CHECK-NEXT:   %[[LIVE:.*]] = arith.addi
+// CHECK-NEXT:   "test.internal_br"(%arg0, %arg1, %[[LIVE]])[^bb1, ^bb1]
+// CHECK:      ^bb1(%{{.*}}: i32, %[[RESULT:.*]]: i32):
+// CHECK-NEXT:   return %[[RESULT]] : i32
+func.func @forwarded_uses(%x: i32, %y: i32) -> i32 {
+  %live = arith.addi %x, %y : i32
+  %dead = arith.muli %x, %y : i32
+  "test.internal_br"(%x, %live, %y, %dead, %live) [^join, ^join] {
+    operandSegmentSizes = array<i32: 3, 2>
+  } : (i32, i32, i32, i32, i32) -> ()
+^join(%produced: i32, %unused: i32, %result: i32):
+  return %result : i32
+}
+
+// -----
+
+// The error edge produces the only argument and forwards no operands. Even
+// though the argument is unused, the success edge must still supply it.
+// CHECK-LABEL: func.func @produced_only(
+// CHECK-NEXT:   %[[SUM:.*]] = arith.addi
+// CHECK-NEXT:   "test.internal_br"(%[[SUM]])[^bb1, ^bb1]
+// CHECK:      ^bb1(%{{.*}}: i32):
+// CHECK-NEXT:   return
+func.func @produced_only(%x: i32, %y: i32) {
+  %sum = arith.addi %x, %y : i32
+  "test.internal_br"(%sum) [^join, ^join] {
+    operandSegmentSizes = array<i32: 1, 0>
+  } : (i32) -> ()
+^join(%unused: i32):
+  return
+}

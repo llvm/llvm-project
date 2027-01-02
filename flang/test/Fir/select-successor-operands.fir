@@ -96,3 +96,24 @@ func.func @select_case_merge_blocks(%selector: i32, %value: !fir.ref<f64>) {
 ^exit:
   return
 }
+
+// Case bounds and the selector remain live even when the corresponding
+// successor takes no arguments. Only the dead forwarded value is removed.
+// CHECK-LABEL: func.func @select_case_remove_unused(
+// CHECK-SAME: %[[SEL:.*]]: i32, %[[X:.*]]: i32, %[[Y:.*]]: i32)
+// CHECK-NEXT: %[[LOW:.*]] = arith.addi %[[X]], %[[Y]] : i32
+// CHECK-NEXT: %[[HIGH:.*]] = arith.subi %[[X]], %[[Y]] : i32
+// CHECK-NEXT: fir.select_case %[[SEL]] : i32 [#fir.interval, %[[LOW]], %[[HIGH]], ^[[CASE:bb[0-9]+]], #fir.point, %[[X]], ^[[OTHER:bb[0-9]+]](%[[Y]] : i32), unit, ^[[OTHER]](%[[X]] : i32)]
+func.func @select_case_remove_unused(%selector: i32, %x: i32, %y: i32) -> i32 {
+  %low = arith.addi %x, %y : i32
+  %high = arith.subi %x, %y : i32
+  %dead = arith.muli %x, %y : i32
+  fir.select_case %selector : i32 [#fir.interval, %low, %high, ^case,
+                                  #fir.point, %x, ^other(%dead, %y : i32, i32),
+                                  unit, ^other(%dead, %x : i32, i32)]
+^case:
+  return %selector : i32
+^other(%unused: i32, %value: i32):
+  %res = arith.addi %value, %y : i32
+  return %res : i32
+}
