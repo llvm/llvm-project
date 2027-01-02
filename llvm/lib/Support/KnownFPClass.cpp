@@ -181,6 +181,8 @@ KnownFPClass KnownFPClass::canonicalize(const KnownFPClass &KnownSrc_,
     return KnownFPClass();
 
   KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
+
+  // llvm.canonicalize is guaranteed to flush input subnormals under DAZ.
   if (Mode.inputsAreZero())
     KnownSrc.knownNot(fcSubnormal);
 
