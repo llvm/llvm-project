@@ -310,3 +310,167 @@ func.func @arm_sme_smopa_4way__bad_tile_type(%vecA: vector<[8]xi16>, %vecB: vect
   %0 = arm_sme.smopa_4way %vecA, %vecB : vector<[8]xi16>, vector<[8]xi16> into vector<[4]x[4]xi32>
   return %0 : vector<[4]x[4]xi32>
 }
+
+//===----------------------------------------------------------------------===//
+// arm_sme.intr.* load/store predicate verification
+//===----------------------------------------------------------------------===//
+
+// -----
+
+func.func @intr_ld1b_horiz__bad_predicate(%v : vector<[8]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{scalable vector of 1-bit signless integer values of length 16, but got 'vector<[8]xi1>'}}
+  "arm_sme.intr.ld1b.horiz"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[8]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @intr_ld1h_horiz__bad_predicate(%v : vector<[4]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{scalable vector of 1-bit signless integer values of length 8, but got 'vector<[4]xi1>'}}
+  "arm_sme.intr.ld1h.horiz"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[4]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @intr_ld1w_horiz__bad_predicate(%v : vector<[8]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{scalable vector of 1-bit signless integer values of length 4, but got 'vector<[8]xi1>'}}
+  "arm_sme.intr.ld1w.horiz"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[8]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @intr_ld1d_horiz__bad_predicate(%v : vector<[8]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{scalable vector of 1-bit signless integer values of length 2, but got 'vector<[8]xi1>'}}
+  "arm_sme.intr.ld1d.horiz"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[8]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @intr_ld1q_horiz__bad_predicate(%v : vector<[8]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{scalable vector of 1-bit signless integer values of length 1, but got 'vector<[8]xi1>'}}
+  "arm_sme.intr.ld1q.horiz"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[8]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @intr_ld1b_vert__bad_predicate(%v : vector<[8]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{scalable vector of 1-bit signless integer values of length 16, but got 'vector<[8]xi1>'}}
+  "arm_sme.intr.ld1b.vert"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[8]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @intr_ld1h_vert__bad_predicate(%v : vector<[4]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{scalable vector of 1-bit signless integer values of length 8, but got 'vector<[4]xi1>'}}
+  "arm_sme.intr.ld1h.vert"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[4]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @intr_ld1w_vert__bad_predicate(%v : vector<[8]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{scalable vector of 1-bit signless integer values of length 4, but got 'vector<[8]xi1>'}}
+  "arm_sme.intr.ld1w.vert"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[8]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @intr_ld1d_vert__bad_predicate(%v : vector<[8]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{scalable vector of 1-bit signless integer values of length 2, but got 'vector<[8]xi1>'}}
+  "arm_sme.intr.ld1d.vert"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[8]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @intr_ld1q_vert__bad_predicate(%v : vector<[8]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{scalable vector of 1-bit signless integer values of length 1, but got 'vector<[8]xi1>'}}
+  "arm_sme.intr.ld1q.vert"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[8]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @intr_st1b_horiz__bad_predicate(%v : vector<[8]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{scalable vector of 1-bit signless integer values of length 16, but got 'vector<[8]xi1>'}}
+  "arm_sme.intr.st1b.horiz"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[8]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @intr_st1h_horiz__bad_predicate(%v : vector<[4]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{scalable vector of 1-bit signless integer values of length 8, but got 'vector<[4]xi1>'}}
+  "arm_sme.intr.st1h.horiz"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[4]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @intr_st1w_horiz__bad_predicate(%v : vector<[8]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{scalable vector of 1-bit signless integer values of length 4, but got 'vector<[8]xi1>'}}
+  "arm_sme.intr.st1w.horiz"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[8]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @intr_st1d_horiz__bad_predicate(%v : vector<[8]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{scalable vector of 1-bit signless integer values of length 2, but got 'vector<[8]xi1>'}}
+  "arm_sme.intr.st1d.horiz"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[8]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @intr_st1q_horiz__bad_predicate(%v : vector<[8]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{scalable vector of 1-bit signless integer values of length 1, but got 'vector<[8]xi1>'}}
+  "arm_sme.intr.st1q.horiz"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[8]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @intr_st1b_vert__bad_predicate(%v : vector<[8]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{scalable vector of 1-bit signless integer values of length 16, but got 'vector<[8]xi1>'}}
+  "arm_sme.intr.st1b.vert"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[8]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @intr_st1h_vert__bad_predicate(%v : vector<[4]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{scalable vector of 1-bit signless integer values of length 8, but got 'vector<[4]xi1>'}}
+  "arm_sme.intr.st1h.vert"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[4]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @intr_st1w_vert__bad_predicate(%v : vector<[8]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{scalable vector of 1-bit signless integer values of length 4, but got 'vector<[8]xi1>'}}
+  "arm_sme.intr.st1w.vert"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[8]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @intr_st1d_vert__bad_predicate(%v : vector<[8]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{scalable vector of 1-bit signless integer values of length 2, but got 'vector<[8]xi1>'}}
+  "arm_sme.intr.st1d.vert"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[8]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
+
+// -----
+
+func.func @intr_st1q_vert__bad_predicate(%v : vector<[8]xi1>, %p : !llvm.ptr, %t : i32) {
+  // expected-error@+1 {{scalable vector of 1-bit signless integer values of length 1, but got 'vector<[8]xi1>'}}
+  "arm_sme.intr.st1q.vert"(%v, %p, %t) <{tile_id = 0 : i32}> : (vector<[8]xi1>, !llvm.ptr, i32) -> ()
+  return
+}
