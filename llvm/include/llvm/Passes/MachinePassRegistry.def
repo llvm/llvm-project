@@ -146,6 +146,8 @@ MACHINE_FUNCTION_PASS("print<virtregmap>", VirtRegMapPrinterPass(errs()))
 MACHINE_FUNCTION_PASS("process-implicit-defs", ProcessImplicitDefsPass())
 MACHINE_FUNCTION_PASS("prolog-epilog", PrologEpilogInserterPass())
 MACHINE_FUNCTION_PASS("pseudo-probe-inserter", PseudoProbeInserterPass())
+MACHINE_FUNCTION_PASS("ra-basic", RABasicPass())
+MACHINE_FUNCTION_PASS("ra-pbqp", RAPBQPPass())
 MACHINE_FUNCTION_PASS("reg-bank-select", RegBankSelectPass())
 MACHINE_FUNCTION_PASS("reg-usage-collector", RegUsageInfoCollectorPass())
 MACHINE_FUNCTION_PASS("reg-usage-propagation", RegUsageInfoPropagationPass())
@@ -253,6 +255,4 @@ MACHINE_FUNCTION_PASS_WITH_PARAMS(
 #define DUMMY_MACHINE_FUNCTION_PASS(NAME, PASS_NAME)
 #endif
 DUMMY_MACHINE_FUNCTION_PASS("fs-profile-loader", MIRProfileLoaderNewPass)
-DUMMY_MACHINE_FUNCTION_PASS("ra-basic", RABasicPass)
-DUMMY_MACHINE_FUNCTION_PASS("ra-pbqp", RAPBQPPass)
 #undef DUMMY_MACHINE_FUNCTION_PASS
