@@ -92,6 +92,9 @@ static InstSeq generate(int64_t V, unsigned Depth) {
   if (int64_t Lo = SignExtend64<13>(U)) {
     Try(U - Lo, SP::ADDri, Lo);
     Try(U ^ Lo, SP::XORri, Lo);
+    // add can't add 4096, but sub can subtract -4096.
+    if (Lo == -4096)
+      Try(U - 4096, SP::SUBri, -4096);
   }
   // Invert the bits above the low ten, as sethi+xor does.
   int64_t Lox = V | ~0x3ff;

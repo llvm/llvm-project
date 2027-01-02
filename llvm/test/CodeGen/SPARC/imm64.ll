@@ -185,3 +185,15 @@ define i64 @shared_sethi() {
 ; CHECK-NEXT:    or %o0, %o1, %o0
   ret i64 6272081056095726002 ; 0x570ae87d570ae9b2
 }
+
+; add can't add 4096, but sub can subtract -4096.
+define i64 @shl_sub() {
+; CHECK-LABEL: shl_sub:
+; CHECK:         .cfi_startproc
+; CHECK-NEXT:  ! %bb.0:
+; CHECK-NEXT:    sethi 16384, %o0
+; CHECK-NEXT:    sllx %o0, 32, %o0
+; CHECK-NEXT:    retl
+; CHECK-NEXT:    sub %o0, -4096, %o0
+  ret i64 72057594037932032 ; 0x100000000001000
+}
