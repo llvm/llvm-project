@@ -82,7 +82,7 @@ visitInPrettyBlockOrder(Block *headerBlock,
   return success();
 }
 
-/// Replaces the results of a structured control flow op with the values yielded 
+/// Replaces the results of a structured control flow op with the values yielded
 /// by its merge op.
 static void replaceStructuredOpResults(
     Operation *op, spirv::MergeOp mergeOp,
