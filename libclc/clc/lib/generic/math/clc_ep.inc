@@ -493,8 +493,16 @@ _CLC_DEF _CLC_OVERLOAD _CLC_CONST __CLC_FLOATN __clc_ep_ln_hi(__CLC_EP_PAIR a,
   __CLC_INTN b = a_hi_m < (2.0f / 3.0f) ? 1 : 0;
   __CLC_INTN e = a_hi_exp - b;
   __CLC_EP_PAIR m = __clc_ep_ldexp(a, -e);
-  __CLC_EP_PAIR x =
-      __clc_ep_div(__clc_ep_fast_add(-1.0f, m), __clc_ep_fast_add(1.0f, m));
+
+  // x = (m - 1)/(m + 1): m.hi - 1 is exact, and 1 + m.hi is a Fast2Sum since
+  // 1 has the larger (or equal) exponent
+  __CLC_FLOATN dh = 1.0f + m.hi;
+  __CLC_FLOATN dl = ((1.0f - dh) + m.hi) + m.lo;
+  __CLC_FLOATN nh = m.hi - 1.0f;
+  __CLC_FLOATN rc = __clc_recip_fast(dh);
+  __CLC_FLOATN q = (nh + m.lo) * rc;
+  __CLC_EP_PAIR x = __clc_ep_fast_add(
+      q, __clc_fma(-q, dl, __clc_fma(-q, dh, nh) + m.lo) * rc);
   __CLC_FLOATN s = x.hi * x.hi;
   __CLC_FLOATN p = __clc_mad(s, __clc_mad(s, 0x1.36db58p-2f, 0x1.992b46p-2f),
                              0x1.5555b4p-1f);
@@ -600,8 +608,16 @@ _CLC_DEF _CLC_OVERLOAD _CLC_CONST __CLC_DOUBLEN __clc_ep_ln_hi(__CLC_EP_PAIR a,
   __CLC_INTN b = __CLC_CONVERT_INTN(m_hi < (2.0 / 3.0)) ? 1 : 0;
   __CLC_INTN e = a_hi_exp - b;
   __CLC_EP_PAIR m = __clc_ep_ldexp(a, -e);
-  __CLC_EP_PAIR x =
-      __clc_ep_div(__clc_ep_fast_add(-1.0, m), __clc_ep_fast_add(1.0, m));
+
+  // x = (m - 1)/(m + 1): m.hi - 1 is exact, and 1 + m.hi is a Fast2Sum since
+  // 1 has the larger (or equal) exponent
+  __CLC_DOUBLEN dh = 1.0 + m.hi;
+  __CLC_DOUBLEN dl = ((1.0 - dh) + m.hi) + m.lo;
+  __CLC_DOUBLEN nh = m.hi - 1.0;
+  __CLC_DOUBLEN rc = __clc_recip_fast(dh);
+  __CLC_DOUBLEN q = (nh + m.lo) * rc;
+  __CLC_EP_PAIR x = __clc_ep_fast_add(
+      q, __clc_fma(-q, dl, __clc_fma(-q, dh, nh) + m.lo) * rc);
   __CLC_DOUBLEN s = x.hi * x.hi;
 
   const __CLC_DOUBLEN ln_c1 = 0x1.3ab76bf559e2bp-3;
