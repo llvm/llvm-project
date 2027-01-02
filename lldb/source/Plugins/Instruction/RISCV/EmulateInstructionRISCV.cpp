@@ -25,6 +25,7 @@
 #include "lldb/Utility/Stream.h"
 
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/Support/Endian.h"
 #include "llvm/Support/ErrorExtras.h"
 #include "llvm/Support/MathExtras.h"
 #include <optional>
@@ -1882,12 +1883,10 @@ bool EmulateInstructionRISCV::SetInstruction(const Opcode &opcode,
 
   if (m_opcode.GetByteSize() == 2) {
     // 16-bit compressed instruction.
-    const uint16_t *data = static_cast<const uint16_t *>(opcode_data);
-    inst_data = *data;
+    inst_data = llvm::support::endian::read16le(opcode_data);
   } else if (m_opcode.GetByteSize() == 4) {
     // 32-bit instruction.
-    const uint32_t *data = static_cast<const uint32_t *>(opcode_data);
-    inst_data = *data;
+    inst_data = llvm::support::endian::read32le(opcode_data);
   } else {
     return false;
   }
