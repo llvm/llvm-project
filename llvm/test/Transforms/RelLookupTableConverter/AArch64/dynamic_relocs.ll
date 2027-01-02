@@ -32,24 +32,24 @@ target triple = "aarch64-unknown-linux-gnu"
 ; CHECK-SAME:   i32 trunc (i64 sub (i64 ptrtoint (ptr @rodata_table3 to i64), i64 ptrtoint (ptr @switch.table.get_rodata_table.rel to i64)) to i32)
 ; CHECK-SAME: ], align 4
 ;.
-define ptr @get_table(i32 %cond) {
+define ptr @get_table(i64 %cond) {
 ; CHECK-LABEL: @get_table(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[TMP0:%.*]] = icmp ult i32 [[COND:%.*]], 4
+; CHECK-NEXT:    [[TMP0:%.*]] = icmp ult i64 [[COND:%.*]], 4
 ; CHECK-NEXT:    br i1 [[TMP0]], label [[SWITCH_LOOKUP:%.*]], label [[RETURN:%.*]]
 ; CHECK:       switch.lookup:
-; CHECK-NEXT:    [[SWITCH_GEP:%.*]] = getelementptr inbounds [4 x ptr], ptr @switch.table.get_table, i32 0, i32 [[COND]]
+; CHECK-NEXT:    [[SWITCH_GEP:%.*]] = getelementptr inbounds [4 x ptr], ptr @switch.table.get_table, i32 0, i64 [[COND]]
 ; CHECK-NEXT:    [[SWITCH_LOAD:%.*]] = load ptr, ptr [[SWITCH_GEP]], align 8
 ; CHECK-NEXT:    ret ptr [[SWITCH_LOAD]]
 ; CHECK:       return:
 ; CHECK-NEXT:    ret ptr @table0
 ;
 entry:
-  %0 = icmp ult i32 %cond, 4
+  %0 = icmp ult i64 %cond, 4
   br i1 %0, label %switch.lookup, label %return
 
 switch.lookup:
-  %switch.gep = getelementptr inbounds [4 x ptr], ptr @switch.table.get_table, i32 0, i32 %cond
+  %switch.gep = getelementptr inbounds [4 x ptr], ptr @switch.table.get_table, i32 0, i64 %cond
   %switch.load = load ptr, ptr %switch.gep, align 8
   ret ptr %switch.load
 
@@ -71,24 +71,24 @@ return:
   ptr @rodata_table3
 ], align 8
 
-define ptr @get_rodata_table(i32 %cond) {
+define ptr @get_rodata_table(i64 %cond) {
 ; CHECK-LABEL: @get_rodata_table(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[TMP0:%.*]] = icmp ult i32 [[COND:%.*]], 4
+; CHECK-NEXT:    [[TMP0:%.*]] = icmp ult i64 [[COND:%.*]], 4
 ; CHECK-NEXT:    br i1 [[TMP0]], label [[SWITCH_LOOKUP:%.*]], label [[RETURN:%.*]]
 ; CHECK:       switch.lookup:
-; CHECK-NEXT:    [[RELTABLE_SHIFT:%.*]] = shl i32 [[COND]], 2
-; CHECK-NEXT:    [[RELTABLE_INTRINSIC:%.*]] = call ptr @llvm.load.relative.i32(ptr @switch.table.get_rodata_table.rel, i32 [[RELTABLE_SHIFT]])
+; CHECK-NEXT:    [[RELTABLE_SHIFT:%.*]] = shl i64 [[COND]], 2
+; CHECK-NEXT:    [[RELTABLE_INTRINSIC:%.*]] = call ptr @llvm.load.relative.i64(ptr @switch.table.get_rodata_table.rel, i64 [[RELTABLE_SHIFT]])
 ; CHECK-NEXT:    ret ptr [[RELTABLE_INTRINSIC]]
 ; CHECK:       return:
 ; CHECK-NEXT:    ret ptr @rodata_table0
 ;
 entry:
-  %0 = icmp ult i32 %cond, 4
+  %0 = icmp ult i64 %cond, 4
   br i1 %0, label %switch.lookup, label %return
 
 switch.lookup:
-  %switch.gep = getelementptr inbounds [4 x ptr], ptr @switch.table.get_rodata_table, i32 0, i32 %cond
+  %switch.gep = getelementptr inbounds [4 x ptr], ptr @switch.table.get_rodata_table, i32 0, i64 %cond
   %switch.load = load ptr, ptr %switch.gep, align 8
   ret ptr %switch.load
 
