@@ -143,7 +143,7 @@ void StandaloneEmptyCheck::check(const MatchFinder::MatchResult &Result) {
           RangeType.isConstQualified();
       if (!QualifierIncompatible) {
         diag(MemberLoc,
-             "ignoring the result of 'empty()'; did you mean 'clear()'? ")
+             "ignoring the result of 'empty()'; did you mean 'clear()'?")
             << FixItHint::CreateReplacement(ReplacementRange, "clear");
         return;
       }
