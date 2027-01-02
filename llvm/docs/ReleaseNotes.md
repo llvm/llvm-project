@@ -553,6 +553,11 @@ Makes programs 10x faster by doing Special New Thing.
   an unknown call in the loop), that may have extremely high overhead, but
   typical block-copy loops will not be impacted.
 
+* An asm goto that clobbers the frame or base pointer while the function uses
+  it, or that takes an input in one, is now an error, as GCC makes it for the
+  frame pointer. The register was restored after the asm, which the asm's
+  indirect paths skip.
+
 ### Changes to the OCaml bindings
 
 * The minimum supported OCaml version is now 4.08.0.
