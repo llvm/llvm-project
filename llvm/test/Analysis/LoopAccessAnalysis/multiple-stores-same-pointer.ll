@@ -149,12 +149,16 @@ exit:
   ret void
 }
 
-; FIXME: Stores to %a, directly and through %p, are not ordered.
 define void @stores_invariant_address_direct_and_through_phi(ptr %a, ptr %b, ptr noalias %c, i64 %n) {
 ; CHECK-LABEL: 'stores_invariant_address_direct_and_through_phi'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Memory dependences are safe with run-time checks
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe dependence on loop-invariant address.
 ; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        InvariantUnsafe:
+; CHECK-NEXT:            store i32 1, ptr %a, align 4 ->
+; CHECK-NEXT:            store i32 2, ptr %p, align 4
+; CHECK-EMPTY:
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Check 0:
 ; CHECK-NEXT:        Comparing group GRP0:
@@ -169,7 +173,7 @@ define void @stores_invariant_address_direct_and_through_phi(ptr %a, ptr %b, ptr
 ; CHECK-NEXT:          (Low: %b High: (4 + %b))
 ; CHECK-NEXT:            Member: %b
 ; CHECK-EMPTY:
-; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      Non vectorizable stores to invariant address were found in loop.
 ; CHECK-NEXT:      SCEV assumptions:
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Expressions re-written:
@@ -199,16 +203,20 @@ exit:
   ret void
 }
 
-; FIXME: Both stores write %a, as %p is a phi of %a, and are not ordered.
 define void @stores_invariant_address_direct_and_through_phi_same_incoming(ptr %a, ptr noalias %c, i64 %n) {
 ; CHECK-LABEL: 'stores_invariant_address_direct_and_through_phi_same_incoming'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Memory dependences are safe
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe dependence on loop-invariant address.
 ; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        InvariantUnsafe:
+; CHECK-NEXT:            store i32 2, ptr %p, align 4 ->
+; CHECK-NEXT:            store i32 1, ptr %a, align 4
+; CHECK-EMPTY:
 ; CHECK-NEXT:      Run-time memory checks:
 ; CHECK-NEXT:      Grouped accesses:
 ; CHECK-EMPTY:
-; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      Non vectorizable stores to invariant address were found in loop.
 ; CHECK-NEXT:      SCEV assumptions:
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Expressions re-written:
@@ -243,6 +251,823 @@ join:
   br label %latch
 
 latch:
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; The first store overwrites the second store of the previous iteration.
+define void @stores_different_sizes_negative_step_smaller_than_store_size(ptr %a, i64 %n) {
+; CHECK-LABEL: 'stores_different_sizes_negative_step_smaller_than_store_size'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe indirect dependence.
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        IndirectUnsafe:
+; CHECK-NEXT:            store i16 1, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i8 2, ptr %gep.a, align 1
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ %n, %entry ], [ %iv.next, %loop ]
+  %gep.a = getelementptr inbounds i8, ptr %a, i64 %iv
+  store i16 1, ptr %gep.a, align 1
+  store i8 2, ptr %gep.a, align 1
+  %iv.next = add nsw i64 %iv, -1
+  %ec = icmp eq i64 %iv.next, 0
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+define void @stores_different_sizes_step_covers_store_size(ptr %a, i64 %n) {
+; CHECK-LABEL: 'stores_different_sizes_step_covers_store_size'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Memory dependences are safe
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        Forward:
+; CHECK-NEXT:            store i16 1, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i8 2, ptr %gep.a, align 1
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.a = getelementptr inbounds i16, ptr %a, i64 %iv
+  store i16 1, ptr %gep.a, align 1
+  store i8 2, ptr %gep.a, align 1
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; The indices may be decreasing.
+define void @stores_different_sizes_indirect(ptr %a, ptr noalias %idx, i64 %n) {
+; CHECK-LABEL: 'stores_different_sizes_indirect'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe indirect dependence.
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        IndirectUnsafe:
+; CHECK-NEXT:            store i16 1, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i8 2, ptr %gep.a, align 1
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.idx = getelementptr inbounds i64, ptr %idx, i64 %iv
+  %l.idx = load i64, ptr %gep.idx, align 8
+  %gep.a = getelementptr inbounds i8, ptr %a, i64 %l.idx
+  store i16 1, ptr %gep.a, align 1
+  store i8 2, ptr %gep.a, align 1
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; The load reads the upper byte of the second store of the previous iteration.
+define void @stores_different_sizes_with_load(ptr %a, i64 %n) {
+; CHECK-LABEL: 'stores_different_sizes_with_load'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe indirect dependence.
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        Forward:
+; CHECK-NEXT:            %l = load i8, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i8 1, ptr %gep.a, align 1
+; CHECK-EMPTY:
+; CHECK-NEXT:        IndirectUnsafe:
+; CHECK-NEXT:            %l = load i8, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i16 %l.ext, ptr %gep.a, align 1
+; CHECK-EMPTY:
+; CHECK-NEXT:        BackwardVectorizable:
+; CHECK-NEXT:            store i8 1, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i16 %l.ext, ptr %gep.a, align 1
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.a = getelementptr inbounds i8, ptr %a, i64 %iv
+  %l = load i8, ptr %gep.a, align 1
+  %l.ext = zext i8 %l to i16
+  store i8 1, ptr %gep.a, align 1
+  store i16 %l.ext, ptr %gep.a, align 1
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+define void @stores_byte_stride_direct_and_through_phi(ptr noalias %a, ptr noalias %b, ptr noalias %c, i64 %n) {
+; CHECK-LABEL: 'stores_byte_stride_direct_and_through_phi'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe indirect dependence.
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        IndirectUnsafe:
+; CHECK-NEXT:            store i32 1, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i32 2, ptr %p, align 1
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
+  %gep.a = getelementptr inbounds i8, ptr %a, i64 %iv
+  store i32 1, ptr %gep.a, align 1
+  %gep.c = getelementptr inbounds i8, ptr %c, i64 %iv
+  %l.c = load i8, ptr %gep.c, align 1
+  %cmp = icmp eq i8 %l.c, 0
+  br i1 %cmp, label %then, label %latch
+
+then:
+  br label %latch
+
+latch:
+  %p = phi ptr [ %gep.a, %then ], [ %b, %loop ]
+  store i32 2, ptr %p, align 1
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+define void @stores_unit_stride_direct_and_through_phi(ptr noalias %a, ptr noalias %b, ptr noalias %c, i64 %n) {
+; CHECK-LABEL: 'stores_unit_stride_direct_and_through_phi'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Memory dependences are safe
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        Forward:
+; CHECK-NEXT:            store i32 1, ptr %gep.a, align 4 ->
+; CHECK-NEXT:            store i32 2, ptr %p, align 4
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
+  %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+  store i32 1, ptr %gep.a, align 4
+  %gep.c = getelementptr inbounds i8, ptr %c, i64 %iv
+  %l.c = load i8, ptr %gep.c, align 1
+  %cmp = icmp eq i8 %l.c, 0
+  br i1 %cmp, label %then, label %latch
+
+then:
+  br label %latch
+
+latch:
+  %p = phi ptr [ %gep.a, %then ], [ %b, %loop ]
+  store i32 2, ptr %p, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+define void @predicated_stores_invariant_address_through_same_phi(ptr noalias %a, ptr noalias %b, ptr noalias %c, i64 %n) {
+; CHECK-LABEL: 'predicated_stores_invariant_address_through_same_phi'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe dependence on loop-invariant address.
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        InvariantUnsafe:
+; CHECK-NEXT:            store i32 2, ptr %p, align 4 ->
+; CHECK-NEXT:            store i32 1, ptr %p, align 4
+; CHECK-EMPTY:
+; CHECK-NEXT:        InvariantUnsafe:
+; CHECK-NEXT:            store i32 2, ptr %p, align 4 ->
+; CHECK-NEXT:            store i32 1, ptr %p, align 4
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
+  %gep.c = getelementptr inbounds i8, ptr %c, i64 %iv
+  %l.c = load i8, ptr %gep.c, align 1
+  %cmp = icmp eq i8 %l.c, 0
+  br i1 %cmp, label %then, label %join
+
+then:
+  br label %join
+
+join:
+  %p = phi ptr [ %a, %then ], [ %b, %loop ]
+  %cmp.2 = icmp ult i8 %l.c, 10
+  br i1 %cmp.2, label %if, label %else
+
+if:
+  store i32 1, ptr %p, align 4
+  br label %latch
+
+else:
+  store i32 2, ptr %p, align 4
+  br label %latch
+
+latch:
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; The second store overwrites the first one in each iteration.
+define void @stores_invariant_address_through_same_phi(ptr %a, ptr %b, ptr noalias %c, i64 %n) {
+; CHECK-LABEL: 'stores_invariant_address_through_same_phi'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        BackwardVectorizable:
+; CHECK-NEXT:            store i32 1, ptr %p, align 4 ->
+; CHECK-NEXT:            store i32 2, ptr %p, align 4
+; CHECK-EMPTY:
+; CHECK-NEXT:        BackwardVectorizable:
+; CHECK-NEXT:            store i32 1, ptr %p, align 4 ->
+; CHECK-NEXT:            store i32 2, ptr %p, align 4
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:        ptr %b
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:        ptr %a
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %b High: (4 + %b))
+; CHECK-NEXT:            Member: %b
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: %a High: (4 + %a))
+; CHECK-NEXT:            Member: %a
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
+  %gep.c = getelementptr inbounds i8, ptr %c, i64 %iv
+  %l.c = load i8, ptr %gep.c, align 1
+  %cmp = icmp eq i8 %l.c, 0
+  br i1 %cmp, label %then, label %latch
+
+then:
+  br label %latch
+
+latch:
+  %p = phi ptr [ %a, %then ], [ %b, %loop ]
+  store i32 1, ptr %p, align 4
+  store i32 2, ptr %p, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+define void @stores_different_sizes_second_larger(ptr %a, i64 %n) {
+; CHECK-LABEL: 'stores_different_sizes_second_larger'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Memory dependences are safe
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        BackwardVectorizable:
+; CHECK-NEXT:            store i8 1, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i16 2, ptr %gep.a, align 1
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ %n, %entry ], [ %iv.next, %loop ]
+  %gep.a = getelementptr inbounds i8, ptr %a, i64 %iv
+  store i8 1, ptr %gep.a, align 1
+  store i16 2, ptr %gep.a, align 1
+  %iv.next = add nsw i64 %iv, -1
+  %ec = icmp eq i64 %iv.next, 0
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+define void @predicated_store_before_unpredicated_store(ptr %a, ptr noalias %idx, i64 %n) {
+; CHECK-LABEL: 'predicated_store_before_unpredicated_store'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Memory dependences are safe
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        BackwardVectorizable:
+; CHECK-NEXT:            store i32 1, ptr %gep.a, align 4 ->
+; CHECK-NEXT:            store i32 2, ptr %gep.a, align 4
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
+  %gep.idx = getelementptr inbounds i64, ptr %idx, i64 %iv
+  %l.idx = load i64, ptr %gep.idx, align 8
+  %gep.a = getelementptr inbounds i32, ptr %a, i64 %l.idx
+  %cmp = icmp eq i64 %l.idx, 0
+  br i1 %cmp, label %then, label %latch
+
+then:
+  store i32 1, ptr %gep.a, align 4
+  br label %latch
+
+latch:
+  store i32 2, ptr %gep.a, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; The second store is predicated, so it does not unconditionally overwrite the
+; first store.
+define void @unpredicated_store_before_predicated_store(ptr %a, ptr noalias %idx, i64 %n) {
+; CHECK-LABEL: 'unpredicated_store_before_predicated_store'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe indirect dependence.
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        IndirectUnsafe:
+; CHECK-NEXT:            store i32 1, ptr %gep.a, align 4 ->
+; CHECK-NEXT:            store i32 2, ptr %gep.a, align 4
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
+  %gep.idx = getelementptr inbounds i64, ptr %idx, i64 %iv
+  %l.idx = load i64, ptr %gep.idx, align 8
+  %gep.a = getelementptr inbounds i32, ptr %a, i64 %l.idx
+  store i32 1, ptr %gep.a, align 4
+  %cmp = icmp eq i64 %l.idx, 0
+  br i1 %cmp, label %then, label %latch
+
+then:
+  store i32 2, ptr %gep.a, align 4
+  br label %latch
+
+latch:
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; Three stores with non-monotonic sizes: the third store (i8) does not overwrite
+; the second store (i16).
+define void @stores_different_sizes_non_monotonic(ptr %a, i64 %n) {
+; CHECK-LABEL: 'stores_different_sizes_non_monotonic'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe indirect dependence.
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        BackwardVectorizable:
+; CHECK-NEXT:            store i8 1, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i16 2, ptr %gep.a, align 1
+; CHECK-EMPTY:
+; CHECK-NEXT:        Forward:
+; CHECK-NEXT:            store i8 1, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i8 3, ptr %gep.a, align 1
+; CHECK-EMPTY:
+; CHECK-NEXT:        IndirectUnsafe:
+; CHECK-NEXT:            store i16 2, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i8 3, ptr %gep.a, align 1
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ %n, %entry ], [ %iv.next, %loop ]
+  %gep.a = getelementptr inbounds i8, ptr %a, i64 %iv
+  store i8 1, ptr %gep.a, align 1
+  store i16 2, ptr %gep.a, align 1
+  store i8 3, ptr %gep.a, align 1
+  %iv.next = add nsw i64 %iv, -1
+  %ec = icmp eq i64 %iv.next, 0
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; Positive byte stride where the second store is larger and unconditionally
+; overwrites the first store in each iteration.
+define void @stores_different_sizes_positive_stride_second_larger(ptr %a, i64 %n) {
+; CHECK-LABEL: 'stores_different_sizes_positive_stride_second_larger'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Memory dependences are safe
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        BackwardVectorizable:
+; CHECK-NEXT:            store i8 1, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i16 2, ptr %gep.a, align 1
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.a = getelementptr inbounds i8, ptr %a, i64 %iv
+  store i8 1, ptr %gep.a, align 1
+  store i16 2, ptr %gep.a, align 1
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; Positive stride where the second store is smaller, but the stride covers it.
+define void @stores_different_sizes_positive_stride_second_smaller(ptr %a, i64 %n) {
+; CHECK-LABEL: 'stores_different_sizes_positive_stride_second_smaller'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe indirect dependence.
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        IndirectUnsafe:
+; CHECK-NEXT:            store i64 1, ptr %gep.a, align 4 ->
+; CHECK-NEXT:            store i32 2, ptr %gep.a, align 4
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.a = getelementptr inbounds i32, ptr %a, i64 %iv
+  store i64 1, ptr %gep.a, align 4
+  store i32 2, ptr %gep.a, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; Padded aggregate store does not overwrite padding bytes written by the earlier
+; i32 store.
+define void @stores_padded_struct_after_i32(ptr %a, i64 %n) {
+; CHECK-LABEL: 'stores_padded_struct_after_i32'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe indirect dependence.
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        IndirectUnsafe:
+; CHECK-NEXT:            store i32 1, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store { i8, i16 } { i8 2, i16 3 }, ptr %gep.a, align 1
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ %n, %entry ], [ %iv.next, %loop ]
+  %gep.a = getelementptr inbounds i8, ptr %a, i64 %iv
+  store i32 1, ptr %gep.a, align 1
+  store { i8, i16 } { i8 2, i16 3 }, ptr %gep.a, align 1
+  %iv.next = add nsw i64 %iv, -1
+  %ec = icmp eq i64 %iv.next, 0
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; Non-byte-sized integer store (i12) leaves upper bits unspecified and does not
+; overwrite an earlier i16 store.
+define void @stores_non_byte_sized_after_i16(ptr %a, i64 %n) {
+; CHECK-LABEL: 'stores_non_byte_sized_after_i16'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe indirect dependence.
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        IndirectUnsafe:
+; CHECK-NEXT:            store i16 1, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i12 2, ptr %gep.a, align 1
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ %n, %entry ], [ %iv.next, %loop ]
+  %gep.a = getelementptr inbounds i8, ptr %a, i64 %iv
+  store i16 1, ptr %gep.a, align 1
+  store i12 2, ptr %gep.a, align 1
+  %iv.next = add nsw i64 %iv, -1
+  %ec = icmp eq i64 %iv.next, 0
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; Scalable vector store followed by a fixed-size store to the same pointer.
+define void @stores_scalable_and_fixed(ptr %a, i64 %n) {
+; CHECK-LABEL: 'stores_scalable_and_fixed'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe dependence on loop-invariant address.
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        InvariantUnsafe:
+; CHECK-NEXT:            store <vscale x 2 x i8> zeroinitializer, ptr %a, align 1 ->
+; CHECK-NEXT:            store i8 1, ptr %a, align 1
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  store <vscale x 2 x i8> zeroinitializer, ptr %a, align 1
+  store i8 1, ptr %a, align 1
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; An unrotated loop exit between the two stores means the second store does not
+; execute on the exiting iteration.
+define void @stores_exit_between_stores(ptr %a, i64 %n) {
+; CHECK-LABEL: 'stores_exit_between_stores'
+; CHECK-NEXT:    header:
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe indirect dependence.
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        IndirectUnsafe:
+; CHECK-NEXT:            store i16 1, ptr %gep.a, align 1 ->
+; CHECK-NEXT:            store i16 2, ptr %gep.a, align 1
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %header
+
+header:
+  %iv = phi i64 [ %n, %entry ], [ %iv.next, %latch ]
+  %gep.a = getelementptr inbounds i8, ptr %a, i64 %iv
+  store i16 1, ptr %gep.a, align 1
+  %ec = icmp eq i64 %iv, 0
+  br i1 %ec, label %exit, label %latch
+
+latch:
+  store i16 2, ptr %gep.a, align 1
+  %iv.next = add nsw i64 %iv, -1
+  br label %header
+
+exit:
+  ret void
+}
+
+; A single store through an aliased invariant pointer phi must not match the
+; overwrite shortcut against itself.
+define void @single_store_aliased_invariant_pointer_phi(ptr noalias %a, ptr noalias %c, i64 %n) {
+; CHECK-LABEL: 'single_store_aliased_invariant_pointer_phi'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe dependence on loop-invariant address.
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        InvariantUnsafe:
+; CHECK-NEXT:            store i32 %v, ptr %p, align 4 ->
+; CHECK-NEXT:            store i32 %v, ptr %p, align 4
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  %a0 = getelementptr i32, ptr %a, i64 0
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
+  %gep.c = getelementptr inbounds i8, ptr %c, i64 %iv
+  %lc = load i8, ptr %gep.c, align 1
+  %cmp = icmp eq i8 %lc, 0
+  br i1 %cmp, label %then, label %else
+
+then:
+  br label %latch
+
+else:
+  br label %latch
+
+latch:
+  %p = phi ptr [ %a, %then ], [ %a0, %else ]
+  %v = trunc i64 %iv to i32
+  store i32 %v, ptr %p, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; Two stores to the same pointer with a symbolic stride must not add a
+; speculative %stride == 1 SCEV predicate.
+define void @stores_same_pointer_symbolic_stride(ptr noalias %a, i64 %stride, i64 %n) {
+; CHECK-LABEL: 'stores_same_pointer_symbolic_stride'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Memory dependences are safe
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        BackwardVectorizable:
+; CHECK-NEXT:            store i32 1, ptr %gep.a, align 4 ->
+; CHECK-NEXT:            store i32 2, ptr %gep.a, align 4
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %mul = mul i64 %iv, %stride
+  %gep.a = getelementptr i32, ptr %a, i64 %mul
+  store i32 1, ptr %gep.a, align 4
+  store i32 2, ptr %gep.a, align 4
   %iv.next = add nuw nsw i64 %iv, 1
   %ec = icmp eq i64 %iv.next, %n
   br i1 %ec, label %exit, label %loop

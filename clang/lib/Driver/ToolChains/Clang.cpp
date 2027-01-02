@@ -337,6 +337,20 @@ static void addCoveragePrefixMapArg(const Driver &D, const ArgList &Args,
   }
 }
 
+/// Add a CC1 option to specify the file path prefix map for paths serialized
+/// into C++20 named module BMIs.
+static void addModuleSerializationPrefixMapArg(const ArgList &Args,
+                                               ArgStringList &CmdArgs) {
+  // Invalid values are diagnosed by the other prefix map helpers.
+  for (const Arg *A : Args.filtered(options::OPT_ffile_prefix_map_EQ)) {
+    StringRef Map = A->getValue();
+    if (Map.contains('='))
+      CmdArgs.push_back(
+          Args.MakeArgString("-fmodule-serialization-prefix-map=" + Map));
+    A->claim();
+  }
+}
+
 /// Add -x lang to \p CmdArgs for \p Input.
 static void addDashXForInput(const ArgList &Args, const InputInfo &Input,
                              ArgStringList &CmdArgs) {
@@ -1228,6 +1242,7 @@ void Clang::AddPreprocessingOptions(Compilation &C, const JobAction &JA,
 
   addMacroPrefixMapArg(D, Args, CmdArgs);
   addCoveragePrefixMapArg(D, Args, CmdArgs);
+  addModuleSerializationPrefixMapArg(Args, CmdArgs);
 
   Args.AddLastArg(CmdArgs, options::OPT_ffile_reproducible,
                   options::OPT_fno_file_reproducible);
@@ -3986,11 +4001,15 @@ static void RenderSCPOptions(const ToolChain &TC, const ArgList &Args,
                              ArgStringList &CmdArgs) {
   const llvm::Triple &EffectiveTriple = TC.getEffectiveTriple();
 
-  if (!EffectiveTriple.isOSFreeBSD() && !EffectiveTriple.isOSLinux() &&
-      !EffectiveTriple.isOSFuchsia())
+  // Hexagon stack probes are pure codegen with no OS or runtime dependency, so
+  // allow them on baremetal targets as well.
+  bool IsHexagon = EffectiveTriple.getArch() == llvm::Triple::hexagon;
+
+  if (!IsHexagon && !EffectiveTriple.isOSFreeBSD() &&
+      !EffectiveTriple.isOSLinux() && !EffectiveTriple.isOSFuchsia())
     return;
 
-  if (!EffectiveTriple.isX86() && !EffectiveTriple.isSystemZ() &&
+  if (!IsHexagon && !EffectiveTriple.isX86() && !EffectiveTriple.isSystemZ() &&
       !EffectiveTriple.isPPC64() && !EffectiveTriple.isAArch64() &&
       !EffectiveTriple.isRISCV() && !EffectiveTriple.isLoongArch())
     return;
@@ -5732,7 +5751,7 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
     } else if (JA.getType() == types::TY_LLVM_BC ||
                JA.getType() == types::TY_LTO_BC) {
       // Emit textual llvm IR for AMDGPU offloading for -emit-llvm -S
-      if (Triple.isAMDGCN() && IsOpenMPDevice && Args.hasArg(options::OPT_S) &&
+      if (Triple.isAMDGPU() && IsOpenMPDevice && Args.hasArg(options::OPT_S) &&
           Args.hasArg(options::OPT_emit_llvm)) {
         CmdArgs.push_back("-emit-llvm");
       } else {
@@ -10341,4 +10360,12 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
   // wrapper.
   LinkCommand->replaceExecutable(Exec);
   LinkCommand->replaceArguments(CmdArgs);
+
+  // The wrapper reads response files by the host OS.
+  // See cl::expandResponseFiles
+#ifdef _WIN32
+  LinkCommand->setWindowsQuoting(true);
+#else
+  LinkCommand->setWindowsQuoting(false);
+#endif
 }

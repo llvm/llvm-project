@@ -2836,6 +2836,7 @@ LegalizerHelper::widenScalar(MachineInstr &MI, unsigned TypeIdx, LLT WideTy) {
   case TargetOpcode::G_ATOMICRMW_ADD:
   case TargetOpcode::G_ATOMICRMW_SUB:
   case TargetOpcode::G_ATOMICRMW_AND:
+  case TargetOpcode::G_ATOMICRMW_NAND:
   case TargetOpcode::G_ATOMICRMW_OR:
   case TargetOpcode::G_ATOMICRMW_XOR:
   case TargetOpcode::G_ATOMICRMW_MIN:
@@ -4408,6 +4409,35 @@ LegalizerHelper::bitcastInsertSubvector(MachineInstr &MI, unsigned TypeIdx,
   return Legalized;
 }
 
+// This bitcasts a icmp to a different type currently of the same element size.
+// Mostly used to legalize ptr vectors, where ptrtoint/inttoptr will be used
+// instead.
+//
+// <2 x i1> = G_ICMP eq, <2 x p0>, <2 x p0>
+// ===>
+// <2 x s64> = G_PTRTOINT <2 x p0>
+// <2 x s64> = G_PTRTOINT <2 x p0>
+// <2 x i1> = G_ICMP eq, <2 x s64>, <2 x s64>
+LegalizerHelper::LegalizeResult
+LegalizerHelper::bitcastICmp(MachineInstr &MI, unsigned TypeIdx, LLT CastTy) {
+  auto *ICmpMI = cast<GICmp>(&MI);
+  LLT SrcTy = MRI.getType(ICmpMI->getLHSReg());
+
+  if (TypeIdx != 1 || !SrcTy.isVector() || !CastTy.isVector() ||
+      CastTy.getScalarSizeInBits() != SrcTy.getScalarSizeInBits() ||
+      CastTy.getElementCount() != SrcTy.getElementCount())
+    return UnableToLegalize;
+
+  auto LhsCast = MIRBuilder.buildCast(CastTy, ICmpMI->getLHSReg());
+  auto RhsCast = MIRBuilder.buildCast(CastTy, ICmpMI->getRHSReg());
+
+  MIRBuilder.buildICmp(ICmpMI->getCond(), ICmpMI->getReg(0), LhsCast, RhsCast,
+                       ICmpMI->getFlags());
+  MI.eraseFromParent();
+
+  return Legalized;
+}
+
 LegalizerHelper::LegalizeResult LegalizerHelper::lowerLoad(GAnyLoad &LoadMI) {
   // Lower to a memory-width G_LOAD and a G_SEXT/G_ZEXT/G_ANYEXT
   Register DstReg = LoadMI.getDstReg();
@@ -4803,6 +4833,8 @@ LegalizerHelper::bitcast(MachineInstr &MI, unsigned TypeIdx, LLT CastTy) {
     return bitcastExtractSubvector(MI, TypeIdx, CastTy);
   case TargetOpcode::G_INSERT_SUBVECTOR:
     return bitcastInsertSubvector(MI, TypeIdx, CastTy);
+  case TargetOpcode::G_ICMP:
+    return bitcastICmp(MI, TypeIdx, CastTy);
   default:
     return UnableToLegalize;
   }
@@ -4876,7 +4908,8 @@ LegalizerHelper::lower(MachineInstr &MI, unsigned TypeIdx, LLT LowerHintTy) {
     // For *signed* multiply, overflow is detected by checking:
     // (hi != (lo >> bitwidth-1))
     if (Opcode == TargetOpcode::G_SMULH) {
-      auto ShiftAmt = MIRBuilder.buildConstant(Ty, Ty.getSizeInBits() - 1);
+      auto ShiftAmt =
+          MIRBuilder.buildConstant(Ty, Ty.getScalarSizeInBits() - 1);
       auto Shifted = MIRBuilder.buildAShr(Ty, Res, ShiftAmt);
       MIRBuilder.buildICmp(CmpInst::ICMP_NE, Overflow, HiPart, Shifted);
     } else {
@@ -5879,18 +5912,24 @@ LegalizerHelper::reduceLoadStoreWidth(GLoadStore &LdStMI, unsigned TypeIdx,
 
   unsigned TotalSize = ValTy.getSizeInBits();
 
-  // Split the load/store into PartTy sized pieces starting at Offset. If this
-  // is a load, return the new registers in ValRegs. For a store, each elements
-  // of ValRegs should be PartTy. Returns the next offset that needs to be
-  // handled.
-  bool isBigEndian = MIRBuilder.getDataLayout().isBigEndian();
+  // Split the load/store into PartTy sized pieces, skipping the HandledSize low
+  // bits of the value that are already handled. If this is a load, return the
+  // new registers in ValRegs. For a store, each elements of ValRegs should be
+  // PartTy. Returns the number of low bits handled so far.
+  // Vector elements are laid out in the same order for both endiannesses.
+  bool IsReversed =
+      MIRBuilder.getDataLayout().isBigEndian() && !ValTy.isVector();
   auto MMO = LdStMI.getMMO();
   auto splitTypePieces = [=](LLT PartTy, SmallVectorImpl<Register> &ValRegs,
-                             unsigned NumParts, unsigned Offset) -> unsigned {
+                             unsigned NumParts,
+                             unsigned HandledSize) -> unsigned {
     MachineFunction &MF = MIRBuilder.getMF();
     unsigned PartSize = PartTy.getSizeInBits();
-    for (unsigned Idx = 0, E = NumParts; Idx != E && Offset < TotalSize;
+    for (unsigned Idx = 0, E = NumParts; Idx != E && HandledSize < TotalSize;
          ++Idx) {
+      // Big-endian scalars have their low bits at the highest address.
+      unsigned Offset =
+          IsReversed ? TotalSize - HandledSize - PartSize : HandledSize;
       unsigned ByteOffset = Offset / 8;
       Register NewAddrReg;
 
@@ -5907,19 +5946,17 @@ LegalizerHelper::reduceLoadStoreWidth(GLoadStore &LdStMI, unsigned TypeIdx,
       } else {
         MIRBuilder.buildStore(ValRegs[Idx], NewAddrReg, *NewMMO);
       }
-      Offset = isBigEndian ? Offset - PartSize : Offset + PartSize;
+      HandledSize += PartSize;
     }
 
-    return Offset;
+    return HandledSize;
   };
 
-  unsigned Offset = isBigEndian ? TotalSize - NarrowTy.getSizeInBits() : 0;
-  unsigned HandledOffset =
-      splitTypePieces(NarrowTy, NarrowRegs, NumParts, Offset);
+  unsigned HandledSize = splitTypePieces(NarrowTy, NarrowRegs, NumParts, 0);
 
   // Handle the rest of the register if this isn't an even type breakdown.
   if (LeftoverTy.isValid())
-    splitTypePieces(LeftoverTy, NarrowLeftoverRegs, NumLeftover, HandledOffset);
+    splitTypePieces(LeftoverTy, NarrowLeftoverRegs, NumLeftover, HandledSize);
 
   if (IsLoad) {
     insertParts(ValReg, ValTy, NarrowTy, NarrowRegs,

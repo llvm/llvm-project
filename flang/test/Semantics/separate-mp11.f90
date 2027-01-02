@@ -12,7 +12,7 @@ end submodule beta
 
 submodule(alpha:beta) gamma
 contains
-  !PORTABILITY: Assuming a missing MODULE prefix on 'implementation' to repair the separate module procedure interface 'alpha:implementation' [-Wimplicit-module-prefix]
+  !PORTABILITY: Assuming a missing MODULE prefix on 'implementation' to repair the separate module procedure interface 'alpha:implementation' [-Werror,-Wimplicit-module-prefix]
   subroutine implementation
   end subroutine implementation
 end submodule gamma

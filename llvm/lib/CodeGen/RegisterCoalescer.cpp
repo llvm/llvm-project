@@ -365,6 +365,10 @@ public:
 
   void getAnalysisUsage(AnalysisUsage &AU) const override;
 
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setNoPHIs();
+  }
+
   MachineFunctionProperties getClearedProperties() const override {
     return MachineFunctionProperties().setIsSSA();
   }

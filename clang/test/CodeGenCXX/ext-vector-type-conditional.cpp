@@ -13,6 +13,8 @@ using FourFloats = float __attribute__((ext_vector_type(4)));
 using TwoDoubles = double __attribute__((ext_vector_type(2)));
 using FourDoubles = double __attribute__((ext_vector_type(4)));
 using TwoBools = bool __attribute__((ext_vector_type(2)));
+using SixtyFourUChars = unsigned char __attribute__((ext_vector_type(64)));
+using SixtyFourBools = bool __attribute__((ext_vector_type(64)));
 
 FourShorts four_shorts;
 TwoInts two_ints;
@@ -26,6 +28,8 @@ FourFloats four_floats;
 TwoDoubles two_doubles;
 FourDoubles four_doubles;
 TwoBools two_bools;
+SixtyFourUChars sixty_four_uchars;
+SixtyFourBools sixty_four_bools;
 
 short some_short;
 unsigned short some_ushort;
@@ -218,4 +222,27 @@ void OneScalarOp() {
   four_ll ? four_ll : some_int;
 
   four_ll ? four_ll : some_ll;
+}
+
+// PR63735: boolean vector condition with a wider result element type.
+// CHECK-LABEL: define dso_local void @_Z19BoolVectorConditionv(
+// CHECK-SAME: ) #[[ATTR0]] {
+// CHECK-NEXT:  [[ENTRY:.*:]]
+// CHECK-NEXT:    [[LOAD_BITS:%.*]] = load i64, ptr @sixty_four_bools, align 8
+// CHECK-NEXT:    [[TMP0:%.*]] = bitcast i64 [[LOAD_BITS]] to <64 x i1>
+// CHECK-NEXT:    [[TMP1:%.*]] = load <64 x i8>, ptr @sixty_four_uchars, align 64
+// CHECK-NEXT:    [[VECTOR_SELECT:%.*]] = select <64 x i1> [[TMP0]], <64 x i8> [[TMP1]], <64 x i8> zeroinitializer
+// CHECK-NEXT:    [[LOAD_BITS1:%.*]] = load i64, ptr @sixty_four_bools, align 8
+// CHECK-NEXT:    [[TMP2:%.*]] = bitcast i64 [[LOAD_BITS1]] to <64 x i1>
+// CHECK-NEXT:    [[TMP3:%.*]] = load <64 x i8>, ptr @sixty_four_uchars, align 64
+// CHECK-NEXT:    [[TMP4:%.*]] = load <64 x i8>, ptr @sixty_four_uchars, align 64
+// CHECK-NEXT:    [[ADD:%.*]] = add <64 x i8> [[TMP3]], [[TMP4]]
+// CHECK-NEXT:    [[TMP5:%.*]] = load <64 x i8>, ptr @sixty_four_uchars, align 64
+// CHECK-NEXT:    [[VECTOR_SELECT2:%.*]] = select <64 x i1> [[TMP2]], <64 x i8> [[ADD]], <64 x i8> [[TMP5]]
+// CHECK-NEXT:    ret void
+//
+void BoolVectorCondition() {
+  sixty_four_bools ? sixty_four_uchars : 0;
+
+  sixty_four_bools ? sixty_four_uchars + sixty_four_uchars : sixty_four_uchars;
 }

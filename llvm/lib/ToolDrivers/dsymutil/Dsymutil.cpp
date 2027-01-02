@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "dsymutil.h"
+#include "llvm/ToolDrivers/dsymutil/Dsymutil.h"
 #include "BinaryHolder.h"
 #include "CFBundle.h"
 #include "DebugMap.h"
@@ -15,6 +15,7 @@
 #include "LinkJob.h"
 #include "LinkUtils.h"
 #include "MachOUtils.h"
+#include "dsymutil.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
@@ -460,4 +461,24 @@ Error llvm::dsymutil::linkInput(StringRef InputFile, LinkJob &Options,
   }
 
   return Error::success();
+}
+
+Error llvm::dsymutil::linkDsymBundle(StringRef Input, StringRef Bundle,
+                                     raw_ostream &Diagnostics,
+                                     StringRef ObjectPrefix) {
+  if (Input.empty() || Input == "-" || Bundle == "-")
+    return createStringError("expected an input file and a bundle path");
+  LinkJob Options;
+  Options.LinkOpts.PrependPath = ObjectPrefix.str();
+  Options.OutputFile = Bundle.str();
+  Options.LinkOpts.Threads = 0;
+  Options.LinkOpts.VerifyInputDWARF =
+      flagIsSet(Options.Verify, DWARFVerify::Input);
+  return linkInput(
+      Input, Options, Diagnostics,
+      [](auto Work) {
+        Work();
+        return true;
+      },
+      [](StringRef) { return Error::success(); });
 }

@@ -589,3 +589,67 @@ func.func @test_acc_compute_region_box_load(%arg0: !fir.ref<!fir.box<!fir.heap<!
   }
   return
 }
+
+// -----
+
+// Test that fir.box_addr of an acc data op wrapping fir.embox preserves
+// followBoxData through the data op and resolves to the underlying allocation.
+// CHECK-LABEL: Testing : "test_acc_data_op_box_addr_embox"
+// CHECK-DAG: addr_a#0 <-> addr_b#0: NoAlias
+func.func @test_acc_data_op_box_addr_embox() {
+  %c10 = arith.constant 10 : index
+  %shape = fir.shape %c10 : (index) -> !fir.shape<1>
+  %a = fir.alloca !fir.array<10xf32>
+  %b = fir.alloca !fir.array<10xf32>
+  %box_a = fir.embox %a(%shape) : (!fir.ref<!fir.array<10xf32>>, !fir.shape<1>) -> !fir.box<!fir.array<10xf32>>
+  %box_b = fir.embox %b(%shape) : (!fir.ref<!fir.array<10xf32>>, !fir.shape<1>) -> !fir.box<!fir.array<10xf32>>
+  %ca = acc.create var(%box_a : !fir.box<!fir.array<10xf32>>) -> !fir.box<!fir.array<10xf32>>
+  %cb = acc.create var(%box_b : !fir.box<!fir.array<10xf32>>) -> !fir.box<!fir.array<10xf32>>
+  %addr_a = fir.box_addr %ca {test.ptr = "addr_a"} : (!fir.box<!fir.array<10xf32>>) -> !fir.ref<!fir.array<10xf32>>
+  %addr_b = fir.box_addr %cb {test.ptr = "addr_b"} : (!fir.box<!fir.array<10xf32>>) -> !fir.ref<!fir.array<10xf32>>
+  return
+}
+
+// -----
+
+// acc.mapped_value is a view of its variable, so the box loaded from it
+// describes the variable's data, which a pointer may point to when the variable
+// is a TARGET.
+// CHECK-LABEL: Testing : "test_acc_mapped_value_target_data"
+// CHECK-DAG: value_data#0 <-> ptr_data#0: MayAlias
+func.func @test_acc_mapped_value_target_data() {
+  %a = fir.alloca !fir.box<!fir.heap<!fir.array<?xf32>>> {uniq_name = "_QFEa"}
+  %da = fir.declare %a uniq_name("_QFEa") fortran_attrs<allocatable, target> : (!fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>>) -> !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>>
+  %p = fir.alloca !fir.box<!fir.ptr<!fir.array<?xf32>>> {uniq_name = "_QFEp"}
+  %dp = fir.declare %p uniq_name("_QFEp") fortran_attrs<pointer> : (!fir.ref<!fir.box<!fir.ptr<!fir.array<?xf32>>>>) -> !fir.ref<!fir.box<!fir.ptr<!fir.array<?xf32>>>>
+  %pa = acc.present varPtr(%da : !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>>) name("a") -> !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>>
+  acc.kernel_environment dataOperands(%pa : !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>>) {
+    %buffer = acc.mapped_value %pa : !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>>
+    %value = fir.load %buffer : !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>>
+    %vdata = fir.box_addr %value {test.ptr = "value_data"} : (!fir.box<!fir.heap<!fir.array<?xf32>>>) -> !fir.heap<!fir.array<?xf32>>
+    %pbox = fir.load %dp : !fir.ref<!fir.box<!fir.ptr<!fir.array<?xf32>>>>
+    %pdata = fir.box_addr %pbox {test.ptr = "ptr_data"} : (!fir.box<!fir.ptr<!fir.array<?xf32>>>) -> !fir.ptr<!fir.array<?xf32>>
+  }
+  return
+}
+
+// -----
+
+// Without TARGET, the variable's data cannot be a pointer's target.
+// CHECK-LABEL: Testing : "test_acc_mapped_value_data"
+// CHECK-DAG: value_data#0 <-> ptr_data#0: NoAlias
+func.func @test_acc_mapped_value_data() {
+  %a = fir.alloca !fir.box<!fir.heap<!fir.array<?xf32>>> {uniq_name = "_QFEa"}
+  %da = fir.declare %a uniq_name("_QFEa") fortran_attrs<allocatable> : (!fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>>) -> !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>>
+  %p = fir.alloca !fir.box<!fir.ptr<!fir.array<?xf32>>> {uniq_name = "_QFEp"}
+  %dp = fir.declare %p uniq_name("_QFEp") fortran_attrs<pointer> : (!fir.ref<!fir.box<!fir.ptr<!fir.array<?xf32>>>>) -> !fir.ref<!fir.box<!fir.ptr<!fir.array<?xf32>>>>
+  %pa = acc.present varPtr(%da : !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>>) name("a") -> !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>>
+  acc.kernel_environment dataOperands(%pa : !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>>) {
+    %buffer = acc.mapped_value %pa : !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>>
+    %value = fir.load %buffer : !fir.ref<!fir.box<!fir.heap<!fir.array<?xf32>>>>
+    %vdata = fir.box_addr %value {test.ptr = "value_data"} : (!fir.box<!fir.heap<!fir.array<?xf32>>>) -> !fir.heap<!fir.array<?xf32>>
+    %pbox = fir.load %dp : !fir.ref<!fir.box<!fir.ptr<!fir.array<?xf32>>>>
+    %pdata = fir.box_addr %pbox {test.ptr = "ptr_data"} : (!fir.box<!fir.ptr<!fir.array<?xf32>>>) -> !fir.ptr<!fir.array<?xf32>>
+  }
+  return
+}

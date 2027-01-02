@@ -90,7 +90,8 @@ bool KnownFPClass::isKnownNeverLogicalPosZero(DenormalMode Mode) const {
 
 KnownFPClass KnownFPClass::minMaxLike(const KnownFPClass &KnownLHS_,
                                       const KnownFPClass &KnownRHS_,
-                                      MinMaxKind Kind, DenormalMode Mode) {
+                                      MinMaxKind Kind, DenormalMode Mode,
+                                      bool MayBeNSZ) {
   KnownFPClass KnownLHS = applyInputDenormalMode(KnownLHS_, Mode);
   KnownFPClass KnownRHS = applyInputDenormalMode(KnownRHS_, Mode);
 
@@ -133,33 +134,33 @@ KnownFPClass KnownFPClass::minMaxLike(const KnownFPClass &KnownLHS_,
   case MinMaxKind::maximumnum: {
     if (KnownLHS.isKnownNeverNaN())
       Known.knownNot(orderedStrictlyLess(KnownLHS.getKnownFPClasses(),
-                                         /*OrderedZeroSign=*/true));
+                                         /*OrderedZeroSign=*/!MayBeNSZ));
     if (KnownRHS.isKnownNeverNaN())
       Known.knownNot(orderedStrictlyLess(KnownRHS.getKnownFPClasses(),
-                                         /*OrderedZeroSign=*/true));
+                                         /*OrderedZeroSign=*/!MayBeNSZ));
     break;
   }
   case MinMaxKind::minimumnum: {
     if (KnownLHS.isKnownNeverNaN())
       Known.knownNot(orderedStrictlyGreater(KnownLHS.getKnownFPClasses(),
-                                            /*OrderedZeroSign=*/true));
+                                            /*OrderedZeroSign=*/!MayBeNSZ));
     if (KnownRHS.isKnownNeverNaN())
       Known.knownNot(orderedStrictlyGreater(KnownRHS.getKnownFPClasses(),
-                                            /*OrderedZeroSign=*/true));
+                                            /*OrderedZeroSign=*/!MayBeNSZ));
     break;
   }
   case MinMaxKind::maximum: {
     Known.knownNot(orderedStrictlyLess(KnownLHS.getKnownFPClasses(),
-                                       /*OrderedZeroSign=*/true) |
+                                       /*OrderedZeroSign=*/!MayBeNSZ) |
                    orderedStrictlyLess(KnownRHS.getKnownFPClasses(),
-                                       /*OrderedZeroSign=*/true));
+                                       /*OrderedZeroSign=*/!MayBeNSZ));
     break;
   }
   case MinMaxKind::minimum: {
     Known.knownNot(orderedStrictlyGreater(KnownLHS.getKnownFPClasses(),
-                                          /*OrderedZeroSign=*/true) |
+                                          /*OrderedZeroSign=*/!MayBeNSZ) |
                    orderedStrictlyGreater(KnownRHS.getKnownFPClasses(),
-                                          /*OrderedZeroSign=*/true));
+                                          /*OrderedZeroSign=*/!MayBeNSZ));
     break;
   }
   }
@@ -174,7 +175,7 @@ KnownFPClass KnownFPClass::minMaxLike(const KnownFPClass &KnownLHS_,
 
 KnownFPClass KnownFPClass::canonicalize(const KnownFPClass &KnownSrc,
                                         const fltSemantics &Flt,
-                                        DenormalMode Mode) {
+                                        DenormalMode Mode, bool MayBeNSZ) {
   KnownFPClass Known;
 
   // TODO: implement for x86_fp80
@@ -192,18 +193,30 @@ KnownFPClass KnownFPClass::canonicalize(const KnownFPClass &KnownSrc,
   else
     Known.knownNot(fcSNan);
 
+  // DenormalMode and NSZ only matter if the input could be zero or subnormal.
+  if (KnownSrc.isKnownNever(fcZero | fcSubnormal)) {
+    Known.knownNot(fcZero);
+    return Known;
+  }
+
   // If the parent function flushes denormals, the canonical output cannot be a
   // denormal.
   if (Mode == DenormalMode::getIEEE()) {
-    if (KnownSrc.isKnownNever(fcPosZero))
+    if (KnownSrc.isKnownNever(fcZero) ||
+        (!MayBeNSZ && KnownSrc.isKnownNever(fcPosZero)))
       Known.knownNot(fcPosZero);
-    if (KnownSrc.isKnownNever(fcNegZero))
+    if (KnownSrc.isKnownNever(fcZero) ||
+        (!MayBeNSZ && KnownSrc.isKnownNever(fcNegZero)))
       Known.knownNot(fcNegZero);
     return Known;
   }
 
   if (Mode.inputsAreZero() || Mode.outputsAreZero())
     Known.knownNot(fcSubnormal);
+
+  // TODO: Refine results under NSZ.
+  if (MayBeNSZ)
+    return Known;
 
   if (Mode == DenormalMode::getPreserveSign()) {
     if (KnownSrc.isKnownNever(fcPosZero | fcPosSubnormal))
@@ -509,6 +522,134 @@ KnownBits KnownFPClass::toKnownBits(const fltSemantics &FltSemantics) const {
   }
 
   return Known;
+}
+
+static APInt getSmallestPositive(FPClassMask Mask, const fltSemantics &Flt) {
+  if ((Mask & FPClassMask::kfcPosZero) != FPClassMask::kfcNone)
+    return APFloat::getZero(Flt, false).bitcastToAPInt();
+  if ((Mask & FPClassMask::kfcPosSubnormal) != FPClassMask::kfcNone)
+    return APFloat::getSmallest(Flt, false).bitcastToAPInt();
+  if ((Mask & FPClassMask::kfcPosNormal) != FPClassMask::kfcNone)
+    return APFloat::getSmallestNormalized(Flt, false).bitcastToAPInt();
+  if ((Mask & FPClassMask::kfcPosInf) != FPClassMask::kfcNone)
+    return APFloat::getInf(Flt, false).bitcastToAPInt();
+  if ((Mask & FPClassMask::kfcPosSNan) != FPClassMask::kfcNone)
+    return APFloat::getInf(Flt, false).bitcastToAPInt() + 1;
+  if ((Mask & FPClassMask::kfcPosQNan) != FPClassMask::kfcNone)
+    return APFloat::getQNaN(Flt, false).bitcastToAPInt();
+
+  llvm_unreachable("expected positive class");
+}
+
+static APInt getLargestPositive(FPClassMask Mask, const fltSemantics &Flt) {
+  if ((Mask & FPClassMask::kfcPosQNan) != FPClassMask::kfcNone)
+    return APInt::getSignedMaxValue(Flt.sizeInBits);
+  if ((Mask & FPClassMask::kfcPosSNan) != FPClassMask::kfcNone)
+    return APFloat::getQNaN(Flt, false).bitcastToAPInt() - 1;
+  if ((Mask & FPClassMask::kfcPosInf) != FPClassMask::kfcNone)
+    return APFloat::getInf(Flt, false).bitcastToAPInt();
+  if ((Mask & FPClassMask::kfcPosNormal) != FPClassMask::kfcNone)
+    return APFloat::getLargest(Flt, false).bitcastToAPInt();
+  if ((Mask & FPClassMask::kfcPosSubnormal) != FPClassMask::kfcNone)
+    return APFloat::getSmallestNormalized(Flt, false).bitcastToAPInt() - 1;
+  if ((Mask & FPClassMask::kfcPosZero) != FPClassMask::kfcNone)
+    return APFloat::getZero(Flt, false).bitcastToAPInt();
+
+  llvm_unreachable("expected positive class");
+}
+
+static APInt getLargestNegative(FPClassMask Mask, const fltSemantics &Flt) {
+  if ((Mask & FPClassMask::kfcNegQNan) != FPClassMask::kfcNone)
+    return APInt::getAllOnes(Flt.sizeInBits);
+  if ((Mask & FPClassMask::kfcNegSNan) != FPClassMask::kfcNone)
+    return APFloat::getQNaN(Flt, true).bitcastToAPInt() - 1;
+  if ((Mask & FPClassMask::kfcNegInf) != FPClassMask::kfcNone)
+    return APFloat::getInf(Flt, true).bitcastToAPInt();
+  if ((Mask & FPClassMask::kfcNegNormal) != FPClassMask::kfcNone)
+    return APFloat::getLargest(Flt, true).bitcastToAPInt();
+  if ((Mask & FPClassMask::kfcNegSubnormal) != FPClassMask::kfcNone)
+    return APFloat::getSmallestNormalized(Flt, true).bitcastToAPInt() - 1;
+  if ((Mask & FPClassMask::kfcNegZero) != FPClassMask::kfcNone)
+    return APFloat::getZero(Flt, true).bitcastToAPInt();
+
+  llvm_unreachable("expected negative class");
+}
+
+static APInt getSmallestNegative(FPClassMask Mask, const fltSemantics &Flt) {
+  if ((Mask & FPClassMask::kfcNegZero) != FPClassMask::kfcNone)
+    return APFloat::getZero(Flt, true).bitcastToAPInt();
+  if ((Mask & FPClassMask::kfcNegSubnormal) != FPClassMask::kfcNone)
+    return APFloat::getSmallest(Flt, true).bitcastToAPInt();
+  if ((Mask & FPClassMask::kfcNegNormal) != FPClassMask::kfcNone)
+    return APFloat::getSmallestNormalized(Flt, true).bitcastToAPInt();
+  if ((Mask & FPClassMask::kfcNegInf) != FPClassMask::kfcNone)
+    return APFloat::getInf(Flt, true).bitcastToAPInt();
+  if ((Mask & FPClassMask::kfcNegSNan) != FPClassMask::kfcNone)
+    return APFloat::getInf(Flt, true).bitcastToAPInt() + 1;
+  if ((Mask & FPClassMask::kfcNegQNan) != FPClassMask::kfcNone)
+    return APFloat::getQNaN(Flt, true).bitcastToAPInt();
+
+  llvm_unreachable("expected negative class");
+}
+
+static APInt getUnsignedMin(FPClassMask Mask, const fltSemantics &Flt) {
+  if ((Mask & FPClassMask::kfcPosSignBit) != FPClassMask::kfcNone)
+    return getSmallestPositive(Mask, Flt);
+  if ((Mask & FPClassMask::kfcNegSignBit) != FPClassMask::kfcNone)
+    return getSmallestNegative(Mask, Flt);
+  return APInt::getMinValue(Flt.sizeInBits);
+}
+
+static APInt getUnsignedMax(FPClassMask Mask, const fltSemantics &Flt) {
+  if ((Mask & FPClassMask::kfcNegSignBit) != FPClassMask::kfcNone)
+    return getLargestNegative(Mask, Flt);
+  if ((Mask & FPClassMask::kfcPosSignBit) != FPClassMask::kfcNone)
+    return getLargestPositive(Mask, Flt);
+  return APInt::getMaxValue(Flt.sizeInBits);
+}
+
+static APInt getSignedMin(FPClassMask Mask, const fltSemantics &Flt) {
+  if ((Mask & FPClassMask::kfcNegSignBit) != FPClassMask::kfcNone)
+    return getSmallestNegative(Mask, Flt);
+  if ((Mask & FPClassMask::kfcPosSignBit) != FPClassMask::kfcNone)
+    return getSmallestPositive(Mask, Flt);
+  return APInt::getSignedMinValue(Flt.sizeInBits);
+}
+
+static APInt getSignedMax(FPClassMask Mask, const fltSemantics &Flt) {
+  if ((Mask & FPClassMask::kfcPosSignBit) != FPClassMask::kfcNone)
+    return getLargestPositive(Mask, Flt);
+  if ((Mask & FPClassMask::kfcNegSignBit) != FPClassMask::kfcNone)
+    return getLargestNegative(Mask, Flt);
+  return APInt::getSignedMaxValue(Flt.sizeInBits);
+}
+
+std::pair<APInt, APInt>
+KnownFPClass::toUnsignedRange(const fltSemantics &Flt) const {
+  if (!APFloat::isIEEELikeFP(Flt)) {
+    // Delegate to toKnownBits.
+    KnownBits Known = toKnownBits(Flt);
+    APInt Min = Known.getMinValue();
+    APInt Max = Known.getMaxValue();
+    return {Min, Max};
+  }
+  APInt Min = getUnsignedMin(KnownFPMask, Flt);
+  APInt Max = getUnsignedMax(KnownFPMask, Flt);
+  return {Min, Max};
+}
+
+std::pair<APInt, APInt>
+KnownFPClass::toSignedRange(const fltSemantics &Flt) const {
+  if (!APFloat::isIEEELikeFP(Flt)) {
+    // Delegate to toKnownBits.
+    KnownBits Known = toKnownBits(Flt);
+    APInt Min = Known.getSignedMinValue();
+    APInt Max = Known.getSignedMaxValue();
+    return {Min, Max};
+  }
+  APInt Min = getSignedMin(KnownFPMask, Flt);
+  APInt Max = getSignedMax(KnownFPMask, Flt);
+  return {Min, Max};
 }
 
 // Handle known sign bit and NaN cases for fadd and fsub. Invalid for fma.
@@ -956,9 +1097,14 @@ KnownFPClass KnownFPClass::fdiv(const KnownFPClass &KnownLHS_,
 
 KnownFPClass KnownFPClass::frem(const KnownFPClass &KnownLHS_,
                                 const KnownFPClass &KnownRHS_,
-                                DenormalMode Mode) {
+                                DenormalMode Mode, bool MayBeNSZ) {
+  // frem can ignore the sign bit of RHS.
   KnownFPClass KnownLHS = applyInputDenormalMode(KnownLHS_, Mode);
   KnownFPClass KnownRHS = applyInputDenormalMode(KnownRHS_, Mode);
+
+  if (MayBeNSZ && !KnownLHS.isKnownNever(fcZero))
+    KnownLHS |= fcZero;
+
   KnownFPClass Known;
 
   // We are assuming that frem(x, Inf) is already handled elsewhere.
@@ -1319,7 +1465,13 @@ KnownFPClass KnownFPClass::tan(const KnownFPClass &KnownSrc,
   return Known;
 }
 
-KnownFPClass KnownFPClass::sinh(const KnownFPClass &KnownSrc) {
+KnownFPClass KnownFPClass::sinh(const KnownFPClass &KnownSrc_,
+                                DenormalMode Mode, bool MayBeNSZ) {
+  KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
+
+  if (MayBeNSZ && !KnownSrc.isKnownNever(fcZero))
+    KnownSrc |= fcZero;
+
   KnownFPClass Known;
 
   // sinh is sign-preserving: sinh(x) < 0 iff x < 0.
@@ -1352,7 +1504,13 @@ KnownFPClass KnownFPClass::cosh(const KnownFPClass &KnownSrc) {
   return Known;
 }
 
-KnownFPClass KnownFPClass::tanh(const KnownFPClass &KnownSrc) {
+KnownFPClass KnownFPClass::tanh(const KnownFPClass &KnownSrc_,
+                                DenormalMode Mode, bool MayBeNSZ) {
+  KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
+
+  if (MayBeNSZ && !KnownSrc.isKnownNever(fcZero))
+    KnownSrc |= fcZero;
+
   KnownFPClass Known;
 
   // tanh is bounded to [-1, 1], never Inf.
@@ -1375,7 +1533,13 @@ KnownFPClass KnownFPClass::tanh(const KnownFPClass &KnownSrc) {
   return Known;
 }
 
-KnownFPClass KnownFPClass::asin(const KnownFPClass &KnownSrc) {
+KnownFPClass KnownFPClass::asin(const KnownFPClass &KnownSrc_,
+                                DenormalMode Mode, bool MayBeNSZ) {
+  KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
+
+  if (MayBeNSZ && !KnownSrc.isKnownNever(fcZero))
+    KnownSrc |= fcZero;
+
   KnownFPClass Known;
 
   // asin is bounded to [-pi/2, pi/2], never Inf.
@@ -1419,7 +1583,13 @@ KnownFPClass KnownFPClass::acos(const KnownFPClass &KnownSrc) {
   return Known;
 }
 
-KnownFPClass KnownFPClass::atan(const KnownFPClass &KnownSrc) {
+KnownFPClass KnownFPClass::atan(const KnownFPClass &KnownSrc_,
+                                DenormalMode Mode, bool MayBeNSZ) {
+  KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
+
+  if (MayBeNSZ && !KnownSrc.isKnownNever(fcZero))
+    KnownSrc |= fcZero;
+
   KnownFPClass Known;
 
   // atan is bounded to [-pi/2, pi/2], never Inf. atan(+-Inf) = +-pi/2 (finite).
@@ -1445,10 +1615,16 @@ KnownFPClass KnownFPClass::atan(const KnownFPClass &KnownSrc) {
 }
 
 KnownFPClass KnownFPClass::atan2(const KnownFPClass &KnownY_,
-                                 const KnownFPClass &KnownX_,
-                                 DenormalMode Mode) {
+                                 const KnownFPClass &KnownX_, DenormalMode Mode,
+                                 bool MayBeNSZ) {
   KnownFPClass KnownY = applyInputDenormalMode(KnownY_, Mode);
   KnownFPClass KnownX = applyInputDenormalMode(KnownX_, Mode);
+
+  if (MayBeNSZ && !KnownY.isKnownNever(fcZero))
+    KnownY |= fcZero;
+  if (MayBeNSZ && !KnownX.isKnownNever(fcZero))
+    KnownX |= fcZero;
+
   KnownFPClass Known;
 
   // Even though these deductions are correct, we are ignoring the following
@@ -1622,8 +1798,11 @@ KnownFPClass KnownFPClass::fptrunc(const KnownFPClass &KnownSrc,
 
 KnownFPClass KnownFPClass::roundToIntegral(const KnownFPClass &KnownSrc_,
                                            bool MayBeMultiUnitFPType,
-                                           DenormalMode Mode) {
+                                           DenormalMode Mode, bool MayBeNSZ) {
   KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
+
+  if (MayBeNSZ && !KnownSrc.isKnownNever(fcZero))
+    KnownSrc |= fcZero;
 
   KnownFPClass Known;
 
@@ -1661,8 +1840,12 @@ KnownFPClass KnownFPClass::roundToIntegral(const KnownFPClass &KnownSrc_,
 }
 
 KnownFPClass KnownFPClass::trunc(const KnownFPClass &KnownSrc_,
-                                 DenormalMode Mode) {
+                                 DenormalMode Mode, bool MayBeNSZ) {
   KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
+
+  if (MayBeNSZ && !KnownSrc.isKnownNever(fcZero))
+    KnownSrc |= fcZero;
+
   KnownFPClass Known;
   Known.knownNot(fcSubnormal);
   Known.propagateNonNaN(KnownSrc);
@@ -1698,8 +1881,13 @@ KnownFPClass KnownFPClass::trunc(const KnownFPClass &KnownSrc_,
 }
 
 KnownFPClass KnownFPClass::floor(const KnownFPClass &KnownSrc_,
-                                 bool IsMultiUnitFPType, DenormalMode Mode) {
+                                 bool IsMultiUnitFPType, DenormalMode Mode,
+                                 bool MayBeNSZ) {
   KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
+
+  if (MayBeNSZ && !KnownSrc.isKnownNever(fcZero))
+    KnownSrc |= fcZero;
+
   KnownFPClass Known;
   Known.knownNot(fcSubnormal);
   Known.propagateNonNaN(KnownSrc);
@@ -1733,8 +1921,13 @@ KnownFPClass KnownFPClass::floor(const KnownFPClass &KnownSrc_,
 }
 
 KnownFPClass KnownFPClass::ceil(const KnownFPClass &KnownSrc_,
-                                bool IsMultiUnitFPType, DenormalMode Mode) {
+                                bool IsMultiUnitFPType, DenormalMode Mode,
+                                bool MayBeNSZ) {
   KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
+
+  if (MayBeNSZ && !KnownSrc.isKnownNever(fcZero))
+    KnownSrc |= fcZero;
+
   KnownFPClass Known;
   Known.knownNot(fcSubnormal);
   Known.propagateNonNaN(KnownSrc);
@@ -1797,10 +1990,13 @@ KnownFPClass KnownFPClass::frexp_mant(const KnownFPClass &KnownSrc_,
 KnownFPClass KnownFPClass::ldexp(const KnownFPClass &KnownSrc_,
                                  const APInt &ConstantRangeExpMin,
                                  const APInt &ConstantRangeExpMax,
-                                 const fltSemantics &Flt, DenormalMode Mode) {
+                                 const fltSemantics &Flt, DenormalMode Mode,
+                                 bool MayBeNSZ) {
   KnownFPClass Known;
 
   KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
+  if (!KnownSrc.isKnownNever(fcZero) && MayBeNSZ)
+    KnownSrc |= fcZero;
 
   if (ConstantRangeExpMin.isZero() && ConstantRangeExpMax.isZero()) {
     // ldexp(x, 0) -> x
@@ -1854,13 +2050,21 @@ KnownFPClass KnownFPClass::ldexp(const KnownFPClass &KnownSrc_,
 
 KnownFPClass KnownFPClass::ldexp(const KnownFPClass &KnownSrc,
                                  const KnownBits &ExpBits,
-                                 const fltSemantics &Flt, DenormalMode Mode) {
+                                 const fltSemantics &Flt, DenormalMode Mode,
+                                 bool MayBeNSZ) {
   return ldexp(KnownSrc, ExpBits.getSignedMinValue(),
-               ExpBits.getSignedMaxValue(), Flt, Mode);
+               ExpBits.getSignedMaxValue(), Flt, Mode, MayBeNSZ);
 }
 
-KnownFPClass KnownFPClass::pow(const KnownFPClass &KnownLHS,
-                               const KnownFPClass &KnownRHS) {
+KnownFPClass KnownFPClass::pow(const KnownFPClass &KnownLHS_,
+                               const KnownFPClass &KnownRHS, DenormalMode Mode,
+                               bool MayBeNSZ) {
+  // pow(x, +-0.0) == +1.0 or NaN
+  KnownFPClass KnownLHS = applyInputDenormalMode(KnownLHS_, Mode);
+
+  if (MayBeNSZ && !KnownLHS.isKnownNever(fcZero))
+    KnownLHS |= fcZero;
+
   KnownFPClass Known;
 
   Known.propagateNonSNaN(KnownLHS, KnownRHS);
@@ -1901,8 +2105,14 @@ KnownFPClass KnownFPClass::pow(const KnownFPClass &KnownLHS,
   return Known;
 }
 
-KnownFPClass KnownFPClass::powi(const KnownFPClass &KnownSrc,
-                                const KnownBits &ExponentKnownBits) {
+KnownFPClass KnownFPClass::powi(const KnownFPClass &KnownSrc_,
+                                const KnownBits &ExponentKnownBits,
+                                DenormalMode Mode, bool MayBeNSZ) {
+  KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
+
+  if (MayBeNSZ && !KnownSrc.isKnownNever(fcZero))
+    KnownSrc |= fcZero;
+
   KnownFPClass Known;
   Known.propagateNonNaN(KnownSrc);
 

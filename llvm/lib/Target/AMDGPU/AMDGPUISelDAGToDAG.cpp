@@ -17,8 +17,6 @@
 #include "AMDGPULaneMaskUtils.h"
 #include "AMDGPUMachineInstrs.h"
 #include "AMDGPUSubtarget.h"
-#include "MCTargetDesc/R600MCTargetDesc.h"
-#include "R600RegisterInfo.h"
 #include "SIISelLowering.h"
 #include "SIMachineFunctionInfo.h"
 #include "llvm/Analysis/UniformityAnalysis.h"
@@ -569,8 +567,7 @@ void AMDGPUDAGToDAGISel::SelectBuildVector(SDNode *N, unsigned RegClassID) {
     return;
   }
 
-  bool IsGCN = CurDAG->getSubtarget().getTargetTriple().isAMDGCN();
-  if (IsGCN && Subtarget->has64BitLiterals() && VT.getSizeInBits() == 64 &&
+  if (Subtarget->has64BitLiterals() && VT.getSizeInBits() == 64 &&
       CurDAG->isConstantValueOfAnyType(SDValue(N, 0))) {
     uint64_t C = 0;
     bool AllConst = true;
@@ -609,16 +606,14 @@ void AMDGPUDAGToDAGISel::SelectBuildVector(SDNode *N, unsigned RegClassID) {
   bool IsRegSeq = true;
   unsigned NOps = N->getNumOperands();
   unsigned EltSizeInRegs = EltVT.getSizeInBits() / 32;
-  assert(IsGCN || EltSizeInRegs == 1);
   for (unsigned i = 0; i < NOps; i++) {
     // XXX: Why is this here?
     if (isa<RegisterSDNode>(N->getOperand(i))) {
       IsRegSeq = false;
       break;
     }
-    unsigned Sub = IsGCN ? SIRegisterInfo::getSubRegFromChannel(
-                               i * EltSizeInRegs, EltSizeInRegs)
-                         : R600RegisterInfo::getSubRegFromChannel(i);
+    unsigned Sub =
+        SIRegisterInfo::getSubRegFromChannel(i * EltSizeInRegs, EltSizeInRegs);
     RegSeqArgs[1 + (2 * i)] = N->getOperand(i);
     RegSeqArgs[1 + (2 * i) + 1] = CurDAG->getTargetConstant(Sub, DL, MVT::i32);
   }
@@ -628,9 +623,8 @@ void AMDGPUDAGToDAGISel::SelectBuildVector(SDNode *N, unsigned RegClassID) {
     MachineSDNode *ImpDef = CurDAG->getMachineNode(TargetOpcode::IMPLICIT_DEF,
                                                    DL, EltVT);
     for (unsigned i = NOps; i < NumVectorElts; ++i) {
-      unsigned Sub = IsGCN ? SIRegisterInfo::getSubRegFromChannel(
-                                 i * EltSizeInRegs, EltSizeInRegs)
-                           : R600RegisterInfo::getSubRegFromChannel(i);
+      unsigned Sub = SIRegisterInfo::getSubRegFromChannel(i * EltSizeInRegs,
+                                                          EltSizeInRegs);
       RegSeqArgs[1 + (2 * i)] = SDValue(ImpDef, 0);
       RegSeqArgs[1 + (2 * i) + 1] =
           CurDAG->getTargetConstant(Sub, DL, MVT::i32);
@@ -1087,35 +1081,6 @@ AMDGPUISelDAGToDAGPass::run(MachineFunction &MF,
 //===----------------------------------------------------------------------===//
 // Complex Patterns
 //===----------------------------------------------------------------------===//
-
-bool AMDGPUDAGToDAGISel::SelectADDRVTX_READ(SDValue Addr, SDValue &Base,
-                                            SDValue &Offset) {
-  return false;
-}
-
-bool AMDGPUDAGToDAGISel::SelectADDRIndirect(SDValue Addr, SDValue &Base,
-                                            SDValue &Offset) {
-  ConstantSDNode *C;
-  SDLoc DL(Addr);
-
-  if ((C = dyn_cast<ConstantSDNode>(Addr))) {
-    Base = CurDAG->getRegister(R600::INDIRECT_BASE_ADDR, MVT::i32);
-    Offset = CurDAG->getTargetConstant(C->getZExtValue(), DL, MVT::i32);
-  } else if ((Addr.getOpcode() == AMDGPUISD::DWORDADDR) &&
-             (C = dyn_cast<ConstantSDNode>(Addr.getOperand(0)))) {
-    Base = CurDAG->getRegister(R600::INDIRECT_BASE_ADDR, MVT::i32);
-    Offset = CurDAG->getTargetConstant(C->getZExtValue(), DL, MVT::i32);
-  } else if ((Addr.getOpcode() == ISD::ADD || Addr.getOpcode() == ISD::OR) &&
-            (C = dyn_cast<ConstantSDNode>(Addr.getOperand(1)))) {
-    Base = Addr.getOperand(0);
-    Offset = CurDAG->getTargetConstant(C->getZExtValue(), DL, MVT::i32);
-  } else {
-    Base = Addr;
-    Offset = CurDAG->getTargetConstant(0, DL, MVT::i32);
-  }
-
-  return true;
-}
 
 SDValue AMDGPUDAGToDAGISel::getMaterializedScalarImm32(int64_t Val,
                                                        const SDLoc &DL) const {
@@ -3021,7 +2986,6 @@ void AMDGPUDAGToDAGISel::SelectBRCOND(SDNode *N) {
   const SIRegisterInfo *TRI = Subtarget->getRegisterInfo();
 
   bool UseSCCBr = isCBranchSCC(N) && isUniformBr(N);
-  bool AndExec = !UseSCCBr;
   bool Negate = false;
 
   if (Cond.getOpcode() == ISD::SETCC &&
@@ -3052,32 +3016,24 @@ void AMDGPUDAGToDAGISel::SelectBRCOND(SDNode *N) {
         UseSCCBr = false;
       }
     }
-    // Cond is either V_CMP resulted from AMDGPUISD::SETCC or a combination of
-    // V_CMPs resulted from ballot or ballot has uniform condition and SCC is
-    // used.
-    AndExec = false;
   }
 
-  unsigned BrOp =
-      UseSCCBr ? (Negate ? AMDGPU::S_CBRANCH_SCC0 : AMDGPU::S_CBRANCH_SCC1)
-               : (Negate ? AMDGPU::S_CBRANCH_VCCZ : AMDGPU::S_CBRANCH_VCCNZ);
-  Register CondReg = UseSCCBr ? AMDGPU::SCC : TRI->getVCC();
+  unsigned BrOp = Negate ? AMDGPU::S_CBRANCH_SCC0 : AMDGPU::S_CBRANCH_SCC1;
+  Register CondReg = AMDGPU::SCC;
   SDLoc SL(N);
 
-  if (AndExec) {
-    // This is the case that we are selecting to S_CBRANCH_VCCNZ.  We have not
-    // analyzed what generates the vcc value, so we do not know whether vcc
-    // bits for disabled lanes are 0.  Thus we need to mask out bits for
+  if (!UseSCCBr) {
+    // This is the case that we are selecting to S_CBRANCH_VCCNZ/VCCZ. We have
+    // not analyzed what generates the vcc value, so we do not know whether vcc
+    // bits for disabled lanes are 0. Thus we need to mask out bits for
     // disabled lanes.
     //
-    // For the case that we select S_CBRANCH_SCC1 and it gets
-    // changed to S_CBRANCH_VCCNZ in SIFixSGPRCopies, SIFixSGPRCopies calls
-    // SIInstrInfo::moveToVALU which inserts the S_AND).
+    // For the case that we select S_CBRANCH_SCC1 and it gets changed to
+    // S_CBRANCH_VCCNZ in SIFixSGPRCopies, SIFixSGPRCopies calls
+    // SIInstrInfo::moveToVALU which inserts the S_AND.
     //
-    // We could add an analysis of what generates the vcc value here and omit
-    // the S_AND when is unnecessary. But it would be better to add a separate
-    // pass after SIFixSGPRCopies to do the unnecessary S_AND removal, so it
-    // catches both cases.
+    // In both cases SIFoldOperands removes the S_AND later if it can prove
+    // that the bits for disabled lanes are already 0.
     Cond = SDValue(
         CurDAG->getMachineNode(
             Subtarget->isWave32() ? AMDGPU::S_AND_B32 : AMDGPU::S_AND_B64, SL,
@@ -3087,6 +3043,9 @@ void AMDGPUDAGToDAGISel::SelectBRCOND(SDNode *N) {
                                 MVT::i1),
             Cond),
         0);
+
+    BrOp = Negate ? AMDGPU::S_CBRANCH_VCCZ : AMDGPU::S_CBRANCH_VCCNZ;
+    CondReg = TRI->getVCC();
   }
 
   SDValue VCC = CurDAG->getCopyToReg(N->getOperand(0), SL, CondReg, Cond);
@@ -4974,9 +4933,7 @@ SDValue AMDGPUDAGToDAGISel::getHi16Elt(SDValue In) const {
   return SDValue();
 }
 
-bool AMDGPUDAGToDAGISel::isVGPRImm(const SDNode * N) const {
-  assert(CurDAG->getTarget().getTargetTriple().isAMDGCN());
-
+bool AMDGPUDAGToDAGISel::isVGPRImm(const SDNode *N) const {
   const SIRegisterInfo *SIRI = Subtarget->getRegisterInfo();
   const SIInstrInfo *SII = Subtarget->getInstrInfo();
 

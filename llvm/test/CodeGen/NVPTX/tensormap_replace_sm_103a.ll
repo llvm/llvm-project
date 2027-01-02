@@ -3,18 +3,21 @@
 ; RUN: llc -enable-new-pm -verify-each < %s -mtriple=nvptx64 -mcpu=sm_103a -mattr=+ptx88 | FileCheck %s
 ; RUN: %if ptxas-sm_103a && ptxas-isa-8.8 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_103a -mattr=+ptx88 | %ptxas-verify -arch=sm_103a %}
 
-define void @tensormap_replace_swizzle_mode(ptr addrspace(1) %global_addr, ptr addrspace(3) %shared_addr) {
+define void @tensormap_replace_swizzle_mode(ptr addrspace(1) %global_addr, ptr addrspace(3) %shared_addr, ptr %generic_addr) {
 ; CHECK-LABEL: tensormap_replace_swizzle_mode(
 ; CHECK:       {
-; CHECK-NEXT:    .reg .b64 %rd<3>;
+; CHECK-NEXT:    .reg .b64 %rd<4>;
 ; CHECK-EMPTY:
 ; CHECK-NEXT:  // %bb.0:
 ; CHECK-NEXT:    ld.param::func.b64 %rd1, [tensormap_replace_swizzle_mode_param_0];
 ; CHECK-NEXT:    tensormap.replace.tile.swizzle_mode.global.b1024.b32 [%rd1], 4;
 ; CHECK-NEXT:    ld.param::func.b64 %rd2, [tensormap_replace_swizzle_mode_param_1];
 ; CHECK-NEXT:    tensormap.replace.tile.swizzle_mode.shared::cta.b1024.b32 [%rd2], 4;
+; CHECK-NEXT:    ld.param::func.b64 %rd3, [tensormap_replace_swizzle_mode_param_2];
+; CHECK-NEXT:    tensormap.replace.tile.swizzle_mode.b1024.b32 [%rd3], 4;
 ; CHECK-NEXT:    ret;
   call void @llvm.nvvm.tensormap.replace.swizzle.mode.p1(ptr addrspace(1) %global_addr, /* swizzle_mode=96B swizzling */ i32 4)
   call void @llvm.nvvm.tensormap.replace.swizzle.mode.p3(ptr addrspace(3) %shared_addr, /* swizzle_mode=96B swizzling */ i32 4)
+  call void @llvm.nvvm.tensormap.replace.swizzle.mode.p0(ptr %generic_addr, /* swizzle_mode=96B swizzling */ i32 4)
   ret void
 }

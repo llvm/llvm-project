@@ -37,3 +37,63 @@ define i32 @test_byte() {
   %r = load i32, ptr %a
   ret i32 %r
 }
+
+define i32 @test_byte_escape_source(ptr %p) {
+; CHECK-LABEL: define i32 @test_byte_escape_source(
+; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    store i32 1, ptr [[A]], align 4
+; CHECK-NEXT:    [[X:%.*]] = load b64, ptr [[P]], align 4
+; CHECK-NEXT:    [[Q:%.*]] = bitcast b64 [[X]] to ptr
+; CHECK-NEXT:    store i32 2, ptr [[Q]], align 4
+; CHECK-NEXT:    ret i32 1
+;
+  %a = alloca i32
+  store i32 1, ptr %a
+  %x = load b64, ptr %p
+  %q = bitcast b64 %x to ptr
+  store i32 2, ptr %q
+  %r = load i32, ptr %a
+  ret i32 %r
+}
+
+define i32 @test_vec_escape_source(ptr %p) {
+; CHECK-LABEL: define i32 @test_vec_escape_source(
+; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    store i32 1, ptr [[A]], align 4
+; CHECK-NEXT:    [[X:%.*]] = load <1 x ptr>, ptr [[P]], align 8
+; CHECK-NEXT:    [[Q:%.*]] = bitcast <1 x ptr> [[X]] to ptr
+; CHECK-NEXT:    store i32 2, ptr [[Q]], align 4
+; CHECK-NEXT:    ret i32 1
+;
+  %a = alloca i32
+  store i32 1, ptr %a
+  %x = load <1 x ptr>, ptr %p
+  %q = bitcast <1 x ptr> %x to ptr
+  store i32 2, ptr %q
+  %r = load i32, ptr %a
+  ret i32 %r
+}
+
+define i32 @test_byte_roundtrip(i1 %c, b64 %y) {
+; CHECK-LABEL: define i32 @test_byte_roundtrip(
+; CHECK-SAME: i1 [[C:%.*]], b64 [[Y:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    [[B:%.*]] = bitcast ptr [[A]] to b64
+; CHECK-NEXT:    [[S:%.*]] = select i1 [[C]], b64 [[B]], b64 [[Y]]
+; CHECK-NEXT:    [[Q:%.*]] = bitcast b64 [[S]] to ptr
+; CHECK-NEXT:    store i32 1, ptr [[A]], align 4
+; CHECK-NEXT:    store i32 2, ptr [[Q]], align 4
+; CHECK-NEXT:    [[R:%.*]] = load i32, ptr [[A]], align 4
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %a = alloca i32
+  %b = bitcast ptr %a to b64
+  %s = select i1 %c, b64 %b, b64 %y
+  %q = bitcast b64 %s to ptr
+  store i32 1, ptr %a
+  store i32 2, ptr %q
+  %r = load i32, ptr %a
+  ret i32 %r
+}

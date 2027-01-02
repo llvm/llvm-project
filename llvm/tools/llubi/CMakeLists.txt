@@ -8,6 +8,7 @@ set(LLVM_LINK_COMPONENTS
 
 add_llvm_tool(llubi
   llubi.cpp
+  AnalysisVerifier.cpp
 
   DEPENDS
   intrinsics_gen
