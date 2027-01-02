@@ -12,7 +12,11 @@
 #include "clc/math/clc_copysign.h"
 #include "clc/math/clc_ep.h"
 #include "clc/math/clc_fabs.h"
+#include "clc/math/clc_fma.h"
+#include "clc/math/clc_frexp.h"
+#include "clc/math/clc_ldexp.h"
 #include "clc/math/clc_log2_fast.h"
+#include "clc/math/clc_mad.h"
 #include "clc/math/clc_recip_fast.h"
 #include "clc/relational/clc_isnan.h"
 
