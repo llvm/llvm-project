@@ -4,6 +4,7 @@ set(LLVM_LINK_COMPONENTS
   IRPrinter
   IRReader
   Support
+  UBAwareInterpreter
   )
 
 add_llvm_tool(llubi
@@ -13,5 +14,3 @@ add_llvm_tool(llubi
   DEPENDS
   intrinsics_gen
   )
-
-target_link_libraries(llubi PRIVATE LLVMUBAwareInterpreter)
