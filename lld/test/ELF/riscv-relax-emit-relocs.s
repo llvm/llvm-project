@@ -6,10 +6,12 @@
 # RUN: llvm-mc -filetype=obj -triple=riscv32 -mattr=+relax %s -o 32.o -riscv-align-rvc=0
 # RUN: ld.lld -Ttext=0x10000 --emit-relocs 32.o -o 32
 # RUN: llvm-objdump -dr --no-show-raw-insn -M no-aliases 32 | FileCheck %s
+# RUN: llvm-readobj -r 32 | FileCheck %s --check-prefix=DEBUG
 
 # RUN: llvm-mc -filetype=obj -triple=riscv64 -mattr=+relax %s -o 64.o -riscv-align-rvc=0
 # RUN: ld.lld -Ttext=0x10000 --emit-relocs 64.o -o 64
 # RUN: llvm-objdump -dr --no-show-raw-insn -M no-aliases 64 | FileCheck %s
+# RUN: llvm-readobj -r 64 | FileCheck %s --check-prefix=DEBUG
 
 ## -r should keep original relocations.
 # RUN: ld.lld -r 64.o -o 64.r
@@ -60,6 +62,11 @@
 # CHECKNORELAX-NEXT:     jalr zero, 0x0(ra)
 # CHECKNORELAX-NEXT:         R_RISCV_ALIGN *ABS*+0x4
 
+## Relocations of non-SHF_ALLOC sections are kept.
+# DEBUG:      Section {{.*}} .rela.debug_info {
+# DEBUG-NEXT:   0x0 R_RISCV_32 f 0x0
+# DEBUG-NEXT: }
+
 .global _start
 _start:
   call f
@@ -67,3 +74,6 @@ _start:
   .balign 8
 f:
   ret
+
+.section .debug_info,"",@progbits
+.4byte f
