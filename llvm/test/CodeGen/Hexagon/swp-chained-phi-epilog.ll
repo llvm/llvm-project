@@ -1,25 +1,17 @@
-; RUN: llc -mtriple=hexagon -mcpu=hexagonv81 -O2 < %s | FileCheck %s
-; RUN: llc -mtriple=hexagon -mcpu=hexagonv81 -O2 -debug-only=pipeliner \
-; RUN:   < %s 2>&1 | FileCheck %s --check-prefix=EXPANDER
-; REQUIRES: asserts
+; RUN: llc -mtriple=hexagon -mcpu=hexagonv81 < %s | FileCheck %s
 
 ; A two-channel biquad IIR recurrence carries four pieces of state (x1, x2,
 ; y1, y2) across the loop. The state forms chained loop-carried PHIs: y2 is a
 ; PHI whose loop value is the PHI y1, scheduled in an earlier stage. The
-; default modulo-schedule expander cannot rotate this recurrence through the
-; epilog and emitted a stale y2 on the final iteration. Such
-; loops are expanded with the peeling expander instead, which is correct, and
-; the loop stays software pipelined.
-
-; EXPANDER: Using peeling expander for chained loop-carried PHIs
-
-; The EXPANDER check above is the regression guard: without the fix the loop is
-; still pipelined (the loop0/endloop0 checks below pass pre-patch), so only the
-; expander selection distinguishes correct from stale-epilog codegen.
+; default expander used a stale y2 on the final iteration. Skip software
+; pipelining and keep all the multiplies inside the hardware loop.
 
 ; CHECK-LABEL: fused_2ch:
+; CHECK-NOT: sfmpy(
 ; CHECK: loop0(
+; CHECK: sfmpy(
 ; CHECK: endloop0
+; CHECK-NOT: sfmpy(
 
 declare float @llvm.fmuladd.f32(float, float, float)
 
