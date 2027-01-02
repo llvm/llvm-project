@@ -1,0 +1,36 @@
+# RUN: yaml2obj %s -o %t.exe
+# RUN: lldb-test object-file --log=%t.log %t.exe | FileCheck %s
+# RUN: FileCheck %s --check-prefix=LOG --input-file=%t.log
+
+# CHECK: UUID: 78563412
+# LOG: Failed to read Codeview record for PDB debug info file ({{.*}}): RVA 0xffffffff for PDB info not found
+
+--- !COFF
+OptionalHeader:
+  ImageBase: 4194304
+  SectionAlignment: 4096
+  FileAlignment: 512
+  Debug:
+    RelativeVirtualAddress: 8192
+    Size: 28
+header:
+  Machine: IMAGE_FILE_MACHINE_AMD64
+  Characteristics: [ IMAGE_FILE_EXECUTABLE_IMAGE, IMAGE_FILE_LARGE_ADDRESS_AWARE ]
+sections:
+  - Name: .text
+    Characteristics: [ IMAGE_SCN_CNT_CODE, IMAGE_SCN_MEM_EXECUTE, IMAGE_SCN_MEM_READ ]
+    VirtualAddress: 4096
+    VirtualSize: 1
+    SectionData: C3
+  - Name: .rdata
+    Characteristics: [ IMAGE_SCN_CNT_INITIALIZED_DATA, IMAGE_SCN_MEM_READ ]
+    VirtualAddress: 8192
+    VirtualSize: 28
+    SectionData: 0000000000000000000000000200000018000000FFFFFFFF00000000
+  - Name: .gnu_debuglink
+    Characteristics: [ IMAGE_SCN_CNT_INITIALIZED_DATA, IMAGE_SCN_MEM_READ ]
+    VirtualAddress: 12288
+    VirtualSize: 16
+    SectionData: 64656275672E70646200000078563412
+symbols: []
+...

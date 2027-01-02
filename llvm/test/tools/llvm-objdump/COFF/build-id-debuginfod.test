@@ -1,0 +1,69 @@
+# REQUIRES: x86-registered-target
+
+# RUN: mkdir -p %t
+# RUN: yaml2obj %s --docnum=1 -o %t/input.exe
+# RUN: mkdir -p %t/debug/.build-id/01
+# RUN: yaml2obj %s --docnum=2 -o %t/debug/.build-id/01/02030405060708090a0b0c0d0e0f10.debug
+# RUN: env DEBUGINFOD_CACHE_PATH=%t/cache llvm-objdump -d --debuginfod --debug-file-directory=%t/debug %t/input.exe | FileCheck %s
+
+# A PE CodeView GUID is not an ELF build ID and must not trigger llvm-objdump's
+# build-ID debug-file or debuginfod lookup.
+# CHECK-NOT: cached_function
+# CHECK: ret
+# CHECK-NOT: cached_function
+
+--- !COFF
+OptionalHeader:
+  ImageBase: 4194304
+  SectionAlignment: 4096
+  FileAlignment: 512
+  Debug:
+    RelativeVirtualAddress: 8192
+    Size: 28
+header:
+  Machine: IMAGE_FILE_MACHINE_AMD64
+  Characteristics: [ IMAGE_FILE_EXECUTABLE_IMAGE, IMAGE_FILE_LARGE_ADDRESS_AWARE ]
+sections:
+  - Name: .text
+    Characteristics: [ IMAGE_SCN_CNT_CODE, IMAGE_SCN_MEM_EXECUTE, IMAGE_SCN_MEM_READ ]
+    VirtualAddress: 4096
+    VirtualSize: 1
+    SectionData: C3
+  - Name: .rdata
+    Characteristics: [ IMAGE_SCN_CNT_INITIALIZED_DATA, IMAGE_SCN_MEM_READ ]
+    VirtualAddress: 8192
+    VirtualSize: 61
+    SectionData: 00000000000000000000000002000000210000001C20000000000000525344530102030405060708090A0B0C0D0E0F1001000000746573742E70646200
+symbols: []
+...
+
+--- !COFF
+OptionalHeader:
+  ImageBase: 4194304
+  SectionAlignment: 4096
+  FileAlignment: 512
+  Debug:
+    RelativeVirtualAddress: 8192
+    Size: 28
+header:
+  Machine: IMAGE_FILE_MACHINE_AMD64
+  Characteristics: [ IMAGE_FILE_EXECUTABLE_IMAGE, IMAGE_FILE_LARGE_ADDRESS_AWARE ]
+sections:
+  - Name: .text
+    Characteristics: [ IMAGE_SCN_CNT_CODE, IMAGE_SCN_MEM_EXECUTE, IMAGE_SCN_MEM_READ ]
+    VirtualAddress: 4096
+    VirtualSize: 1
+    SectionData: C3
+  - Name: .rdata
+    Characteristics: [ IMAGE_SCN_CNT_INITIALIZED_DATA, IMAGE_SCN_MEM_READ ]
+    VirtualAddress: 8192
+    VirtualSize: 61
+    SectionData: 00000000000000000000000002000000210000001C20000000000000525344530102030405060708090A0B0C0D0E0F1001000000746573742E70646200
+symbols:
+  - Name: cached_function
+    Value: 0
+    SectionNumber: 1
+    SimpleType: IMAGE_SYM_TYPE_NULL
+    ComplexType: IMAGE_SYM_DTYPE_FUNCTION
+    StorageClass: IMAGE_SYM_CLASS_EXTERNAL
+...
