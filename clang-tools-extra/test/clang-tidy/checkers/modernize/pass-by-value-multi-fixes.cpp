@@ -3,7 +3,7 @@
 
 #include "header-with-fix.h"
 
-// CHECK-MESSAGES: :[[@LINE+1]]:10: warning: pass by value and use std::move [modernize-pass-by-value]
+// CHECK-MESSAGES: :[[@LINE+1]]:10: warning: pass by value and use 'std::move' [modernize-pass-by-value]
 Foo::Foo(const S &s) : s(s) {}
 // CHECK-FIXES: #include <utility>
 // CHECK-FIXES: Foo::Foo(S s) : s(std::move(s)) {}

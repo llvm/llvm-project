@@ -24,79 +24,79 @@ struct TemplateNoexceptWithInt<int> {
 
 class A {
   void swap(A &);
-  // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: swap functions should be marked noexcept [performance-noexcept-swap]
+  // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: swap functions should be marked 'noexcept' [performance-noexcept-swap]
   // CHECK-FIXES: void swap(A &) noexcept ;
 };
 
 void swap(A &, A &);
-// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: swap functions should be marked noexcept [performance-noexcept-swap]
+// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: swap functions should be marked 'noexcept' [performance-noexcept-swap]
 // CHECK-FIXES: void swap(A &, A &) noexcept ;
 
 void iter_swap(A &, A &);
-// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: swap functions should be marked noexcept [performance-noexcept-swap]
+// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: swap functions should be marked 'noexcept' [performance-noexcept-swap]
 // CHECK-FIXES: void iter_swap(A &, A &) noexcept ;
 
 struct B {
   static constexpr bool kFalse = false;
   void swap(B &) noexcept(kFalse);
-  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: noexcept specifier on swap function evaluates to 'false' [performance-noexcept-swap]
+  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: 'noexcept' specifier on swap function evaluates to 'false' [performance-noexcept-swap]
 };
 
 void swap(B &, B &) noexcept(B::kFalse);
-// CHECK-MESSAGES: :[[@LINE-1]]:30: warning: noexcept specifier on swap function evaluates to 'false' [performance-noexcept-swap]
+// CHECK-MESSAGES: :[[@LINE-1]]:30: warning: 'noexcept' specifier on swap function evaluates to 'false' [performance-noexcept-swap]
 
 template <typename>
 struct C {
   void swap(C&);
-  // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: swap functions should be marked noexcept [performance-noexcept-swap]
+  // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: swap functions should be marked 'noexcept' [performance-noexcept-swap]
   // CHECK-FIXES: void swap(C&) noexcept ;
 };
 
 template <typename T>
 void swap(C<T>&, C<T>&);
-// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: swap functions should be marked noexcept [performance-noexcept-swap]
+// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: swap functions should be marked 'noexcept' [performance-noexcept-swap]
 // CHECK-FIXES: void swap(C<T>&, C<T>&) noexcept ;
 void swap(C<int>&, C<int>&);
-// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: swap functions should be marked noexcept [performance-noexcept-swap]
+// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: swap functions should be marked 'noexcept' [performance-noexcept-swap]
 // CHECK-FIXES: void swap(C<int>&, C<int>&) noexcept ;
 
 template <typename>
 struct D {
   static constexpr bool kFalse = false;
   void swap(D &) noexcept(kFalse);
-  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: noexcept specifier on swap function evaluates to 'false' [performance-noexcept-swap]
+  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: 'noexcept' specifier on swap function evaluates to 'false' [performance-noexcept-swap]
 };
 
 void swap(D<int> &, D<int> &) noexcept(D<int>::kFalse);
-// CHECK-MESSAGES: :[[@LINE-1]]:40: warning: noexcept specifier on swap function evaluates to 'false' [performance-noexcept-swap]
+// CHECK-MESSAGES: :[[@LINE-1]]:40: warning: 'noexcept' specifier on swap function evaluates to 'false' [performance-noexcept-swap]
 
 struct E {
   void swap(E &) noexcept(noexcept(throwing_function()));
-  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: noexcept specifier on swap function evaluates to 'false' [performance-noexcept-swap]
+  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: 'noexcept' specifier on swap function evaluates to 'false' [performance-noexcept-swap]
 };
 
 void swap(E &, E &) noexcept(noexcept(throwing_function()));
-// CHECK-MESSAGES: :[[@LINE-1]]:30: warning: noexcept specifier on swap function evaluates to 'false' [performance-noexcept-swap]
+// CHECK-MESSAGES: :[[@LINE-1]]:30: warning: 'noexcept' specifier on swap function evaluates to 'false' [performance-noexcept-swap]
 
 template <typename>
 struct F {
   void swap(F &) noexcept(noexcept(throwing_function()));
-  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: noexcept specifier on swap function evaluates to 'false' [performance-noexcept-swap]
+  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: 'noexcept' specifier on swap function evaluates to 'false' [performance-noexcept-swap]
 };
 
 template <typename T>
 void swap(F<T> &, F<T> &) noexcept(noexcept(throwing_function()));
-// CHECK-MESSAGES: :[[@LINE-1]]:36: warning: noexcept specifier on swap function evaluates to 'false' [performance-noexcept-swap]
+// CHECK-MESSAGES: :[[@LINE-1]]:36: warning: 'noexcept' specifier on swap function evaluates to 'false' [performance-noexcept-swap]
 void swap(F<int> &, F<int> &) noexcept(noexcept(throwing_function()));
-// CHECK-MESSAGES: :[[@LINE-1]]:40: warning: noexcept specifier on swap function evaluates to 'false' [performance-noexcept-swap]
+// CHECK-MESSAGES: :[[@LINE-1]]:40: warning: 'noexcept' specifier on swap function evaluates to 'false' [performance-noexcept-swap]
 
 struct G {
   void swap(G &) noexcept(noexcept(TemplateNoexceptWithInt<double>::f()));
-  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: noexcept specifier on swap function evaluates to 'false' [performance-noexcept-swap]
+  // CHECK-MESSAGES: :[[@LINE-1]]:27: warning: 'noexcept' specifier on swap function evaluates to 'false' [performance-noexcept-swap]
 };
 
 void swap(G &, G &) noexcept(noexcept(TemplateNoexceptWithInt<double>::f()));
-// CHECK-MESSAGES: :[[@LINE-1]]:30: warning: noexcept specifier on swap function evaluates to 'false' [performance-noexcept-swap]
+// CHECK-MESSAGES: :[[@LINE-1]]:30: warning: 'noexcept' specifier on swap function evaluates to 'false' [performance-noexcept-swap]
 
 class OK {};
 
@@ -224,7 +224,7 @@ namespace PR64303 {
     static void swap(int&, int&);
 
     friend void swap(Test&, Test&);
-    // CHECK-MESSAGES: :[[@LINE-1]]:17: warning: swap functions should be marked noexcept [performance-noexcept-swap]
+    // CHECK-MESSAGES: :[[@LINE-1]]:17: warning: swap functions should be marked 'noexcept' [performance-noexcept-swap]
   };
 } // namespace PR64303
 

@@ -39,13 +39,13 @@ void CallFooIfAvailable(T& t) {
 #include <stdarg.h>
 void my_printf(const char* format, ...) {
   va_list ap;
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: do not declare variables of type va_list; use variadic templates instead
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: do not declare variables of type 'va_list'; use variadic templates instead
   va_start(ap, format);
   va_list n;
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: do not declare variables of type va_list; use variadic templates instead
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: do not declare variables of type 'va_list'; use variadic templates instead
   va_copy(n, ap);
   int i = va_arg(ap, int);
-  // CHECK-MESSAGES: :[[@LINE-1]]:11: warning: do not use va_arg to define c-style vararg functions; use variadic templates instead
+  // CHECK-MESSAGES: :[[@LINE-1]]:11: warning: do not use 'va_arg' to define c-style vararg functions; use variadic templates instead
   va_end(ap);
 }
 

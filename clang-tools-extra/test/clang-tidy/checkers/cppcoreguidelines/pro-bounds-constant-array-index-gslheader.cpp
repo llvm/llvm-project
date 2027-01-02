@@ -37,12 +37,12 @@ void f(std::array<int, 10> a, int pos) {
   gsl::at(a, pos-1) = 2; // OK, gsl::at() instead of []
 
   a[-1] = 3;
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: std::array<> index -1 is negative [cppcoreguidelines-pro-bounds-constant-array-index]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: 'std::array<>' index -1 is negative [cppcoreguidelines-pro-bounds-constant-array-index]
   a[10] = 4;
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: std::array<> index 10 is past the end of the array (which contains 10 elements) [cppcoreguidelines-pro-bounds-constant-array-index]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: 'std::array<>' index 10 is past the end of the array (which contains 10 elements) [cppcoreguidelines-pro-bounds-constant-array-index]
 
   a[const_index(7)] = 3;
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: std::array<> index 10 is past the end of the array (which contains 10 elements)
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: 'std::array<>' index 10 is past the end of the array (which contains 10 elements)
 
   a[0] = 3; // OK, constant index and inside bounds
   a[1] = 3; // OK, constant index and inside bounds

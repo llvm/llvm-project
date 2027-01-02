@@ -1,7 +1,7 @@
 // RUN: %check_clang_tidy %s google-explicit-constructor,clang-diagnostic-unused-variable,cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays %t -- -extra-arg=-Wunused-variable
 
 class A { A(int i); };
-// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: single-argument constructors must be marked explicit
+// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: single-argument constructors must be marked 'explicit'
 
 // NOLINTBEGIN
 class B1 { B1(int i); };
@@ -28,7 +28,7 @@ class B4 { B4(int i); };
 // NOLINTBEGIN
 // NOLINTEND
 class B5 { B5(int i); };
-// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: single-argument constructors must be marked explicit
+// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: single-argument constructors must be marked 'explicit'
 
 // NOLINTBEGIN(google-explicit-constructor)
 class C1 { C1(int i); };
@@ -36,7 +36,7 @@ class C1 { C1(int i); };
 
 // NOLINTBEGIN()
 class C2 { C2(int i); };
-// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: single-argument constructors must be marked explicit
+// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: single-argument constructors must be marked 'explicit'
 // NOLINTEND()
 
 // NOLINTBEGIN(*)
@@ -45,7 +45,7 @@ class C3 { C3(int i); };
 
 // NOLINTBEGIN(some-other-check)
 class C4 { C4(int i); };
-// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: single-argument constructors must be marked explicit
+// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: single-argument constructors must be marked 'explicit'
 // NOLINTEND(some-other-check)
 
 // NOLINTBEGIN(some-other-check, google-explicit-constructor)
@@ -81,7 +81,7 @@ class C10 { C10(int i); };
 #define MACRO(X) class X { X(int i); };
 
 MACRO(D1)
-// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: single-argument constructors must be marked explicit
+// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: single-argument constructors must be marked 'explicit'
 // CHECK-MESSAGES: :[[@LINE-4]]:28: note: expanded from macro 'MACRO
 
 // NOLINTBEGIN
@@ -121,7 +121,7 @@ class C13 { C13(int i); };
 
 // NOLINTBEGIN(-explicit-constructor)
 class C14 { C14(int x); };
-// CHECK-MESSAGES: :[[@LINE-1]]:13: warning: single-argument constructors must be marked explicit
+// CHECK-MESSAGES: :[[@LINE-1]]:13: warning: single-argument constructors must be marked 'explicit'
 // NOLINTEND(-explicit-constructor)
 
 // NOLINTBEGIN(google*,-google*)

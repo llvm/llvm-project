@@ -231,7 +231,7 @@ struct Foo {
 //CHECK-NEXT:             }
 //CHECK-NEXT:           ],
 //CHECK-NEXT:           "message": {
-//CHECK-NEXT:             "text": "single-argument constructors must be marked explicit to avoid unintentional implicit conversions"
+//CHECK-NEXT:             "text": "single-argument constructors must be marked 'explicit' to avoid unintentional implicit conversions"
 //CHECK-NEXT:           },
 //CHECK-NEXT:           "ruleId": "google-explicit-constructor",
 //CHECK-NEXT:           "ruleIndex": 3

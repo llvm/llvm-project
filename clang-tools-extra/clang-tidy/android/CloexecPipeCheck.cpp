@@ -23,10 +23,11 @@ void CloexecPipeCheck::check(const MatchFinder::MatchResult &Result) {
   const std::string ReplacementText =
       (Twine("pipe2(") + getSpellingArg(Result, 0) + ", O_CLOEXEC)").str();
 
-  replaceFunc(Result,
-              "prefer pipe2() with O_CLOEXEC to avoid leaking file descriptors "
-              "to child processes",
-              ReplacementText);
+  replaceFunc(
+      Result,
+      "prefer 'pipe2()' with 'O_CLOEXEC' to avoid leaking file descriptors "
+      "to child processes",
+      ReplacementText);
 }
 
 } // namespace clang::tidy::android

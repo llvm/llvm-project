@@ -112,8 +112,8 @@ void StringFindStartswithCheck::check(const MatchFinder::MatchResult &Result) {
   // Create the warning message and a FixIt hint replacing the original expr.
   const auto Diagnostic =
       diag(ComparisonExpr->getBeginLoc(),
-           "use %select{absl::StartsWith|!absl::StartsWith}0 "
-           "instead of %select{find()|rfind()}1 %select{==|!=}0 0")
+           "use '%select{absl::StartsWith|!absl::StartsWith}0' "
+           "instead of '%select{find()|rfind()}1 %select{==|!=}0 0'")
       << Neg << Rev;
 
   Diagnostic << FixItHint::CreateReplacement(

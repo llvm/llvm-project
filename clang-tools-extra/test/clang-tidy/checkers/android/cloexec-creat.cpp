@@ -7,7 +7,7 @@ extern "C" int create(const char *path, mode_t, ...);
 
 void f() {
   creat("filename", 0);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: prefer open() to creat() because open() allows O_CLOEXEC [android-cloexec-creat]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: prefer 'open()' to 'creat()' because 'open()' allows 'O_CLOEXEC' [android-cloexec-creat]
   // CHECK-FIXES: open ("filename", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0);
   create("filename", 0);
   // CHECK-MESSAGES-NOT: warning:

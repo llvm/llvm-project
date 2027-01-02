@@ -126,7 +126,7 @@ void UnhandledSelfAssignmentCheck::check(
   const auto *MatchedDecl =
       Result.Nodes.getNodeAs<CXXMethodDecl>("copyAssignmentOperator");
   diag(MatchedDecl->getLocation(),
-       "operator=() does not handle self-assignment properly");
+       "'operator=()' does not handle self-assignment properly");
 }
 
 } // namespace clang::tidy::bugprone

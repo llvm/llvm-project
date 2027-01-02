@@ -69,7 +69,7 @@ makeRewriteRule(ArrayRef<StringRef> StringLikeClassNames,
            {changeTo(cat("!absl::StrContains(", node("string_being_searched"),
                          ", ", node("parameter_to_find"), ")")),
             addInclude(AbseilStringsMatchHeader)},
-           cat("use !absl::StrContains instead of find() == npos")),
+           cat("use '!absl::StrContains' instead of 'find() == npos'")),
        makeRule(
            binaryOperator(hasOperatorName("!="),
                           hasOperands(ignoringParenImpCasts(StringNpos),
@@ -77,8 +77,8 @@ makeRewriteRule(ArrayRef<StringRef> StringLikeClassNames,
            {changeTo(cat("absl::StrContains(", node("string_being_searched"),
                          ", ", node("parameter_to_find"), ")")),
             addInclude(AbseilStringsMatchHeader)},
-           cat("use absl::StrContains instead "
-               "of find() != npos"))});
+           cat("use 'absl::StrContains' instead "
+               "of 'find() != npos'"))});
   return Rule;
 }
 

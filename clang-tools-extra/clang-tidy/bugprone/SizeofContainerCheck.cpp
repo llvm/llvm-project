@@ -36,8 +36,8 @@ void SizeofContainerCheck::check(const MatchFinder::MatchResult &Result) {
       Result.Nodes.getNodeAs<UnaryExprOrTypeTraitExpr>("sizeof");
 
   const auto Diag =
-      diag(SizeOf->getBeginLoc(), "sizeof() doesn't return the size of the "
-                                  "container; did you mean .size()?");
+      diag(SizeOf->getBeginLoc(), "'sizeof()' doesn't return the size of the "
+                                  "container; did you mean '.size()'?");
 }
 
 } // namespace clang::tidy::bugprone

@@ -10,37 +10,37 @@ void ScaleTest() {
 
   // Zeroes
   d = absl::Hours(0);
-  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use ZeroDuration() for zero-length time intervals [abseil-duration-factory-scale]
+  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use 'ZeroDuration()' for zero-length time intervals [abseil-duration-factory-scale]
   // CHECK-FIXES: d = absl::ZeroDuration();
   d = absl::Minutes(0);
-  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use ZeroDuration() for zero-length time intervals [abseil-duration-factory-scale]
+  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use 'ZeroDuration()' for zero-length time intervals [abseil-duration-factory-scale]
   // CHECK-FIXES: d = absl::ZeroDuration();
   d = absl::Seconds(0);
-  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use ZeroDuration() for zero-length time intervals [abseil-duration-factory-scale]
+  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use 'ZeroDuration()' for zero-length time intervals [abseil-duration-factory-scale]
   // CHECK-FIXES: d = absl::ZeroDuration();
   d = absl::Milliseconds(0);
-  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use ZeroDuration() for zero-length time intervals [abseil-duration-factory-scale]
+  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use 'ZeroDuration()' for zero-length time intervals [abseil-duration-factory-scale]
   // CHECK-FIXES: d = absl::ZeroDuration();
   d = absl::Microseconds(0);
-  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use ZeroDuration() for zero-length time intervals [abseil-duration-factory-scale]
+  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use 'ZeroDuration()' for zero-length time intervals [abseil-duration-factory-scale]
   // CHECK-FIXES: d = absl::ZeroDuration();
   d = absl::Nanoseconds(0);
-  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use ZeroDuration() for zero-length time intervals [abseil-duration-factory-scale]
+  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use 'ZeroDuration()' for zero-length time intervals [abseil-duration-factory-scale]
   // CHECK-FIXES: d = absl::ZeroDuration();
   d = absl::Seconds(0.0);
-  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use ZeroDuration() for zero-length time intervals [abseil-duration-factory-scale]
+  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use 'ZeroDuration()' for zero-length time intervals [abseil-duration-factory-scale]
   // CHECK-FIXES: d = absl::ZeroDuration();
   d = absl::Seconds(0x0.000001p-126f);
-  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use ZeroDuration() for zero-length time intervals [abseil-duration-factory-scale]
+  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use 'ZeroDuration()' for zero-length time intervals [abseil-duration-factory-scale]
   // CHECK-FIXES: d = absl::ZeroDuration();
   d = absl::Seconds(int{0});
-  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use ZeroDuration() for zero-length time intervals [abseil-duration-factory-scale]
+  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use 'ZeroDuration()' for zero-length time intervals [abseil-duration-factory-scale]
   // CHECK-FIXES: d = absl::ZeroDuration();
   d = absl::Seconds(int64_t{0});
-  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use ZeroDuration() for zero-length time intervals [abseil-duration-factory-scale]
+  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use 'ZeroDuration()' for zero-length time intervals [abseil-duration-factory-scale]
   // CHECK-FIXES: d = absl::ZeroDuration();
   d = absl::Seconds(float{0});
-  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use ZeroDuration() for zero-length time intervals [abseil-duration-factory-scale]
+  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: use 'ZeroDuration()' for zero-length time intervals [abseil-duration-factory-scale]
   // CHECK-FIXES: d = absl::ZeroDuration();
 
   // Fold seconds into minutes

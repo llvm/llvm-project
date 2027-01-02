@@ -129,9 +129,9 @@ void MoveForwardingReferenceCheck::check(
 
   const auto Diag =
       diag(CallMove->getExprLoc(),
-           "forwarding reference passed to std::move(), which may "
+           "forwarding reference passed to 'std::move()', which may "
            "unexpectedly cause lvalues to be moved; use "
-           "std::forward() instead");
+           "'std::forward()' instead");
 
   replaceMoveWithForward(UnresolvedLookup, ParmVar, TypeParmDecl, Diag,
                          *Result.Context);

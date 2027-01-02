@@ -20,8 +20,8 @@ void CloexecInotifyInitCheck::registerMatchers(MatchFinder *Finder) {
 
 void CloexecInotifyInitCheck::check(const MatchFinder::MatchResult &Result) {
   replaceFunc(Result, /*WarningMsg=*/
-              "prefer inotify_init() to inotify_init1() "
-              "because inotify_init1() allows IN_CLOEXEC",
+              "prefer 'inotify_init()' to 'inotify_init1()' "
+              "because 'inotify_init1()' allows 'IN_CLOEXEC'",
               /*FixMsg=*/"inotify_init1(IN_CLOEXEC)");
 }
 

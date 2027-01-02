@@ -25,13 +25,13 @@ void NoexceptDestructorCheck::registerMatchers(MatchFinder *Finder) {
 DiagnosticBuilder
 NoexceptDestructorCheck::reportMissingNoexcept(const FunctionDecl *FuncDecl) {
   return diag(FuncDecl->getLocation(), "destructors should "
-                                       "be marked noexcept");
+                                       "be marked 'noexcept'");
 }
 
 void NoexceptDestructorCheck::reportNoexceptEvaluatedToFalse(
     const FunctionDecl *FuncDecl, const Expr *NoexceptExpr) {
   diag(NoexceptExpr->getExprLoc(),
-       "noexcept specifier on the destructor evaluates to 'false'");
+       "'noexcept' specifier on the destructor evaluates to 'false'");
 }
 
 } // namespace clang::tidy::performance

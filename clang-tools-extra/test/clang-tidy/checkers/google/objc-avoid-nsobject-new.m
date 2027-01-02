@@ -24,18 +24,18 @@
 
 void CheckSpecificInitRecommendations(void) {
   NSObject *object = [NSObject new];
-  // CHECK-MESSAGES: [[@LINE-1]]:22: warning: do not create objects with +new [google-objc-avoid-nsobject-new]
+  // CHECK-MESSAGES: [[@LINE-1]]:22: warning: do not create objects with '+new' [google-objc-avoid-nsobject-new]
   // CHECK-FIXES: NSObject *object = {{[[][[]}}NSObject alloc] init];
 
   NSDate *correctDate = [NSDate date];
   NSDate *incorrectDate = [NSDate new];
-  // CHECK-MESSAGES: [[@LINE-1]]:27: warning: do not create objects with +new [google-objc-avoid-nsobject-new]
+  // CHECK-MESSAGES: [[@LINE-1]]:27: warning: do not create objects with '+new' [google-objc-avoid-nsobject-new]
   // CHECK-FIXES: NSDate *incorrectDate = [NSDate date];
 
   NSObject *macroCreated = ALLOCATE_OBJECT(NSObject);  // Shouldn't warn on macros.
 
   NSMutableDictionary *dict = [NSMutableDictionary<NSString *, NSString *> new];
-  // CHECK-MESSAGES: [[@LINE-1]]:31: warning: do not create objects with +new [google-objc-avoid-nsobject-new]
+  // CHECK-MESSAGES: [[@LINE-1]]:31: warning: do not create objects with '+new' [google-objc-avoid-nsobject-new]
   // CHECK-FIXES: NSMutableDictionary *dict = {{[[][[]}}NSMutableDictionary<NSString *, NSString *> alloc] init];
 }
 
@@ -56,17 +56,17 @@ void CheckSpecificInitRecommendations(void) {
 
 void CallNewWhenInitUnavailable(void) {
   Foo *foo = [Foo new];
-  // CHECK-MESSAGES: [[@LINE-1]]:14: warning: do not create objects with +new [google-objc-avoid-nsobject-new]
+  // CHECK-MESSAGES: [[@LINE-1]]:14: warning: do not create objects with '+new' [google-objc-avoid-nsobject-new]
 
   Baz *baz = [Baz new];
-  // CHECK-MESSAGES: [[@LINE-1]]:14: warning: do not create objects with +new [google-objc-avoid-nsobject-new]
+  // CHECK-MESSAGES: [[@LINE-1]]:14: warning: do not create objects with '+new' [google-objc-avoid-nsobject-new]
 
   // Instance method -new calls may be weird, but are not strictly forbidden.
   Foo *bar = [[Foo alloc] initWithInt:4];
   [bar new];
 
   ProxyFoo *proxy = [ProxyFoo new];
-  // CHECK-MESSAGES: [[@LINE-1]]:21: warning: do not create objects with +new [google-objc-avoid-nsobject-new]
+  // CHECK-MESSAGES: [[@LINE-1]]:21: warning: do not create objects with '+new' [google-objc-avoid-nsobject-new]
 }
 
 @interface HasNewOverride : NSObject
@@ -76,5 +76,5 @@ void CallNewWhenInitUnavailable(void) {
 + (instancetype)new {
   return [[self alloc] init];
 }
-// CHECK-MESSAGES: [[@LINE-3]]:1: warning: classes should not override +new [google-objc-avoid-nsobject-new]
+// CHECK-MESSAGES: [[@LINE-3]]:1: warning: classes should not override '+new' [google-objc-avoid-nsobject-new]
 @end

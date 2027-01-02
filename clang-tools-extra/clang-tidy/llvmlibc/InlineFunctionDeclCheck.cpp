@@ -80,7 +80,7 @@ void InlineFunctionDeclCheck::check(const MatchFinder::MatchResult &Result) {
   if (SrcText.starts_with("LIBC_INLINE"))
     return;
 
-  diag(SrcBegin, "%0 must be tagged with the LIBC_INLINE macro; the macro "
+  diag(SrcBegin, "%0 must be tagged with the 'LIBC_INLINE' macro; the macro "
                  "should be placed at the beginning of the declaration")
       << FuncDecl << FixItHint::CreateInsertion(Loc, "LIBC_INLINE ");
 }

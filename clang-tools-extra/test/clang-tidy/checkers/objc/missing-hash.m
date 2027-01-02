@@ -15,7 +15,7 @@ typedef void *id;
 @end
 
 @implementation MissingHash
-// CHECK-MESSAGES: :[[@LINE-1]]:17: warning: 'MissingHash' implements -isEqual: without implementing -hash [objc-missing-hash]
+// CHECK-MESSAGES: :[[@LINE-1]]:17: warning: 'MissingHash' implements '-isEqual:' without implementing '-hash' [objc-missing-hash]
 
 - (BOOL)isEqual:(id)object {
   return YES;

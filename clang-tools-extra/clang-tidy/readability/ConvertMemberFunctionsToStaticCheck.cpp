@@ -167,7 +167,7 @@ void ConvertMemberFunctionsToStaticCheck::check(
   // TODO: For out-of-line declarations, don't modify the source if the header
   // is excluded by the -header-filter option.
   const DiagnosticBuilder Diag =
-      diag(Definition->getLocation(), "method %0 can be made static")
+      diag(Definition->getLocation(), "method %0 can be made 'static'")
       << Definition;
 
   // TODO: Would need to remove those in a fix-it.

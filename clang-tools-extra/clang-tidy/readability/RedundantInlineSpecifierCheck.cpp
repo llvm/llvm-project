@@ -120,17 +120,17 @@ void RedundantInlineSpecifierCheck::check(
           Result.Nodes.getNodeAs<FunctionDecl>("fun_decl")) {
     handleMatchedDecl(
         MatchedDecl, Sources, Result,
-        "function %0 has inline specifier but is implicitly inlined");
+        "function %0 has 'inline' specifier but is implicitly inlined");
   } else if (const auto *MatchedDecl =
                  Result.Nodes.getNodeAs<VarDecl>("var_decl")) {
     handleMatchedDecl(
         MatchedDecl, Sources, Result,
-        "variable %0 has inline specifier but is implicitly inlined");
+        "variable %0 has 'inline' specifier but is implicitly inlined");
   } else if (const auto *MatchedDecl =
                  Result.Nodes.getNodeAs<FunctionTemplateDecl>("templ_decl")) {
     handleMatchedDecl(
         MatchedDecl, Sources, Result,
-        "function %0 has inline specifier but is implicitly inlined");
+        "function %0 has 'inline' specifier but is implicitly inlined");
   }
 }
 

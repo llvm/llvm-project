@@ -653,7 +653,7 @@ void AvoidBindCheck::check(const MatchFinder::MatchResult &Result) {
   LambdaProperties LP = getLambdaProperties(Result);
   const auto Diag =
       diag(MatchedDecl->getBeginLoc(),
-           formatv("prefer a lambda to {0}::bind", LP.BindNamespace).str());
+           formatv("prefer a lambda to '{0}::bind'", LP.BindNamespace).str());
   if (!LP.IsFixitSupported)
     return;
 

@@ -101,7 +101,7 @@ void MisplacedOperatorInStrlenInAllocCheck::check(
       (StrLenBegin + LHSText + StrLenEnd + " + " + RHSText).str());
 
   diag(Alloc->getBeginLoc(),
-       "addition operator is applied to the argument of %0 instead of its "
+       "addition operator is applied to the argument of '%0' instead of its "
        "result")
       << StrLen->getDirectCallee()->getName() << Hint;
 }

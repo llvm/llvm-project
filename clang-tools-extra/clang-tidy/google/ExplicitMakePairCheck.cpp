@@ -54,8 +54,8 @@ void ExplicitMakePairCheck::check(const MatchFinder::MatchResult &Result) {
                                           Call->getArg(0)->getType()) ||
       !ASTContext::hasSameUnqualifiedType(Arg1->getType(),
                                           Call->getArg(1)->getType())) {
-    auto Diag =
-        diag(Call->getBeginLoc(), "for C++11-compatibility, use pair directly");
+    auto Diag = diag(Call->getBeginLoc(),
+                     "for C++11-compatibility, use 'pair' directly");
     // 'std::pair' needs both template arguments.
     if (DeclRef->getNumTemplateArgs() == 2)
       Diag << FixItHint::CreateReplacement(
@@ -63,7 +63,7 @@ void ExplicitMakePairCheck::check(const MatchFinder::MatchResult &Result) {
           "std::pair<");
   } else {
     diag(Call->getBeginLoc(),
-         "for C++11-compatibility, omit template arguments from make_pair")
+         "for C++11-compatibility, omit template arguments from 'make_pair'")
         << FixItHint::CreateRemoval(
                SourceRange(DeclRef->getLAngleLoc(), DeclRef->getRAngleLoc()));
   }

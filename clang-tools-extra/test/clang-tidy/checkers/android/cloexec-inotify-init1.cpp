@@ -15,7 +15,7 @@ extern "C" int inotify_init1(int flags);
 
 void a() {
   inotify_init1(IN_NONBLOCK);
-  // CHECK-MESSAGES: :[[@LINE-1]]:28: warning: 'inotify_init1' should use IN_CLOEXEC where possible [android-cloexec-inotify-init1]
+  // CHECK-MESSAGES: :[[@LINE-1]]:28: warning: 'inotify_init1' should use 'IN_CLOEXEC' where possible [android-cloexec-inotify-init1]
   // CHECK-FIXES: inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
   TEMP_FAILURE_RETRY(inotify_init1(IN_NONBLOCK));
   // CHECK-MESSAGES: :[[@LINE-1]]:47: warning: 'inotify_init1'

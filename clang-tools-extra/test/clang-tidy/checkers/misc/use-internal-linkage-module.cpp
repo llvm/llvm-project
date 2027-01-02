@@ -28,10 +28,10 @@ struct UnexportedStruct {};
 module : private;
 
 void fn_in_private_module_fragment() {}
-// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: function 'fn_in_private_module_fragment' can be made static or moved into an anonymous namespace to enforce internal linkage
+// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: function 'fn_in_private_module_fragment' can be made 'static' or moved into an anonymous namespace to enforce internal linkage
 // CHECK-FIXES: static void fn_in_private_module_fragment() {}
 int var_in_private_module_fragment;
-// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: variable 'var_in_private_module_fragment' can be made static or moved into an anonymous namespace to enforce internal linkage
+// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: variable 'var_in_private_module_fragment' can be made 'static' or moved into an anonymous namespace to enforce internal linkage
 // CHECK-FIXES: static int var_in_private_module_fragment;
 struct StructInPrivateModuleFragment {};
 // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: struct 'StructInPrivateModuleFragment' can be moved into an anonymous namespace to enforce internal linkage

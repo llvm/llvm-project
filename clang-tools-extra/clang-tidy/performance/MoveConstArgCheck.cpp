@@ -154,10 +154,10 @@ void MoveConstArgCheck::check(const MatchFinder::MatchResult &Result) {
 
     {
       const auto Diag = diag(FileMoveRange.getBegin(),
-                             "std::move of the %select{|const }0"
+                             "'std::move' of the %select{|const }0"
                              "%select{expression|variable %5}1 "
                              "%select{|of the trivially-copyable type %6 }2"
-                             "has no effect%select{; remove std::move()|}3"
+                             "has no effect%select{; remove 'std::move()'|}3"
                              "%select{| or make the variable non-const}4")
                         << IsConstArg << IsVariable << IsTriviallyCopyable
                         << IsRVRefParam
@@ -210,7 +210,7 @@ void MoveConstArgCheck::check(const MatchFinder::MatchResult &Result) {
     {
       const auto Diag =
           diag(FileMoveRange.getBegin(),
-               "passing result of std::move() as a const reference "
+               "passing result of 'std::move()' as a const reference "
                "argument; no move will actually happen");
 
       replaceCallWithArg(CallMove, Diag, SM, getLangOpts());

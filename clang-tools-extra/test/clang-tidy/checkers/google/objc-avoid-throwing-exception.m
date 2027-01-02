@@ -19,7 +19,7 @@
 - (void)f {
     NSString *foo = @"foo";
     @throw foo;
-    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: pass in NSError ** instead of throwing exception to indicate Objective-C errors [google-objc-avoid-throwing-exception]
+    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: pass in 'NSError **' instead of throwing exception to indicate Objective-C errors [google-objc-avoid-throwing-exception]
 }
 
 #include "system-header-throw.h"
@@ -30,9 +30,9 @@
 
 - (void)f2 {
     [NSException raise:@"TestException" format:@"Test"];
-    // CHECK-MESSAGES: :[[@LINE-1]]:18: warning: pass in NSError ** instead of throwing exception to indicate Objective-C errors [google-objc-avoid-throwing-exception]
+    // CHECK-MESSAGES: :[[@LINE-1]]:18: warning: pass in 'NSError **' instead of throwing exception to indicate Objective-C errors [google-objc-avoid-throwing-exception]
     [NSException raise:@"TestException" format:@"Test %@" arguments:@"bar"];
-    // CHECK-MESSAGES: :[[@LINE-1]]:18: warning: pass in NSError ** instead of throwing exception to indicate Objective-C errors [google-objc-avoid-throwing-exception]
+    // CHECK-MESSAGES: :[[@LINE-1]]:18: warning: pass in 'NSError **' instead of throwing exception to indicate Objective-C errors [google-objc-avoid-throwing-exception]
     [NotException raise:@"NotException" format:@"Test"];
 
     NSException *e;
@@ -41,10 +41,10 @@
     SYS_RAISE;
 
     THROW(e);
-    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: pass in NSError ** instead of throwing exception to indicate Objective-C errors [google-objc-avoid-throwing-exception]
+    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: pass in 'NSError **' instead of throwing exception to indicate Objective-C errors [google-objc-avoid-throwing-exception]
 
     RAISE;
-    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: pass in NSError ** instead of throwing exception to indicate Objective-C errors [google-objc-avoid-throwing-exception]
+    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: pass in 'NSError **' instead of throwing exception to indicate Objective-C errors [google-objc-avoid-throwing-exception]
 }
 @end
 

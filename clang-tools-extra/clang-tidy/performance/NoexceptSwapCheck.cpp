@@ -48,13 +48,13 @@ void NoexceptSwapCheck::registerMatchers(MatchFinder *Finder) {
 DiagnosticBuilder
 NoexceptSwapCheck::reportMissingNoexcept(const FunctionDecl *FuncDecl) {
   return diag(FuncDecl->getLocation(), "swap functions should "
-                                       "be marked noexcept");
+                                       "be marked 'noexcept'");
 }
 
 void NoexceptSwapCheck::reportNoexceptEvaluatedToFalse(
     const FunctionDecl *FuncDecl, const Expr *NoexceptExpr) {
   diag(NoexceptExpr->getExprLoc(),
-       "noexcept specifier on swap function evaluates to 'false'");
+       "'noexcept' specifier on swap function evaluates to 'false'");
 }
 
 } // namespace clang::tidy::performance

@@ -294,7 +294,7 @@ void PassByValueCheck::check(const MatchFinder::MatchResult &Result) {
     return;
 
   const auto Diag =
-      diag(ParamDecl->getBeginLoc(), "pass by value and use std::move");
+      diag(ParamDecl->getBeginLoc(), "pass by value and use 'std::move'");
 
   // If we received a `const&` type, we need to rewrite the function
   // declarations.

@@ -14,7 +14,7 @@ extern "C" int epoll_create1(int flags);
 
 void a() {
   epoll_create1(0);
-  // CHECK-MESSAGES: :[[@LINE-1]]:18: warning: 'epoll_create1' should use EPOLL_CLOEXEC where possible [android-cloexec-epoll-create1]
+  // CHECK-MESSAGES: :[[@LINE-1]]:18: warning: 'epoll_create1' should use 'EPOLL_CLOEXEC' where possible [android-cloexec-epoll-create1]
   // CHECK-FIXES: epoll_create1(EPOLL_CLOEXEC);
   TEMP_FAILURE_RETRY(epoll_create1(0));
   // CHECK-MESSAGES: :[[@LINE-1]]:37: warning: 'epoll_create1'

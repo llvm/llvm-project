@@ -44,7 +44,7 @@ void AssertEqualsCheck::check(
       const auto MacroCallsite = Sm->getImmediateMacroCallerLoc(
           Sm->getImmediateMacroCallerLoc(Root->getBeginLoc()));
       diag(MacroCallsite,
-           (Twine("use ") + TargetName + " for comparing objects").str())
+           (Twine("use '") + TargetName + "' for comparing objects").str())
           << FixItHint::CreateReplacement(
                  CharSourceRange::getCharRange(
                      MacroCallsite,

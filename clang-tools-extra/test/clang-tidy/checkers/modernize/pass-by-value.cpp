@@ -23,7 +23,7 @@ struct NotMovable {
 
 struct A {
   A(const Movable &M) : M(M) {}
-  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: pass by value and use std::move [modernize-pass-by-value]
+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: pass by value and use 'std::move' [modernize-pass-by-value]
   // CHECK-FIXES: A(Movable M) : M(std::move(M)) {}
   Movable M;
 };
@@ -53,13 +53,13 @@ struct D {
   Movable M;
 };
 D::D(const Movable &M) : M(M) {}
-// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: pass by value and use std::move
+// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: pass by value and use 'std::move'
 // CHECK-FIXES: D::D(Movable M) : M(std::move(M)) {}
 
 // Test with default parameter.
 struct E {
   E(const Movable &M = Movable()) : M(M) {}
-  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: pass by value and use std::move
+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: pass by value and use 'std::move'
   // CHECK-FIXES: E(Movable M = Movable()) : M(std::move(M)) {}
   Movable M;
 };
@@ -77,7 +77,7 @@ struct G {
   Movable M;
 };
 G::G(const Movable &M) : M(M) {}
-// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: pass by value and use std::move
+// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: pass by value and use 'std::move'
 // CHECK-FIXES: G::G(Movable M) : M(std::move(M)) {}
 
 // Test parameter with and without qualifier.
@@ -91,7 +91,7 @@ struct H {
 };
 using namespace ns_H;
 H::H(const HMovable &M) : M(M) {}
-// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: pass by value and use std::move
+// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: pass by value and use 'std::move'
 // CHECK-FIXES: H::H(HMovable M) : M(std::move(M)) {}
 
 // Try messing up with macros.
@@ -99,7 +99,7 @@ H::H(const HMovable &M) : M(M) {}
 // CHECK-FIXES: #define MOVABLE_PARAM(Name) const Movable & Name
 struct I {
   I(MOVABLE_PARAM(M)) : M(M) {}
-  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: pass by value and use std::move
+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: pass by value and use 'std::move'
   // CHECK-FIXES: I(MOVABLE_PARAM(M)) : M(M) {}
   Movable M;
 };
@@ -141,14 +141,14 @@ struct K_Movable {
 // Test with movable type with an user defined move constructor.
 struct K {
   K(const K_Movable &M) : M(M) {}
-  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: pass by value and use std::move
+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: pass by value and use 'std::move'
   // CHECK-FIXES: K(K_Movable M) : M(std::move(M)) {}
   K_Movable M;
 };
 
 template <typename T> struct L {
   L(const Movable &M) : M(M) {}
-  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: pass by value and use std::move
+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: pass by value and use 'std::move'
   // CHECK-FIXES: L(Movable M) : M(std::move(M)) {}
   Movable M;
 };
@@ -157,7 +157,7 @@ L<int> l(Movable());
 // Test with a non-instantiated template class.
 template <typename T> struct N {
   N(const Movable &M) : M(M) {}
-  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: pass by value and use std::move
+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: pass by value and use 'std::move'
   // CHECK-FIXES: N(Movable M) : M(std::move(M)) {}
 
   Movable M;
@@ -167,7 +167,7 @@ template <typename T> struct N {
 // Test with value parameter.
 struct O {
   O(Movable M) : M(M) {}
-  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: pass by value and use std::move
+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: pass by value and use 'std::move'
   // CHECK-FIXES: O(Movable M) : M(std::move(M)) {}
   Movable M;
 };
@@ -183,8 +183,8 @@ struct P {
 struct Q {
   Q(const Movable &A, const Movable &B, const Movable &C, double D)
       : A(A), B(B), C(C), D(D) {}
-  // CHECK-MESSAGES: :[[@LINE-2]]:23: warning: pass by value and use std::move
-  // CHECK-MESSAGES: :[[@LINE-3]]:41: warning: pass by value and use std::move
+  // CHECK-MESSAGES: :[[@LINE-2]]:23: warning: pass by value and use 'std::move'
+  // CHECK-MESSAGES: :[[@LINE-3]]:41: warning: pass by value and use 'std::move'
   // CHECK-FIXES:      Q(const Movable &A, Movable B, Movable C, double D)
   // CHECK-FIXES:     : A(A), B(std::move(B)), C(std::move(C)), D(D) {}
   const Movable &A;
@@ -199,7 +199,7 @@ typedef ::Movable RMovable;
 }
 struct R {
   R(ns_R::RMovable M) : M(M) {}
-  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: pass by value and use std::move
+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: pass by value and use 'std::move'
   // CHECK-FIXES: R(ns_R::RMovable M) : M(std::move(M)) {}
   ns_R::RMovable M;
 };
@@ -233,7 +233,7 @@ struct V {
   Movable M;
 };
 V::V(const Movable &M) : M(M) {}
-// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: pass by value and use std::move
+// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: pass by value and use 'std::move'
 // CHECK-FIXES: V::V(const Movable &M) : M(M) {}
 
 // Test with paired lvalue/rvalue overloads.
@@ -293,21 +293,21 @@ struct X2 {
 
 struct X3 {
   X3(const InheritedProtectedMovable &M) : M(M) {}
-  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: pass by value and use std::move
+  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: pass by value and use 'std::move'
   // CHECK-FIXES: X3(InheritedProtectedMovable M) : M(std::move(M)) {}
   InheritedProtectedMovable M;
 };
 
 struct X4 {
   X4(const InheritedPrivateMovable &M) : M(M) {}
-  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: pass by value and use std::move
+  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: pass by value and use 'std::move'
   // CHECK-FIXES: X4(InheritedPrivateMovable M) : M(std::move(M)) {}
   InheritedPrivateMovable M;
 };
 
 struct X5 {
   X5(const PrivateMovable &M) : M(M) {}
-  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: pass by value and use std::move
+  // CHECK-MESSAGES: :[[@LINE-1]]:6: warning: pass by value and use 'std::move'
   // CHECK-FIXES: X5(PrivateMovable M) : M(std::move(M)) {}
   PrivateMovable M;
 };

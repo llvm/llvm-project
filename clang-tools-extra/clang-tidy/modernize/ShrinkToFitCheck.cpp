@@ -67,7 +67,7 @@ void ShrinkToFitCheck::check(const MatchFinder::MatchResult &Result) {
                                         ReplacementText);
   }
 
-  diag(MemberCall->getBeginLoc(), "the shrink_to_fit method should be used "
+  diag(MemberCall->getBeginLoc(), "the 'shrink_to_fit' method should be used "
                                   "to reduce the capacity of a shrinkable "
                                   "container")
       << Hint;

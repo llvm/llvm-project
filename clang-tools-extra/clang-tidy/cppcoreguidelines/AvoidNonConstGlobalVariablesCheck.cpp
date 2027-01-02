@@ -63,7 +63,7 @@ void AvoidNonConstGlobalVariablesCheck::check(
       return;
 
     diag(Loc, "variable %0 is non-const and globally "
-              "accessible, consider making it const")
+              "accessible, consider making it 'const'")
         << Variable; // FIXME: Add fix-it hint to Variable
     // Don't return early, a non-const variable may also be a pointer or
     // reference to non-const data.

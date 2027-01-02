@@ -20,28 +20,28 @@ void Positives() {
   absl::Duration d;
 
   const double num_double = d/d;
-  // CHECK-MESSAGES: [[@LINE-1]]:30: warning: operator/ on absl::Duration objects performs integer division; did you mean to use FDivDuration()? [abseil-duration-division]
+  // CHECK-MESSAGES: [[@LINE-1]]:30: warning: 'operator/' on 'absl::Duration' objects performs integer division; did you mean to use 'FDivDuration()'? [abseil-duration-division]
   // CHECK-FIXES: const double num_double = absl::FDivDuration(d, d);
   const float num_float = d/d;
-  // CHECK-MESSAGES: [[@LINE-1]]:28: warning: operator/ on absl::Duration objects
+  // CHECK-MESSAGES: [[@LINE-1]]:28: warning: 'operator/' on 'absl::Duration' objects
   // CHECK-FIXES: const float num_float = absl::FDivDuration(d, d);
   const auto SomeVal = 1.0 + d/d;
-  // CHECK-MESSAGES: [[@LINE-1]]:31: warning: operator/ on absl::Duration objects
+  // CHECK-MESSAGES: [[@LINE-1]]:31: warning: 'operator/' on 'absl::Duration' objects
   // CHECK-FIXES: const auto SomeVal = 1.0 + absl::FDivDuration(d, d);
   if (MACRO_EQ(d/d, 0.0)) {}
-  // CHECK-MESSAGES: [[@LINE-1]]:17: warning: operator/ on absl::Duration objects
+  // CHECK-MESSAGES: [[@LINE-1]]:17: warning: 'operator/' on 'absl::Duration' objects
   // CHECK-FIXES: if (MACRO_EQ(absl::FDivDuration(d, d), 0.0)) {}
   if (CHECK(MACRO_EQ(d/d, 0.0))) {}
-  // CHECK-MESSAGES: [[@LINE-1]]:23: warning: operator/ on absl::Duration objects
+  // CHECK-MESSAGES: [[@LINE-1]]:23: warning: 'operator/' on 'absl::Duration' objects
   // CHECK-FIXES: if (CHECK(MACRO_EQ(absl::FDivDuration(d, d), 0.0))) {}
 
   // This one generates a message, but no fix.
   if (MACRO_DIVEQ(d, d, 0.0)) {}
-  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: operator/ on absl::Duration objects
+  // CHECK-MESSAGES: [[@LINE-1]]:7: warning: 'operator/' on 'absl::Duration' objects
   // CHECK-FIXES: if (MACRO_DIVEQ(d, d, 0.0)) {}
  
   TakesDouble(d/d);
-  // CHECK-MESSAGES: [[@LINE-1]]:16: warning: operator/ on absl::Duration objects
+  // CHECK-MESSAGES: [[@LINE-1]]:16: warning: 'operator/' on 'absl::Duration' objects
   // CHECK-FIXES: TakesDouble(absl::FDivDuration(d, d));
 }
 

@@ -128,7 +128,7 @@ void NSInvocationArgumentLifetimeCheck::check(
   const auto Diag =
       diag(MatchedExpr->getArg(0)->getBeginLoc(),
            "NSInvocation %objcinstance0 should only pass pointers to "
-           "objects with ownership __unsafe_unretained")
+           "objects with ownership '__unsafe_unretained'")
       << MatchedExpr->getSelector();
 
   // Only provide fix-it hints for references to local variables; fixes for

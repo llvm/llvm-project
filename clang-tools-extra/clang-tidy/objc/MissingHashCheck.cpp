@@ -45,7 +45,8 @@ void MissingHashCheck::registerMatchers(MatchFinder *Finder) {
 
 void MissingHashCheck::check(const MatchFinder::MatchResult &Result) {
   const auto *ID = Result.Nodes.getNodeAs<ObjCImplementationDecl>("impl");
-  diag(ID->getLocation(), "%0 implements -isEqual: without implementing -hash")
+  diag(ID->getLocation(),
+       "%0 implements '-isEqual:' without implementing '-hash'")
       << ID;
 }
 

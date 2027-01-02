@@ -9,4 +9,4 @@ class A { A(int i); };
 // CHECK: :[[@LINE-6]]:4: error: unmatched 'NOLIN
 // CHECK: TBEGIN' comment without a subsequent 'NOLIN
 // CHECK: TEND' comment [clang-tidy-nolint]
-// CHECK: :[[@LINE-8]]:11: warning: single-argument constructors must be marked explicit
+// CHECK: :[[@LINE-8]]:11: warning: single-argument constructors must be marked 'explicit'

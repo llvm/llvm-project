@@ -80,7 +80,8 @@ void ComparisonInTempFailureRetryCheck::check(
     return;
 
   const auto &Inner = *Result.Nodes.getNodeAs<BinaryOperator>("inner");
-  diag(Inner.getOperatorLoc(), "top-level comparison in %0") << RetryMacroName;
+  diag(Inner.getOperatorLoc(), "top-level comparison in '%0'")
+      << RetryMacroName;
 
   // FIXME: Fix-its would be nice, but potentially nontrivial when nested macros
   // happen, e.g. `TEMP_FAILURE_RETRY(IS_ZERO(foo()))`

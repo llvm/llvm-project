@@ -84,19 +84,19 @@ void UnconventionalAssignOperatorCheck::registerMatchers(
 void UnconventionalAssignOperatorCheck::check(
     const MatchFinder::MatchResult &Result) {
   if (const auto *RetStmt = Result.Nodes.getNodeAs<ReturnStmt>("returnStmt")) {
-    diag(RetStmt->getBeginLoc(), "operator=() should always return '*this'");
+    diag(RetStmt->getBeginLoc(), "'operator=()' should always return '*this'");
   } else {
     const auto *Method = Result.Nodes.getNodeAs<CXXMethodDecl>("method");
     if (Result.Nodes.getNodeAs<CXXMethodDecl>("ReturnType"))
-      diag(Method->getBeginLoc(), "operator=() should return '%0&'")
+      diag(Method->getBeginLoc(), "'operator=()' should return '%0&'")
           << Method->getParent()->getName();
     if (Result.Nodes.getNodeAs<CXXMethodDecl>("ArgumentType"))
       diag(Method->getBeginLoc(),
-           "operator=() should take '%0 const&'%select{|, '%0&&'}1 or '%0'")
+           "'operator=()' should take '%0 const&'%select{|, '%0&&'}1 or '%0'")
           << Method->getParent()->getName() << getLangOpts().CPlusPlus11;
     if (Result.Nodes.getNodeAs<CXXMethodDecl>("cv"))
       diag(Method->getBeginLoc(),
-           "operator=() should not be marked '%select{const|virtual}0'")
+           "'operator=()' should not be marked '%select{const|virtual}0'")
           << !Method->isConst();
   }
 }

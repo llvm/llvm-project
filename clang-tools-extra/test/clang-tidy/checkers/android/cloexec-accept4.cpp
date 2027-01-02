@@ -20,7 +20,7 @@ extern "C" int accept4(int sockfd, struct sockaddr *addr, socklen_t *addrlen, in
 
 void a() {
   accept4(0, NULL, NULL, SOCK_NONBLOCK);
-  // CHECK-MESSAGES: :[[@LINE-1]]:39: warning: 'accept4' should use SOCK_CLOEXEC where possible [android-cloexec-accept4]
+  // CHECK-MESSAGES: :[[@LINE-1]]:39: warning: 'accept4' should use 'SOCK_CLOEXEC' where possible [android-cloexec-accept4]
   // CHECK-FIXES: accept4(0, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
   TEMP_FAILURE_RETRY(accept4(0, NULL, NULL, SOCK_NONBLOCK));
   // CHECK-MESSAGES: :[[@LINE-1]]:58: warning: 'accept4'

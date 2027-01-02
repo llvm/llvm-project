@@ -109,14 +109,14 @@ void AvoidNSObjectNewCheck::check(const MatchFinder::MatchResult &Result) {
     if (isMessageExpressionInsideMacro(CallExpr))
       return;
 
-    diag(CallExpr->getExprLoc(), "do not create objects with +new")
+    diag(CallExpr->getExprLoc(), "do not create objects with '+new'")
         << getCallFixItHint(CallExpr, *Result.SourceManager,
                             Result.Context->getLangOpts());
   }
 
   if (const auto *DeclExpr =
           Result.Nodes.getNodeAs<ObjCMethodDecl>("new_override")) {
-    diag(DeclExpr->getBeginLoc(), "classes should not override +new");
+    diag(DeclExpr->getBeginLoc(), "classes should not override '+new'");
   }
 }
 

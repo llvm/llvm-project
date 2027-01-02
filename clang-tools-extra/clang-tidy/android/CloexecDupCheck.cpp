@@ -24,9 +24,10 @@ void CloexecDupCheck::check(const MatchFinder::MatchResult &Result) {
       (Twine("fcntl(") + getSpellingArg(Result, 0) + ", F_DUPFD_CLOEXEC)")
           .str();
 
-  replaceFunc(Result,
-              "prefer fcntl() to dup() because fcntl() allows F_DUPFD_CLOEXEC",
-              ReplacementText);
+  replaceFunc(
+      Result,
+      "prefer 'fcntl()' to 'dup()' because 'fcntl()' allows 'F_DUPFD_CLOEXEC'",
+      ReplacementText);
 }
 
 } // namespace clang::tidy::android

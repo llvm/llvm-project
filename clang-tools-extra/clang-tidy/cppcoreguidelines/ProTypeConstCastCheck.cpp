@@ -45,7 +45,7 @@ void ProTypeConstCastCheck::registerMatchers(MatchFinder *Finder) {
 void ProTypeConstCastCheck::check(const MatchFinder::MatchResult &Result) {
   const auto *MatchedCast = Result.Nodes.getNodeAs<CXXConstCastExpr>("cast");
   if (StrictMode) {
-    diag(MatchedCast->getOperatorLoc(), "do not use const_cast");
+    diag(MatchedCast->getOperatorLoc(), "do not use 'const_cast'");
     return;
   }
 
@@ -64,8 +64,8 @@ void ProTypeConstCastCheck::check(const MatchFinder::MatchResult &Result) {
   }
 
   diag(MatchedCast->getOperatorLoc(),
-       "do not use const_cast to remove%select{| const}0%select{| "
-       "and}2%select{| volatile}1 qualifier")
+       "do not use 'const_cast' to remove%select{| 'const'}0%select{| "
+       "and}2%select{| 'volatile'}1 qualifier")
       << RemovingConst << RemovingVolatile
       << (RemovingConst && RemovingVolatile);
 }

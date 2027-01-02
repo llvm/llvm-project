@@ -22,7 +22,7 @@ struct Foo {
 //CHECK-MESSAGES: -input.cpp:4:7: warning: zero size arrays are an extension [clang-diagnostic-zero-length-array]
 //CHECK-MESSAGES: -input.cpp:6:11: error: unknown type name 'x' [clang-diagnostic-error]
 //CHECK-MESSAGES: -input.cpp:8:3: error: a type specifier is required for all declarations [clang-diagnostic-error]
-//CHECK-MESSAGES: -input.cpp:9:3: error: single-argument constructors must be marked explicit to avoid unintentional implicit conversions [cppcoreguidelines-explicit-constructor,google-explicit-constructor,-warnings-as-errors]
+//CHECK-MESSAGES: -input.cpp:9:3: error: single-argument constructors must be marked 'explicit' to avoid unintentional implicit conversions [cppcoreguidelines-explicit-constructor,google-explicit-constructor,-warnings-as-errors]
 
 //CHECK-SARIF: {
 //CHECK-SARIF-NEXT:   "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/cos02/schemas/sarif-schema-2.1.0.json",
@@ -244,7 +244,7 @@ struct Foo {
 //CHECK-SARIF-NEXT:             }
 //CHECK-SARIF-NEXT:           ],
 //CHECK-SARIF-NEXT:           "message": {
-//CHECK-SARIF-NEXT:             "text": "single-argument constructors must be marked explicit to avoid unintentional implicit conversions"
+//CHECK-SARIF-NEXT:             "text": "single-argument constructors must be marked 'explicit' to avoid unintentional implicit conversions"
 //CHECK-SARIF-NEXT:           },
 //CHECK-SARIF-NEXT:           "properties": {
 //CHECK-SARIF-NEXT:             "enabledAliases": "google-explicit-constructor"

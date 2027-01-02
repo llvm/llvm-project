@@ -2,5 +2,5 @@
 
 struct BadArgument {
   BadArgument &operator=(BadArgument &);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: operator=() should take 'BadArgument const&' or 'BadArgument'
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: 'operator=()' should take 'BadArgument const&' or 'BadArgument'
 };

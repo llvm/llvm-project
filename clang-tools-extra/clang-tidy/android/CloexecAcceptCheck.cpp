@@ -33,10 +33,10 @@ void CloexecAcceptCheck::check(const MatchFinder::MatchResult &Result) {
        ", SOCK_CLOEXEC)")
           .str();
 
-  replaceFunc(
-      Result,
-      "prefer accept4() to accept() because accept4() allows SOCK_CLOEXEC",
-      ReplacementText);
+  replaceFunc(Result,
+              "prefer 'accept4()' to 'accept()' because 'accept4()' allows "
+              "'SOCK_CLOEXEC'",
+              ReplacementText);
 }
 
 } // namespace clang::tidy::android

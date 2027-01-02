@@ -145,7 +145,7 @@ void DurationFactoryScaleCheck::check(const MatchFinder::MatchResult &Result) {
   // We first handle the cases of literal zero (both float and integer).
   if (isLiteralZero(Result, *Arg)) {
     diag(Call->getBeginLoc(),
-         "use ZeroDuration() for zero-length time intervals")
+         "use 'ZeroDuration()' for zero-length time intervals")
         << FixItHint::CreateReplacement(Call->getSourceRange(),
                                         "absl::ZeroDuration()");
     return;

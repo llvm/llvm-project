@@ -16,7 +16,7 @@ extern "C" int socket(int domain, int type, int protocol);
 
 void a() {
   socket(0, SOCK_STREAM, 0);
-  // CHECK-MESSAGES: :[[@LINE-1]]:24: warning: 'socket' should use SOCK_CLOEXEC where possible [android-cloexec-socket]
+  // CHECK-MESSAGES: :[[@LINE-1]]:24: warning: 'socket' should use 'SOCK_CLOEXEC' where possible [android-cloexec-socket]
   // CHECK-FIXES: socket(0, SOCK_STREAM | SOCK_CLOEXEC, 0);
   TEMP_FAILURE_RETRY(socket(0, SOCK_STREAM, 0));
   // CHECK-MESSAGES: :[[@LINE-1]]:43: warning: 'socket'

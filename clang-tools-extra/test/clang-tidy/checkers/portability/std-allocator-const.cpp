@@ -17,7 +17,7 @@ template <class T>
 class allocator {};
 
 void simple(const std::vector<const char> &v, std::deque<const short> *d) {
-  // CHECK-MESSAGES: [[#@LINE-1]]:19: warning: container using std::allocator<const T> is a deprecated libc++ extension; remove const for compatibility with other standard libraries
+  // CHECK-MESSAGES: [[#@LINE-1]]:19: warning: container using 'std::allocator<const T>' is a deprecated libc++ extension; remove 'const' for compatibility with other standard libraries
   // CHECK-MESSAGES: [[#@LINE-2]]:47: warning: container
   std::list<const long> l;
   // CHECK-MESSAGES: [[#@LINE-1]]:3: warning: container

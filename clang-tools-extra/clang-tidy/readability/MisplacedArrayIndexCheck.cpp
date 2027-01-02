@@ -31,7 +31,7 @@ void MisplacedArrayIndexCheck::check(const MatchFinder::MatchResult &Result) {
   const auto Diag =
       diag(ArraySubscriptE->getBeginLoc(), "confusing array subscript "
                                            "expression, usually the "
-                                           "index is inside the []");
+                                           "index is inside the '[]'");
 
   // Only try to fixit when LHS and RHS can be swapped directly without changing
   // the logic.

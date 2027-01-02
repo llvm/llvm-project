@@ -22,10 +22,10 @@ int exported_var;
 struct ExportedStruct {};
 
 void internal_fn() {}
-// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: function 'internal_fn' can be made static or moved into an anonymous namespace to enforce internal linkage
+// CHECK-MESSAGES: :[[@LINE-1]]:6: warning: function 'internal_fn' can be made 'static' or moved into an anonymous namespace to enforce internal linkage
 // CHECK-FIXES: static void internal_fn() {}
 int internal_var;
-// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: variable 'internal_var' can be made static or moved into an anonymous namespace to enforce internal linkage
+// CHECK-MESSAGES: :[[@LINE-1]]:5: warning: variable 'internal_var' can be made 'static' or moved into an anonymous namespace to enforce internal linkage
 // CHECK-FIXES: static int internal_var;
 struct InternalStruct {};
 // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: struct 'InternalStruct' can be moved into an anonymous namespace to enforce internal linkage

@@ -4,7 +4,7 @@
 class TrivialFields {
 public:
   TrivialFields &operator=(const TrivialFields &object) {
-    // CHECK-MESSAGES: [[@LINE-1]]:18: warning: operator=() does not handle self-assignment properly [cert-oop54-cpp]
+    // CHECK-MESSAGES: [[@LINE-1]]:18: warning: 'operator=()' does not handle self-assignment properly [cert-oop54-cpp]
     return *this;
   }
 

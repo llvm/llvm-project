@@ -48,7 +48,7 @@ void IncorrectRoundingsCheck::check(const MatchFinder::MatchResult &Result) {
   const auto *CastExpr = Result.Nodes.getNodeAs<ImplicitCastExpr>("CastExpr");
   diag(CastExpr->getBeginLoc(),
        "casting (double + 0.5) to integer leads to incorrect rounding; "
-       "consider using lround (#include <cmath>) instead");
+       "consider using 'lround' (#include <cmath>) instead");
 }
 
 } // namespace clang::tidy::bugprone

@@ -344,9 +344,10 @@ void UseEmplaceCheck::check(const MatchFinder::MatchResult &Result) {
           ? diag(TemporaryExpr ? TemporaryExpr->getBeginLoc()
                  : CtorCall    ? CtorCall->getBeginLoc()
                                : MakeCall->getBeginLoc(),
-                 "unnecessary temporary object created while calling %0")
-          : diag(Call->getExprLoc(), "use emplace%select{|_back|_front}0 "
-                                     "instead of push%select{|_back|_front}0");
+                 "unnecessary temporary object created while calling '%0'")
+          : diag(Call->getExprLoc(),
+                 "use 'emplace%select{|_back|_front}0' "
+                 "instead of 'push%select{|_back|_front}0'");
   if (EmplacyCall)
     Diag << Call->getMethodDecl()->getName();
   else if (PushCall)

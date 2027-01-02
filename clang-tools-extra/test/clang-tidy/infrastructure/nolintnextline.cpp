@@ -2,18 +2,18 @@
 class A { A(int i); };
 
 class B { B(int i); };
-// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: single-argument constructors must be marked explicit
+// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: single-argument constructors must be marked 'explicit'
 
 // NOLINTNEXTLINE
 class C { C(int i); };
 
 // NOLINTNEXTLINE(for-some-other-check)
 class D { D(int i); };
-// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: single-argument constructors must be marked explicit
+// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: single-argument constructors must be marked 'explicit'
 
 // NOLINTNEXTLINE()
 class D1 { D1(int i); };
-// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: single-argument constructors must be marked explicit
+// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: single-argument constructors must be marked 'explicit'
 
 // NOLINTNEXTLINE(*)
 class D2 { D2(int i); };
@@ -33,16 +33,16 @@ class D6 { D6(int i); };
 // NOLINTNEXTLINE
 
 class E { E(int i); };
-// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: single-argument constructors must be marked explicit
+// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: single-argument constructors must be marked 'explicit'
 
 // NOLINTNEXTLINE
 //
 class F { F(int i); };
-// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: single-argument constructors must be marked explicit
+// CHECK-MESSAGES: :[[@LINE-1]]:11: warning: single-argument constructors must be marked 'explicit'
 
 #define MACRO(X) class X { X(int i); };
 MACRO(G)
-// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: single-argument constructors must be marked explicit
+// CHECK-MESSAGES: :[[@LINE-1]]:7: warning: single-argument constructors must be marked 'explicit'
 // NOLINTNEXTLINE
 MACRO(H)
 
@@ -61,7 +61,7 @@ class I3 { I3(int i); };
 
 // NOLINTNEXTLINE(-explicit-constructor)
 class I4 { I4(int x); };
-// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: single-argument constructors must be marked explicit
+// CHECK-MESSAGES: :[[@LINE-1]]:12: warning: single-argument constructors must be marked 'explicit'
 
 // NOLINTNEXTLINE(google*,-google*)
 class I5 { I5(int x); };

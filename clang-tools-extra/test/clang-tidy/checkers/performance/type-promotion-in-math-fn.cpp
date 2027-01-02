@@ -66,7 +66,7 @@ void check_all_fns() {
   int *int_ptr;
 
   acos(a);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: call to 'acos' promotes float to double [performance-type-promotion-in-math-fn]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: call to 'acos' promotes 'float' to 'double' [performance-type-promotion-in-math-fn]
   // CHECK-FIXES: std::acos(a);
   acosh(a);
   // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: call to 'acosh'

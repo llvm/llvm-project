@@ -155,7 +155,7 @@ void ProBoundsAvoidUncheckedContainerAccessCheck::check(
       if (EmptySubscript) {
         const auto D = diag(MatchedExpr->getCallee()->getBeginLoc(),
                             "possibly unsafe 'operator[]'%select{, use safe "
-                            "function '%1() instead|}0")
+                            "function '%1()' instead|}0")
                        << FixFunctionEmptyArgs.empty()
                        << FixFunctionEmptyArgs.str()
                        << MatchedExpr->getCallee()->getSourceRange();

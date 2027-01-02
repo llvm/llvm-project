@@ -35,24 +35,24 @@ void test_Something() {
   std::vector<Something> v;
 
   v.push_back(Something(1, 2));
-  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: use emplace_back instead of push_back [modernize-use-emplace]
+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: use 'emplace_back' instead of 'push_back' [modernize-use-emplace]
   // CHECK-FIXES: v.emplace_back(1, 2);
 
   v.push_back(Something{1, 2});
-  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: use emplace_back
+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: use 'emplace_back'
   // CHECK-FIXES: v.emplace_back(1, 2);
 
   v.push_back(Something());
-  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: use emplace_back
+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: use 'emplace_back'
   // CHECK-FIXES: v.emplace_back();
 
   v.push_back(Something{});
-  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: use emplace_back
+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: use 'emplace_back'
   // CHECK-FIXES: v.emplace_back();
 
   Something Different;
   v.push_back(Something(Different.getInt(), 42));
-  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: use emplace_back
+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: use 'emplace_back'
   // CHECK-FIXES: v.emplace_back(Different.getInt(), 42);
 
   v.push_back(Different.getInt());
@@ -88,11 +88,11 @@ void callDependent() {
 void test2() {
   std::vector<Zoz> v;
   v.push_back(Zoz(Something(21, 37)));
-  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: use emplace_back
+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: use 'emplace_back'
   // CHECK-FIXES: v.emplace_back(Something(21, 37));
 
   v.push_back(Zoz(Something(21, 37), 42));
-  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: use emplace_back
+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: use 'emplace_back'
   // CHECK-FIXES: v.emplace_back(Something(21, 37), 42);
 
   v.push_back(getZoz(Something(1, 2)));

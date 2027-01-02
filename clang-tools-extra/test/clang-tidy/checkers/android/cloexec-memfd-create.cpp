@@ -17,7 +17,7 @@ extern "C" int memfd_create(const char *name, unsigned int flags);
 
 void a() {
   memfd_create(NULL, MFD_ALLOW_SEALING);
-  // CHECK-MESSAGES: :[[@LINE-1]]:39: warning: 'memfd_create' should use MFD_CLOEXEC where possible [android-cloexec-memfd-create]
+  // CHECK-MESSAGES: :[[@LINE-1]]:39: warning: 'memfd_create' should use 'MFD_CLOEXEC' where possible [android-cloexec-memfd-create]
   // CHECK-FIXES: memfd_create(NULL, MFD_ALLOW_SEALING | MFD_CLOEXEC);
   TEMP_FAILURE_RETRY(memfd_create(NULL, MFD_ALLOW_SEALING));
   // CHECK-MESSAGES: :[[@LINE-1]]:58: warning: 'memfd_create'

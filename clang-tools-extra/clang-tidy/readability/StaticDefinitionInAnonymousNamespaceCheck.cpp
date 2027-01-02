@@ -36,10 +36,10 @@ void StaticDefinitionInAnonymousNamespaceCheck::check(
   if (DC->getDeclKind() != Decl::Namespace)
     return;
 
-  const auto Diag =
-      diag(Def->getLocation(), "%0 is a static definition in "
-                               "anonymous namespace; static is redundant here")
-      << Def;
+  const auto Diag = diag(Def->getLocation(),
+                         "%0 is a static definition in "
+                         "anonymous namespace; 'static' is redundant here")
+                    << Def;
   Token Tok;
   SourceLocation Loc = Def->getSourceRange().getBegin();
   while (Loc < Def->getSourceRange().getEnd() &&

@@ -9,7 +9,7 @@ extern "C" int accept(int sockfd, struct sockaddr *addr, socklen_t *addrlen);
 
 void f() {
   accept(0, NULL, NULL);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: prefer accept4() to accept() because accept4() allows SOCK_CLOEXEC [android-cloexec-accept]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: prefer 'accept4()' to 'accept()' because 'accept4()' allows 'SOCK_CLOEXEC' [android-cloexec-accept]
   // CHECK-FIXES: accept4(0, NULL, NULL, SOCK_CLOEXEC);
 }
 

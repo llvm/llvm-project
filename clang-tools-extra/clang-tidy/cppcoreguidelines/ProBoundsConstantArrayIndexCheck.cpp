@@ -103,7 +103,7 @@ void ProBoundsConstantArrayIndexCheck::check(
     return;
 
   if (Index->isSigned() && Index->isNegative()) {
-    diag(Matched->getExprLoc(), "std::array<> index %0 is negative")
+    diag(Matched->getExprLoc(), "'std::array<>' index %0 is negative")
         << toString(*Index, 10);
     return;
   }
@@ -121,7 +121,7 @@ void ProBoundsConstantArrayIndexCheck::check(
   // in APInt::uge.
   if (Index->getZExtValue() >= ArraySize.getZExtValue()) {
     diag(Matched->getExprLoc(),
-         "std::array<> index %0 is past the end of the array "
+         "'std::array<>' index %0 is past the end of the array "
          "(which contains %1 elements)")
         << toString(*Index, 10) << toString(ArraySize, 10, false);
   }

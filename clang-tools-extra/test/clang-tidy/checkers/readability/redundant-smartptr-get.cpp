@@ -41,111 +41,111 @@ void Positive() {
   BarPtr u;
   // CHECK-FIXES: BarPtr u;
   BarPtr().get()->Do();
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant get() call on smart pointer [readability-redundant-smartptr-get]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant 'get()' call on smart pointer [readability-redundant-smartptr-get]
   // CHECK-MESSAGES: BarPtr().get()->Do();
   // CHECK-FIXES: BarPtr()->Do();
 
   u.get()->ConstDo();
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant 'get()' call
   // CHECK-MESSAGES: u.get()->ConstDo();
   // CHECK-FIXES: u->ConstDo();
 
   Bar& b = *BarPtr().get();
-  // CHECK-MESSAGES: :[[@LINE-1]]:13: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:13: warning: redundant 'get()' call
   // CHECK-MESSAGES: Bar& b = *BarPtr().get();
   // CHECK-FIXES: Bar& b = *BarPtr();
 
   Bar& b2 = *std::unique_ptr<Bar>().get();
-  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: redundant 'get()' call
   // CHECK-MESSAGES: Bar& b2 = *std::unique_ptr<Bar>().get();
   // CHECK-FIXES: Bar& b2 = *std::unique_ptr<Bar>();
 
   (*BarPtr().get()).ConstDo();
-  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: redundant 'get()' call
   // CHECK-MESSAGES: (*BarPtr().get()).ConstDo();
   // CHECK-FIXES: (*BarPtr()).ConstDo();
 
   (*std::unique_ptr<Bar>().get()).ConstDo();
-  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: redundant 'get()' call
   // CHECK-MESSAGES: (*std::unique_ptr<Bar>().get()).ConstDo();
   // CHECK-FIXES: (*std::unique_ptr<Bar>()).ConstDo();
 
   std::unique_ptr<Bar>* up;
   (*up->get()).Do();
-  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: redundant 'get()' call
   // CHECK-MESSAGES: (*up->get()).Do();
   // CHECK-FIXES: (**up).Do();
 
   int_ptr ip;
   int i = *ip.get();
-  // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: redundant 'get()' call
   // CHECK-MESSAGES: int i = *ip.get();
   // CHECK-FIXES: int i = *ip;
 
   auto ip2 = ip;
   i = *ip2.get();
-  // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: redundant 'get()' call
   // CHECK-MESSAGES: i = *ip2.get();
   // CHECK-FIXES: i = *ip2;
 
   std::unique_ptr<int> uu;
   std::shared_ptr<double> *ss;
   bool bb = uu.get() == nullptr;
-  // CHECK-MESSAGES: :[[@LINE-1]]:13: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:13: warning: redundant 'get()' call
   // CHECK-MESSAGES: uu.get() == nullptr;
   // CHECK-FIXES: bool bb = uu == nullptr;
 
   if (up->get());
-  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant 'get()' call
   // CHECK-MESSAGES: if (up->get());
   // CHECK-FIXES: if (*up);
   if ((uu.get()));
-  // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: redundant 'get()' call
   // CHECK-MESSAGES: if ((uu.get()));
   // CHECK-FIXES: if ((uu));
   bb = !ss->get();
-  // CHECK-MESSAGES: :[[@LINE-1]]:9: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:9: warning: redundant 'get()' call
   // CHECK-MESSAGES: bb = !ss->get();
   // CHECK-FIXES: bb = !*ss;
   bb = u.get() ? true : false;
-  // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: redundant 'get()' call
   // CHECK-MESSAGES: bb = u.get() ? true : false;
   // CHECK-FIXES: bb = u ? true : false;
 
   bb = nullptr != ss->get();
-  // CHECK-MESSAGES: :[[@LINE-1]]:19: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:19: warning: redundant 'get()' call
   // CHECK-MESSAGES: nullptr != ss->get();
   // CHECK-FIXES: bb = nullptr != *ss;
 
   i = *PointerWithOverloadedGet().get();
-  // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: redundant 'get()' call
   // CHECK-MESSAGES: i = *PointerWithOverloadedGet().get();
   // CHECK-FIXES: i = *PointerWithOverloadedGet();
 
   bb = std::unique_ptr<int>().get() == NULL;
-  // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: redundant 'get()' call
   // CHECK-MESSAGES: bb = std::unique_ptr<int>().get() == NULL;
   // CHECK-FIXES: bb = std::unique_ptr<int>() == NULL;
   bb = ss->get() == NULL;
-  // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: redundant 'get()' call
   // CHECK-MESSAGES: bb = ss->get() == NULL;
   // CHECK-FIXES: bb = *ss == NULL;
 
   std::unique_ptr<int> x, y;
   if (x.get() == nullptr);
-  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant 'get()' call
   // CHECK-MESSAGES: if (x.get() == nullptr);
   // CHECK-FIXES: if (x == nullptr);
   if (nullptr == y.get());
-  // CHECK-MESSAGES: :[[@LINE-1]]:18: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:18: warning: redundant 'get()' call
   // CHECK-MESSAGES: if (nullptr == y.get());
   // CHECK-FIXES: if (nullptr == y);
   if (x.get() == NULL);
-  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant 'get()' call
   // CHECK-MESSAGES: if (x.get() == NULL);
   // CHECK-FIXES: if (x == NULL);
   if (NULL == x.get());
-  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:15: warning: redundant 'get()' call
   // CHECK-MESSAGES: if (NULL == x.get());
   // CHECK-FIXES: if (NULL == x);
 }
@@ -159,7 +159,7 @@ template <typename T>
 void testTemplate2() {
   std::unique_ptr<T> up;
   up.get()->Do();
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant 'get()' call
   // CHECK-FIXES: up->Do();
 }
 
@@ -175,10 +175,10 @@ struct S {
 
   void foo() {
     m_up.get()->Do();
-    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: redundant get() call
+    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: redundant 'get()' call
     // CHECK-FIXES: m_up->Do();
     m_bp.get()->Do();
-    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: redundant get() call
+    // CHECK-MESSAGES: :[[@LINE-1]]:5: warning: redundant 'get()' call
     // CHECK-FIXES: m_bp->Do();
   }
 
@@ -223,7 +223,7 @@ void test_redundant_get() {
   auto f = [](int) {};
   for (auto i = v.begin(); i != v.end(); ++i) {
     f(*i->get());
-    // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: redundant get() call
+    // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: redundant 'get()' call
     // CHECK-FIXES: f(**i);
   }
 }
@@ -236,26 +236,26 @@ using ItemPtr = std::unique_ptr<Item>;
 
 void test(const std::vector<ItemPtr> &queue, ItemPtr &ptr) {
   ptr.get()->Relinearize();
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant 'get()' call
   // CHECK-FIXES: ptr->Relinearize();
   queue[0].get()->Relinearize();
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant 'get()' call
   // CHECK-FIXES: queue[0]->Relinearize();
   queue.back().get()->Relinearize();
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: redundant 'get()' call
   // CHECK-FIXES: queue.back()->Relinearize();
 
   {
     ItemPtr *pp{&ptr};
     (*pp->get()).Relinearize();
-    // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant get() call
+    // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant 'get()' call
     // CHECK-FIXES: (**pp).Relinearize();
   }
   {
     using ItemPtrPtr = const ItemPtr *;
     ItemPtrPtr pp{&ptr};
     (*pp->get()).Relinearize();
-    // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant get() call
+    // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant 'get()' call
     // CHECK-FIXES: (**pp).Relinearize();
   }
 }
@@ -276,7 +276,7 @@ void test_redundant_get_with_member() {
   auto f = [](int) {};
   for (auto i = v.begin(); i != v.end(); ++i) {
     f(*(*i).get()->get()->getValue());
-    // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: redundant get() call
+    // CHECK-MESSAGES: :[[@LINE-1]]:8: warning: redundant 'get()' call
     // CHECK-FIXES: f(**i->get()->getValue());
  }
 }
@@ -293,18 +293,18 @@ void test_smart_ptr_to_array() {
   s.get()->getValue();
 
   bool b1 = !s.get();
-  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: redundant 'get()' call
   // CHECK-FIXES: bool b1 = !s;
 
   if (s.get()) {}
-  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:7: warning: redundant 'get()' call
   // CHECK-FIXES: if (s) {}
 
   int x = s.get() ? 1 : 2;
-  // CHECK-MESSAGES: :[[@LINE-1]]:11: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:11: warning: redundant 'get()' call
   // CHECK-FIXES: int x = s ? 1 : 2;
 
   bool b2 = s.get() == nullptr;
-  // CHECK-MESSAGES: :[[@LINE-1]]:13: warning: redundant get() call
+  // CHECK-MESSAGES: :[[@LINE-1]]:13: warning: redundant 'get()' call
   // CHECK-FIXES: bool b2 = s == nullptr;
 }

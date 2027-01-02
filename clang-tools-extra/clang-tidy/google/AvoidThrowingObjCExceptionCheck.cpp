@@ -49,7 +49,7 @@ void AvoidThrowingObjCExceptionCheck::check(
   }
 
   diag(SourceLoc,
-       "pass in NSError ** instead of throwing exception to indicate "
+       "pass in 'NSError **' instead of throwing exception to indicate "
        "Objective-C errors");
 }
 

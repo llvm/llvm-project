@@ -27,32 +27,32 @@ struct ThrowOnAnything {
 struct B {
   static constexpr bool kFalse = false;
   ~B() noexcept(kFalse);
-  // CHECK-MESSAGES: :[[@LINE-1]]:17: warning: noexcept specifier on the destructor evaluates to 'false' [performance-noexcept-destructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:17: warning: 'noexcept' specifier on the destructor evaluates to 'false' [performance-noexcept-destructor]
 };
 
 struct D {
   static constexpr bool kFalse = false;
   ~D() noexcept(kFalse) = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:17: warning: noexcept specifier on the destructor evaluates to 'false' [performance-noexcept-destructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:17: warning: 'noexcept' specifier on the destructor evaluates to 'false' [performance-noexcept-destructor]
 };
 
 template <typename>
 struct E {
   static constexpr bool kFalse = false;
   ~E() noexcept(kFalse);
-  // CHECK-MESSAGES: :[[@LINE-1]]:17: warning: noexcept specifier on the destructor evaluates to 'false'
+  // CHECK-MESSAGES: :[[@LINE-1]]:17: warning: 'noexcept' specifier on the destructor evaluates to 'false'
 };
 
 template <typename>
 struct F {
   static constexpr bool kFalse = false;
   ~F() noexcept(kFalse) = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:17: warning: noexcept specifier on the destructor evaluates to 'false' [performance-noexcept-destructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:17: warning: 'noexcept' specifier on the destructor evaluates to 'false' [performance-noexcept-destructor]
 };
 
 struct G {
   ~G() = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: destructors should be marked noexcept [performance-noexcept-destructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: destructors should be marked 'noexcept' [performance-noexcept-destructor]
   // CHECK-FIXES: ~G() noexcept  = default;
 
   ThrowOnAnything field;
@@ -62,13 +62,13 @@ void throwing_function() noexcept(false) {}
 
 struct H {
   ~H() noexcept(noexcept(throwing_function()));
-  // CHECK-MESSAGES: :[[@LINE-1]]:17: warning: noexcept specifier on the destructor evaluates to 'false' [performance-noexcept-destructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:17: warning: 'noexcept' specifier on the destructor evaluates to 'false' [performance-noexcept-destructor]
 };
 
 template <typename>
 struct I {
   ~I() noexcept(noexcept(throwing_function()));
-  // CHECK-MESSAGES: :[[@LINE-1]]:17: warning: noexcept specifier on the destructor evaluates to 'false' [performance-noexcept-destructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:17: warning: 'noexcept' specifier on the destructor evaluates to 'false' [performance-noexcept-destructor]
 };
 
 template <typename T> struct TemplatedType {
@@ -81,12 +81,12 @@ template <> struct TemplatedType<int> {
 
 struct J {
   ~J() noexcept(noexcept(TemplatedType<double>::f()));
-  // CHECK-MESSAGES: :[[@LINE-1]]:17: warning: noexcept specifier on the destructor evaluates to 'false' [performance-noexcept-destructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:17: warning: 'noexcept' specifier on the destructor evaluates to 'false' [performance-noexcept-destructor]
 };
 
 struct K : public ThrowOnAnything {
   ~K() = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: destructors should be marked noexcept [performance-noexcept-destructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: destructors should be marked 'noexcept' [performance-noexcept-destructor]
   // CHECK-FIXES: ~K() noexcept  = default;
 };
 
@@ -95,7 +95,7 @@ struct InheritFromThrowOnAnything : public ThrowOnAnything
 
 struct L {
   ~L() = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: destructors should be marked noexcept [performance-noexcept-destructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: destructors should be marked 'noexcept' [performance-noexcept-destructor]
   // CHECK-FIXES: ~L() noexcept  = default;
 
   InheritFromThrowOnAnything IFF;
@@ -103,19 +103,19 @@ struct L {
 
 struct M : public InheritFromThrowOnAnything {
   ~M() = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: destructors should be marked noexcept [performance-noexcept-destructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: destructors should be marked 'noexcept' [performance-noexcept-destructor]
   // CHECK-FIXES: ~M() noexcept  = default;
 };
 
 struct N : public IntWrapper, ThrowOnAnything {
   ~N() = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: destructors should be marked noexcept [performance-noexcept-destructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: destructors should be marked 'noexcept' [performance-noexcept-destructor]
   // CHECK-FIXES: ~N() noexcept  = default;
 };
 
 struct O : virtual IntWrapper, ThrowOnAnything {
   ~O() = default;
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: destructors should be marked noexcept [performance-noexcept-destructor]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: destructors should be marked 'noexcept' [performance-noexcept-destructor]
   // CHECK-FIXES: ~O() noexcept  = default;
 };
 

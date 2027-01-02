@@ -55,7 +55,7 @@ void IncorrectEnableIfCheck::check(const MatchFinder::MatchResult &Result) {
       SM.getExpansionLoc(EnableIfSpecializationLoc->getRAngleLoc());
 
   const auto Diag = diag(EnableIf->getBeginLoc(),
-                         "incorrect std::enable_if usage detected; use "
+                         "incorrect 'std::enable_if' usage detected; use "
                          "'typename std::enable_if<...>::type'");
   if (!getLangOpts().CPlusPlus20 &&
       EnableIfSpecializationLoc->getElaboratedKeywordLoc().isInvalid()) {

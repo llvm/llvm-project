@@ -47,17 +47,17 @@ struct my_class {};
 The tool will replace the above code with,
 
 ```c++
-// warning: use C++20 requires constraints instead of enable_if [modernize-use-constraints]
+// warning: use C++20 'requires' constraints instead of 'enable_if' [modernize-use-constraints]
 template <typename T>
 int only_if_t_has_the_trait() requires T::some_trait { ... }
 
-// warning: use C++20 requires constraints instead of enable_if [modernize-use-constraints]
+// warning: use C++20 'requires' constraints instead of 'enable_if' [modernize-use-constraints]
 template <typename T>
 void another_version() requires T::some_trait { ... }
 
 // The tool will emit a diagnostic for the following, but will
 // not attempt to replace the code.
-// warning: use C++20 requires constraints instead of enable_if [modernize-use-constraints]
+// warning: use C++20 'requires' constraints instead of 'enable_if' [modernize-use-constraints]
 template <typename T>
 typename std::enable_if<T::some_value, Obj>::type existing_constraint() requires (T::another_value) {
   return Obj{};

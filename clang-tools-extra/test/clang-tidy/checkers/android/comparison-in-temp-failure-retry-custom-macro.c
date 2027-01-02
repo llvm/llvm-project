@@ -24,23 +24,23 @@ int bar(int a);
 void with_custom_macro(void) {
   MY_TEMP_FAILURE_RETRY(foo());
   MY_TEMP_FAILURE_RETRY(foo() == 1);
-  // CHECK-MESSAGES: :[[@LINE-1]]:31: warning: top-level comparison in MY_TEMP_FAILURE_RETRY
+  // CHECK-MESSAGES: :[[@LINE-1]]:31: warning: top-level comparison in 'MY_TEMP_FAILURE_RETRY'
   MY_TEMP_FAILURE_RETRY((foo()));
   MY_TEMP_FAILURE_RETRY((int)(foo() == 1));
-  // CHECK-MESSAGES: :[[@LINE-1]]:37: warning: top-level comparison in MY_TEMP_FAILURE_RETRY
+  // CHECK-MESSAGES: :[[@LINE-1]]:37: warning: top-level comparison in 'MY_TEMP_FAILURE_RETRY'
   MY_TEMP_FAILURE_RETRY((bar(foo() == 1)));
   MY_TEMP_FAILURE_RETRY((int)((bar(foo() == 1)) == 1));
-  // CHECK-MESSAGES: :[[@LINE-1]]:49: warning: top-level comparison in MY_TEMP_FAILURE_RETRY
+  // CHECK-MESSAGES: :[[@LINE-1]]:49: warning: top-level comparison in 'MY_TEMP_FAILURE_RETRY'
 }
 
 void with_other_custom_macro(void) {
   MY_OTHER_TEMP_FAILURE_RETRY(foo());
   MY_OTHER_TEMP_FAILURE_RETRY(foo() == 1);
-  // CHECK-MESSAGES: :[[@LINE-1]]:37: warning: top-level comparison in MY_OTHER_TEMP_FAILURE_RETRY
+  // CHECK-MESSAGES: :[[@LINE-1]]:37: warning: top-level comparison in 'MY_OTHER_TEMP_FAILURE_RETRY'
   MY_OTHER_TEMP_FAILURE_RETRY((foo()));
   MY_OTHER_TEMP_FAILURE_RETRY((int)(foo() == 1));
-  // CHECK-MESSAGES: :[[@LINE-1]]:43: warning: top-level comparison in MY_OTHER_TEMP_FAILURE_RETRY
+  // CHECK-MESSAGES: :[[@LINE-1]]:43: warning: top-level comparison in 'MY_OTHER_TEMP_FAILURE_RETRY'
   MY_OTHER_TEMP_FAILURE_RETRY((bar(foo() == 1)));
   MY_OTHER_TEMP_FAILURE_RETRY((int)((bar(foo() == 1)) == 1));
-  // CHECK-MESSAGES: :[[@LINE-1]]:55: warning: top-level comparison in MY_OTHER_TEMP_FAILURE_RETRY
+  // CHECK-MESSAGES: :[[@LINE-1]]:55: warning: top-level comparison in 'MY_OTHER_TEMP_FAILURE_RETRY'
 }

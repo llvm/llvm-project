@@ -61,7 +61,7 @@ void CloexecCheck::insertMacroFlag(const MatchFinder::MatchResult &Result,
       Lexer::getLocForEndOfToken(SM.getFileLoc(FlagArg->getEndLoc()), 0, SM,
                                  Result.Context->getLangOpts());
 
-  diag(EndLoc, "%0 should use %1 where possible")
+  diag(EndLoc, "%0 should use '%1' where possible")
       << FD << MacroFlag
       << FixItHint::CreateInsertion(EndLoc, (Twine(" | ") + MacroFlag).str());
 }
@@ -88,7 +88,7 @@ void CloexecCheck::insertStringFlag(
   const std::string ReplacementText = buildFixMsgForStringFlag(
       ModeArg, *Result.SourceManager, Result.Context->getLangOpts(), Mode);
 
-  diag(ModeArg->getBeginLoc(), "use %0 mode '%1' to set O_CLOEXEC")
+  diag(ModeArg->getBeginLoc(), "use %0 mode '%1' to set 'O_CLOEXEC'")
       << FD << std::string(1, Mode)
       << FixItHint::CreateReplacement(ModeArg->getSourceRange(),
                                       ReplacementText);

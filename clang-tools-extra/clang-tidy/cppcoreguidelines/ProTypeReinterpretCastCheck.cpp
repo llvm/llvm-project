@@ -21,7 +21,7 @@ void ProTypeReinterpretCastCheck::check(
     const MatchFinder::MatchResult &Result) {
   const auto *MatchedCast =
       Result.Nodes.getNodeAs<CXXReinterpretCastExpr>("cast");
-  diag(MatchedCast->getOperatorLoc(), "do not use reinterpret_cast");
+  diag(MatchedCast->getOperatorLoc(), "do not use 'reinterpret_cast'");
 }
 
 } // namespace clang::tidy::cppcoreguidelines

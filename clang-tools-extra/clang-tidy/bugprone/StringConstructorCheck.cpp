@@ -179,7 +179,7 @@ void StringConstructorCheck::check(const MatchFinder::MatchResult &Result) {
     const Expr *P0 = E->getArg(0);
     const Expr *P1 = E->getArg(1);
     diag(Loc, "string constructor parameters are probably swapped;"
-              " expecting string(count, character)")
+              " expecting 'string(count, character)'")
         << tooling::fixit::createReplacement(*P0, *P1, Ctx)
         << tooling::fixit::createReplacement(*P1, *P0, Ctx);
   } else if (Result.Nodes.getNodeAs<Expr>("empty-string")) {
@@ -220,7 +220,7 @@ void StringConstructorCheck::check(const MatchFinder::MatchResult &Result) {
         // `bugprone-stringview-nullptr`
         return;
       }
-      diag(Loc, "constructing string from nullptr is undefined behaviour");
+      diag(Loc, "constructing string from 'nullptr' is undefined behaviour");
     }
   }
 }

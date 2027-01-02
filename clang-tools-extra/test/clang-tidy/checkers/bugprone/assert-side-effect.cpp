@@ -34,55 +34,55 @@ int main() {
   assert(X == 1);
 
   assert(X = 1);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in assert() condition discarded in release builds [bugprone-assert-side-effect]
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in 'assert()' condition discarded in release builds [bugprone-assert-side-effect]
   my_assert(X = 1);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in my_assert() condition discarded in release builds
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in 'my_assert()' condition discarded in release builds
   convoluted_assert(X = 1);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in convoluted_assert() condition discarded in release builds
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in 'convoluted_assert()' condition discarded in release builds
   not_my_assert(X = 1);
 
   assert(++X);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in assert() condition discarded in release builds
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in 'assert()' condition discarded in release builds
   assert(!B);
 
   assert(B || true);
 
   assert(freeFunction());
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in assert() condition discarded in release builds
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in 'assert()' condition discarded in release builds
 
   MyClass mc;
   SomeoneElseClass sec;
   assert(mc.badFunc(0, 1));
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in assert() condition discarded in release builds
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in 'assert()' condition discarded in release builds
   assert(mc.badButIgnoredFunc(0, 1));
   // badButIgnoredFunc is not ignored as only class members are ignored by the config
   assert(badButIgnoredFunc(0, 1));
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in assert() condition discarded in release builds
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in 'assert()' condition discarded in release builds
   // sec.badButIgnoredFunc is not ignored as only MyClass members are ignored by the config
   assert(sec.badButIgnoredFunc(0, 1));
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in assert() condition discarded in release builds
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in 'assert()' condition discarded in release builds
   assert(mc.goodFunc(0, 1));
 
   MyClass mc2;
   assert(mc2 = mc);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in assert() condition discarded in release builds
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in 'assert()' condition discarded in release builds
 
   assert(-mc > 0);
 
   MyClass *mcp;
   assert(mcp = new MyClass);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in assert() condition discarded in release builds
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in 'assert()' condition discarded in release builds
 
   assert((delete mcp, false));
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in assert() condition discarded in release builds
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in 'assert()' condition discarded in release builds
 
   assert((throw 1, false));
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in assert() condition discarded in release builds
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in 'assert()' condition discarded in release builds
 
   assert2(1 == 2 - 1);
 
   msvc_assert(mc2 = mc);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in msvc_assert() condition discarded in release builds
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in 'msvc_assert()' condition discarded in release builds
 
   struct OperatorTest {
     int operator<<(int i) const { return i; }
@@ -99,9 +99,9 @@ int main() {
   assert(static_cast<const OperatorTest>(non_const_instance) << 1);
   assert(static_cast<const OperatorTest>(non_const_instance) += 1);
   assert(non_const_instance << 1);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in assert() condition discarded in release builds
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in 'assert()' condition discarded in release builds
   assert(non_const_instance += 1);
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in assert() condition discarded in release builds
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in 'assert()' condition discarded in release builds
 
   assert(5<<1);
   assert(5>>1);
@@ -124,7 +124,7 @@ void foo() {
   assert(s.value(0));
   assert(s.value(i));
   assert(s.leftValueRef(i));
-  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in assert() condition discarded in release builds
+  // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: side effect in 'assert()' condition discarded in release builds
   assert(s.constRef(0));
   assert(s.constRef(i));
   assert(s.rightValueRef(0));

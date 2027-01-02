@@ -29,14 +29,14 @@ DiagnosticBuilder NoexceptMoveConstructorCheck::reportMissingNoexcept(
     const FunctionDecl *FuncDecl) {
   return diag(FuncDecl->getLocation(),
               "move %select{assignment operator|constructor}0s should "
-              "be marked noexcept")
+              "be marked 'noexcept'")
          << isa<CXXConstructorDecl>(FuncDecl);
 }
 
 void NoexceptMoveConstructorCheck::reportNoexceptEvaluatedToFalse(
     const FunctionDecl *FuncDecl, const Expr *NoexceptExpr) {
   diag(NoexceptExpr->getExprLoc(),
-       "noexcept specifier on the move %select{assignment "
+       "'noexcept' specifier on the move %select{assignment "
        "operator|constructor}0 evaluates to 'false'")
       << isa<CXXConstructorDecl>(FuncDecl);
 }

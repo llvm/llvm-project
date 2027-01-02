@@ -133,7 +133,7 @@ void temporary_construction() /* a */ {
   // Functional Cast
   {
     (void)(std::string_view(nullptr)) /* a1 */;
-    // CHECK-MESSAGES: :[[@LINE-1]]:29: warning: constructing basic_string_view from null is undefined; replace with the default constructor
+    // CHECK-MESSAGES: :[[@LINE-1]]:29: warning: constructing 'basic_string_view' from null is undefined; replace with the default constructor
     // CHECK-FIXES: (void)(std::string_view()) /* a1 */;
 
     (void)(std::string_view((nullptr))) /* a2 */;
@@ -242,7 +242,7 @@ void temporary_construction() /* a */ {
   // Static Cast
   {
     (void)(static_cast<std::string_view>(nullptr)) /* a25 */;
-    // CHECK-MESSAGES: :[[@LINE-1]]:42: warning: casting to basic_string_view from null is undefined; replace with the empty string
+    // CHECK-MESSAGES: :[[@LINE-1]]:42: warning: casting to 'basic_string_view' from null is undefined; replace with the empty string
     // CHECK-FIXES: (void)(static_cast<std::string_view>("")) /* a25 */;
 
     (void)(static_cast<std::string_view>((nullptr))) /* a26 */;
@@ -1061,7 +1061,7 @@ void function_argument_initialization() /* f */ {
   // Function Argument Initialization
   {
     function(nullptr) /* f1 */;
-    // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: passing null as basic_string_view is undefined; replace with the empty string
+    // CHECK-MESSAGES: :[[@LINE-1]]:14: warning: passing null as 'basic_string_view' is undefined; replace with the empty string
     // CHECK-FIXES: function("") /* f1 */;
 
     function((nullptr)) /* f2 */;
@@ -1110,7 +1110,7 @@ void assignment(std::string_view sv) /* g */ {
   // Assignment
   {
     sv = nullptr /* g1 */;
-    // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: assignment to basic_string_view from null is undefined; replace with the default constructor
+    // CHECK-MESSAGES: :[[@LINE-1]]:10: warning: assignment to 'basic_string_view' from null is undefined; replace with the default constructor
     // CHECK-FIXES: sv = {} /* g1 */;
 
     sv = (nullptr) /* g2 */;
@@ -1208,7 +1208,7 @@ void lesser_comparison(std::string_view sv) /* i */ {
   // Without Equality
   {
     (void)(sv < nullptr) /* i1 */;
-    // CHECK-MESSAGES: :[[@LINE-1]]:17: warning: comparing basic_string_view to null is undefined; replace with the empty string
+    // CHECK-MESSAGES: :[[@LINE-1]]:17: warning: comparing 'basic_string_view' to null is undefined; replace with the empty string
     // CHECK-FIXES: (void)(sv < "") /* i1 */;
 
     (void)(sv < (nullptr)) /* i2 */;
@@ -1390,7 +1390,7 @@ void equality_comparison(std::string_view sv) /* n */ {
   // Empty Without Parens
   {
     (void)(sv == nullptr) /* n1 */;
-    // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: comparing basic_string_view to null is undefined; replace with the emptiness query
+    // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: comparing 'basic_string_view' to null is undefined; replace with the emptiness query
     // CHECK-FIXES: (void)(sv.empty()) /* n1 */;
 
     (void)(sv == (nullptr)) /* n2 */;
@@ -1409,7 +1409,7 @@ void equality_comparison(std::string_view sv) /* n */ {
   // Empty With Parens
   {
     (void)((sv) == nullptr) /* n5 */;
-    // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: comparing basic_string_view to null is undefined; replace with the emptiness query
+    // CHECK-MESSAGES: :[[@LINE-1]]:12: warning: comparing 'basic_string_view' to null is undefined; replace with the emptiness query
     // CHECK-FIXES: (void)(sv.empty()) /* n5 */;
 
     (void)((sv) == (nullptr)) /* n6 */;
