@@ -7880,6 +7880,8 @@ foreach i = {8, 10-15} in
 foreach i = {16-18,20-31} in
     def ffixed_r#i : Flag<["-"], "ffixed-r"#i>, Group<m_Group>,
     HelpText<"Reserve the r"#i#" register (Hexagon/x86_64 only; x86_64 requires APX EGPR)">;
+def mno_lfi_gs : Flag<["-"], "mno-lfi-gs">, Group<m_Group>,
+                 HelpText<"Do not use the gs register in Lightweight Fault Isolation (x86 only)">;
 
 } // let Flags = [TargetSpecific]
 

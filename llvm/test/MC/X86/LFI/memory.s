@@ -1,5 +1,8 @@
 // RUN: llvm-mc -triple x86_64_lfi %s | FileCheck %s
 
+// When adding or deleting test cases,
+// keep them in sync with those in memory-no-gs.s.
+
 movq (%rax), %rdi
 // CHECK: movq %gs:(%eax), %rdi
 
@@ -32,6 +35,9 @@ movb (%rax), %dil
 
 movb (%rax), %ah
 // CHECK: movb %gs:(%eax), %ah
+
+movb 4096, %ah
+// CHECK: movb %gs:4096(,%eiz), %ah
 
 addq $1, (%rax)
 // CHECK: addq $1, %gs:(%eax)
@@ -78,7 +84,10 @@ movq (%r14,%rax), %rcx
 // CHECK: movq %gs:(%r14d,%eax), %rcx
 
 movq 4096, %rax
-// CHECK: movq 4096(%r14), %rax
+// CHECK: movq %gs:4096(,%eiz), %rax
+
+movq -1, %rax
+// CHECK: movq %gs:-1(,%eiz), %rax
 
 vextractf64x2 $1, %zmm0, (%rax)
 // CHECK: vextractf64x2 $1, %zmm0, %gs:(%eax)
@@ -93,7 +102,7 @@ movq (%rax,%riz,1), %rbx
 // CHECK: movq %gs:(%eax), %rbx
 
 movq (,%riz,1), %rbx
-// CHECK: movq (%r14), %rbx
+// CHECK: movq %gs:(,%eiz), %rbx
 
 movq 8(%rsp,%riz,8), %rbx
 // CHECK: movq 8(%rsp), %rbx
@@ -154,6 +163,18 @@ pushq (%rax)
 
 popq (%rax)
 // CHECK: popq %gs:(%eax)
+
+popq (%rsp)
+// CHECK: popq (%rsp)
+
+popw (%rsp)
+// CHECK: popw (%rsp)
+
+popq (%rsp, %rax)
+// CHECK: popq %gs:(%esp,%eax)
+
+popw (%rsp, %rcx)
+// CHECK: popw %gs:(%esp,%ecx)
 
 btq $3, (%rdi)
 // CHECK: btq $3, %gs:(%edi)

@@ -398,4 +398,13 @@ void x86::getX86TargetFeatures(const Driver &D, const llvm::Triple &Triple,
   RESERVE_EGPR(r30)
   RESERVE_EGPR(r31)
 #undef RESERVE_EGPR
+
+  // -mno-lfi-gs support
+  if (Args.hasArg(options::OPT_mno_lfi_gs)) {
+    Features.push_back("+no-lfi-gs");
+    // Scatter and gather instructions can use VSIB addressing,
+    // which is not supported in no-%gs mode.
+    Features.push_back("+prefer-no-gather");
+    Features.push_back("+prefer-no-scatter");
+  }
 }

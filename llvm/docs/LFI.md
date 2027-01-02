@@ -815,6 +815,55 @@ sandbox base is 4GiB-aligned.
     ```
 :::
 
+In some environments, `%gs` is unavailable (e.g., an OS kernel uses `%gs` to
+store the address of CPU-local storage). The option `-mno-lfi-gs` exists to
+enable LFI to use a different method for rewriting memory accesses. This method
+does not use the `%gs` register. However, a memory access instruction will be
+converted into multiple instructions, as shown below.
+
+:::{list-table}
+:header-rows: 1
+
+* - Original
+  - Rewritten
+* - ```gas
+    OP ... N(%rX,%rY,S) ...
+    ```
+  - ```gas
+    .bundle_lock
+    leal N(%rX,%rY,S),%r11d
+    OP ... (%r14,%r11) ...
+    .bundle_unlock
+    ```
+* - ```gas
+    movb ... N(%rX,%rY,S) ...  // with %ah, %bh, %ch, or %dh
+    ```
+  - ```gas
+    movq %rdi,%r11
+    .bundle_lock
+    leal N(%rX,%rY,S),%edi
+    leaq (%r14,%rdi),%rdi
+    movb ... (%rdi) ...
+    .bundle_unlock
+    movq %r11,%rdi
+    ```
+* - ```gas
+    pop? N(%rsp,%rY,S)
+    ```
+  - ```gas
+    .bundle_lock
+    leal N(%rsp,%rY,S),%r11d
+    leal ?(%r11),%r11d  // ? = 8(popq), 2(popw)
+    pop? (%r14,%r11)
+    .bundle_unlock
+    ```
+:::
+
+The last two cases in the above table are special cases: first, `%ah`, `%bh`,
+`%ch`, and `%dh` cannot be used when the REX prefix is present, while the REX
+prefix is required by `%r14` and `%r11`; second, `%rsp` in `popq` or `popw`
+refers to the new value in `%rsp` instead of the old value.
+
 #### String instructions
 
 String instructions address memory through `%rdi` and `%rsi`, which cannot be

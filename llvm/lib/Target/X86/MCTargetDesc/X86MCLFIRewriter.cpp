@@ -344,6 +344,16 @@ bool X86::X86MCLFIRewriter::isFSAccess(const MCInst &Inst) {
          findFSMemOperand(Inst, *InstInfo) >= 0;
 }
 
+// Return true if Inst uses at least one of %ah, %bh, %ch, and %dh.
+static bool hasHighByteReg(const MCInst &Inst) {
+  for (const MCOperand &Operand : Inst.getOperands()) {
+    if (Operand.isReg() && getX86MCRegisterClass(X86::GR8_ABCD_HRegClassID)
+                               .contains(Operand.getReg()))
+      return true;
+  }
+  return false;
+}
+
 // Rewrite %fs-segment memory accesses to use the virtual thread pointer stored
 // at TPOffset(%r15). The rewritten access is fed back through the rewriter so
 // that it is sandboxed like other memory accesses. Example rewrites:
@@ -364,6 +374,10 @@ bool X86::X86MCLFIRewriter::isFSAccess(const MCInst &Inst) {
 // movq %gs:8(%eax, %esi, 2), %rax
 void X86::X86MCLFIRewriter::rewriteFSAccess(const MCInst &Inst, MCStreamer &Out,
                                             const MCSubtargetInfo &STI) {
+  if (hasHighByteReg(Inst)) {
+    return error(Inst, "unsupported high-byte register for %fs access");
+  }
+
   int MemIdx = findFSMemOperand(Inst, *InstInfo);
   assert(MemIdx >= 0 && "expected an %fs memory operand");
 
@@ -546,13 +560,123 @@ static bool has32BitAddress(const MCInst &Inst, int MemIdx) {
          GR32.contains(Index);
 }
 
+void X86::X86MCLFIRewriter::rewriteMemAccessWithoutGS(
+    MCInst &Inst, int MemIdx, MCStreamer &Out, const MCSubtargetInfo &STI) {
+  MCOperand &Base = Inst.getOperand(MemIdx + X86::AddrBaseReg);
+  MCOperand &Scale = Inst.getOperand(MemIdx + X86::AddrScaleAmt);
+  MCOperand &Index = Inst.getOperand(MemIdx + X86::AddrIndexReg);
+  MCOperand &Disp = Inst.getOperand(MemIdx + X86::AddrDisp);
+
+  // VSIB addressing is not supported yet.
+  // Example: vgatherdpd %xmm3, (%rax,%xmm2,8), %xmm0
+  MCRegister IndexReg = Index.getReg();
+  if (X86II::isXMMReg(IndexReg) || X86II::isYMMReg(IndexReg) ||
+      X86II::isZMMReg(IndexReg))
+    return error(Inst, "unsupported VSIB addressing in no-%gs mode");
+
+  // Some instructions treat the index register as a stride,
+  // so they cannot be rewritten.
+  // Example: tileloaddrs 291(%rbp,%rax,4), %tmm3
+  uint64_t Form = InstInfo->get(Inst.getOpcode()).TSFlags & X86II::FormMask;
+  if (Form == X86II::MRMSrcMemFSIB || Form == X86II::MRMDestMemFSIB)
+    return error(Inst, "unsupported FSIB addressing in no-%gs mode");
+
+  bool HasHighByteReg = hasHighByteReg(Inst);
+
+  MCRegister ScratchReg;
+  if (!HasHighByteReg) {
+    // movq 8(%rax,%rcx,4), %rdi
+    // ->
+    // .bundle_lock
+    // leal 8(%rax,%rcx,4),%r11d
+    // movq (%r14,%r11),%rdi
+    // .bundle_unlock
+
+    Out.emitBundleLock(/*AlignToEnd=*/false, STI);
+    ScratchReg = LFIScratchReg;
+  } else {
+    // The REX prefix, required by %r14 and %r11,
+    // cannot be used with %ah, %bh, %ch, or %dh.
+    // So we have to use %rdi as the scratch register.
+    //
+    // movb 8(%rax,%rcx,4), %ah
+    // ->
+    // movq %rdi,%r11
+    // .bundle_lock
+    // leal 8(%rax,%rcx,4),%edi
+    // leaq (%r14,%rdi),%rdi
+    // movb (%rdi),%ah
+    // .bundle_unlock
+    // movq %r11,%rdi
+
+    Out.emitInstruction(
+        MCInstBuilder(X86::MOV64rr).addReg(LFIScratchReg).addReg(X86::RDI),
+        STI);
+    Out.emitBundleLock(/*AlignToEnd=*/false, STI);
+    ScratchReg = X86::RDI;
+  }
+
+  Out.emitInstruction(MCInstBuilder(X86::LEA64_32r)
+                          .addReg(getReg32(ScratchReg))
+                          .addReg(Base.getReg())
+                          .addImm(Scale.getImm())
+                          .addReg(Index.getReg())
+                          .addOperand(Disp)
+                          .addReg(X86::NoRegister),
+                      STI);
+
+  // Corner case: For an instruction like popq (%rsp, %rax), the %rsp
+  // in use is the new %rsp. We need to manually adjust it because the
+  // LEA64_32r instruction generated above refers to the old %rsp.
+  if (Base.getReg() == X86::RSP && (Inst.getOpcode() == X86::POP16rmm ||
+                                    Inst.getOpcode() == X86::POP64rmm)) {
+    Out.emitInstruction(MCInstBuilder(X86::LEA64_32r)
+                            .addReg(getReg32(ScratchReg))
+                            .addReg(ScratchReg)
+                            .addImm(1)
+                            .addReg(X86::NoRegister)
+                            .addImm(Inst.getOpcode() == X86::POP16rmm ? 2 : 8)
+                            .addReg(X86::NoRegister),
+                        STI);
+  }
+
+  if (!HasHighByteReg) {
+    Base.setReg(LFIBaseReg);
+    Index.setReg(ScratchReg);
+  } else {
+    Out.emitInstruction(MCInstBuilder(X86::LEA64r)
+                            .addReg(ScratchReg)
+                            .addReg(LFIBaseReg)
+                            .addImm(1)
+                            .addReg(ScratchReg)
+                            .addImm(0)
+                            .addReg(X86::NoRegister),
+                        STI);
+
+    Base.setReg(ScratchReg);
+    Index.setReg(X86::NoRegister);
+  }
+  Scale.setImm(1);
+  Disp = MCOperand::createImm(0);
+  emitWithPrefixes(Inst, Out, STI);
+
+  Out.emitBundleUnlock(STI);
+  if (HasHighByteReg) {
+    Out.emitInstruction(
+        MCInstBuilder(X86::MOV64rr).addReg(X86::RDI).addReg(LFIScratchReg),
+        STI);
+  }
+}
+
 // Rewrite the addressing mode of the memory operand at MemIdx so that the
 // access it performs stays inside the sandbox.
 //
 // movq 8(%rax,%rcx,4), %rdi
 // ->
 // movq %gs:8(%eax,%ecx,4), %rdi
-void X86::X86MCLFIRewriter::sandboxMemOperand(MCInst &Inst, int MemIdx) const {
+bool X86::X86MCLFIRewriter::sandboxMemOperand(MCInst &Inst, int MemIdx,
+                                              MCStreamer &Out,
+                                              const MCSubtargetInfo &STI) {
   MCOperand &Base = Inst.getOperand(MemIdx + X86::AddrBaseReg);
   MCOperand &Scale = Inst.getOperand(MemIdx + X86::AddrScaleAmt);
   MCOperand &Index = Inst.getOperand(MemIdx + X86::AddrIndexReg);
@@ -568,13 +692,23 @@ void X86::X86MCLFIRewriter::sandboxMemOperand(MCInst &Inst, int MemIdx) const {
   // A base register that always points into the sandbox needs no rewriting, as
   // long as there is no index register.
   if (isSandboxBaseReg(Base.getReg()) && !Index.getReg())
-    return;
+    return true;
+
+  bool UseGS = !STI.hasFeature(FeatureNoLFIGS);
 
   // An absolute address has no register to truncate, so make it relative to
   // the sandbox base instead.
   if (!Base.getReg() && !Index.getReg()) {
-    Base.setReg(LFIBaseReg);
-    return;
+    if (UseGS) {
+      Segment.setReg(LFIBaseSeg);
+      Index.setReg(X86::EIZ);
+      return true;
+    }
+  }
+
+  if (!UseGS) {
+    rewriteMemAccessWithoutGS(Inst, MemIdx, Out, STI);
+    return false;
   }
 
   // If there is no Base and the Index is not a GPR, then we use r14d (all
@@ -588,23 +722,26 @@ void X86::X86MCLFIRewriter::sandboxMemOperand(MCInst &Inst, int MemIdx) const {
     Base.setReg(getReg32(LFIBaseReg));
   if (GPRIndex)
     Index.setReg(getReg32(Index.getReg()));
+  return true;
 }
 
-void X86::X86MCLFIRewriter::sandboxMemAccess(MCInst &Inst) const {
+bool X86::X86MCLFIRewriter::sandboxMemAccess(MCInst &Inst, MCStreamer &Out,
+                                             const MCSubtargetInfo &STI) {
   if (ignoresMemOperand(Inst.getOpcode()))
-    return;
+    return true;
 
   int MemIdx = X86II::getMemoryOperandIdx(InstInfo->get(Inst.getOpcode()));
   if (MemIdx >= 0)
-    sandboxMemOperand(Inst, MemIdx);
+    return sandboxMemOperand(Inst, MemIdx, Out, STI);
+  return true;
 }
 
 void X86::X86MCLFIRewriter::rewriteMemAccess(const MCInst &Inst,
                                              MCStreamer &Out,
                                              const MCSubtargetInfo &STI) {
   MCInst Sandboxed(Inst);
-  sandboxMemAccess(Sandboxed);
-  emitWithPrefixes(Sandboxed, Out, STI);
+  if (sandboxMemAccess(Sandboxed, Out, STI))
+    emitWithPrefixes(Sandboxed, Out, STI);
 }
 
 namespace {

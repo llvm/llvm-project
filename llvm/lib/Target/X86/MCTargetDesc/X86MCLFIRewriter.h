@@ -82,13 +82,20 @@ private:
   void rewriteFSAccess(const MCInst &Inst, MCStreamer &Out,
                        const MCSubtargetInfo &STI);
 
+  void rewriteMemAccessWithoutGS(MCInst &Inst, int MemIdx, MCStreamer &Out,
+                                 const MCSubtargetInfo &STI);
+
   /// Rewrite the addressing mode of the memory operand at MemIdx so that
   /// the access it performs stays inside the sandbox.
-  void sandboxMemOperand(MCInst &Inst, int MemIdx) const;
+  /// Return true if the caller should emit the sandboxed Inst.
+  bool sandboxMemOperand(MCInst &Inst, int MemIdx, MCStreamer &Out,
+                         const MCSubtargetInfo &STI);
 
   /// Apply sandboxMemOperand to the memory operand of Inst, if it has one
   /// that it dereferences.
-  void sandboxMemAccess(MCInst &Inst) const;
+  /// Return true if the caller should emit the sandboxed Inst.
+  bool sandboxMemAccess(MCInst &Inst, MCStreamer &Out,
+                        const MCSubtargetInfo &STI);
 
   void rewriteMemAccess(const MCInst &Inst, MCStreamer &Out,
                         const MCSubtargetInfo &STI);

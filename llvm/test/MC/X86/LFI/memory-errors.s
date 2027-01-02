@@ -6,6 +6,9 @@ movq %gs:(%rax), %rbx
 movq %gs:8, %rbx
 // CHECK: error: invalid use of reserved segment register %gs
 
+movb %fs:8, %ah
+// CHECK: error: unsupported high-byte register for %fs access
+
 movw %ax, %gs
 // CHECK: error: illegal modification of reserved LFI register
 
