@@ -340,6 +340,13 @@ will be the same or similar to your interactively constructed matcher (there
 can be cases where they differ slightly). You can use local variables to
 preserve your intention-revealing names that you applied to nested matchers.
 
+### Writing diagnostics
+
+Clang-tidy diagnostics follow the same wording rules as Clang diagnostics.
+Before writing a message for your check, read the
+[Diagnostic Wording](https://clang.llvm.org/docs/InternalsManual.html#diagnostic-wording)
+section of the Clang Internals Manual.
+
 ### Creating private matchers
 
 Sometimes you want to match a specific aspect of the AST that isn't provided
