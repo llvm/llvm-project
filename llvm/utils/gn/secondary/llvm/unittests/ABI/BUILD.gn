@@ -12,6 +12,7 @@ unittest("ABITests") {
     "FunctionInfoTest.cpp",
     "IRTypeMapperTest.cpp",
     "SPIRVTargetInfoTest.cpp",
+    "SystemZTargetInfoTest.cpp",
     "TargetInfoTest.cpp",
     "TypesTest.cpp",
     "X86TargetInfoTest.cpp",

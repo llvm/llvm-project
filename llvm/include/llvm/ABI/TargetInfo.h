@@ -75,7 +75,7 @@ struct X86ABICompatInfo : ABICompatInfo {
         SmallIntABICompat(SmallIntABICompatKind::Both) {}
 };
 
-class TargetInfo {
+class LLVM_ABI TargetInfo {
 protected:
   TypeBuilder &TB;
 
@@ -113,20 +113,21 @@ public:
   virtual llvm::Align getMaxIntegerAlign() const { return llvm::Align(16); }
 
 protected:
-  LLVM_ABI RecordArgABI getRecordArgABI(const RecordType *RT) const;
-  LLVM_ABI RecordArgABI getRecordArgABI(const Type *Ty) const;
-  LLVM_ABI bool isPromotableInteger(const IntegerType *IT) const;
+  RecordArgABI getRecordArgABI(const RecordType *RT) const;
+  RecordArgABI getRecordArgABI(const Type *Ty) const;
+  /// Return true if \p IT is an integer that the ABI requires to be extended.
+  virtual bool isPromotableInteger(const IntegerType *IT) const;
 
   /// Bit width above which a _BitInt cannot stay in registers.
   unsigned getBitIntRegThreshold() const {
     return hasInt128Type() ? 128 : getLongLongWidth();
   }
-  LLVM_ABI ArgInfo getNaturalAlignIndirect(const Type *Ty, unsigned AddrSpace,
-                                           bool ByVal = true) const;
+  ArgInfo getNaturalAlignIndirect(const Type *Ty, unsigned AddrSpace,
+                                  bool ByVal = true) const;
 
   /// An array of \p NumBytes i8 elements, the padding element of a
   /// coerce-and-expand type.
-  LLVM_ABI const Type *getI8Array(uint64_t NumBytes) const;
+  const Type *getI8Array(uint64_t NumBytes) const;
 
   /// In-memory form of \p Ty. A record becomes one field list: non-empty
   /// bases and fields in offset order. Padding is an array of i8. The result
@@ -137,25 +138,24 @@ protected:
   /// getMaxIntegerAlign(). A record with a virtual base has no layout here. An
   /// array is rebuilt when its element type changes. Any other type is
   /// returned unchanged.
-  LLVM_ABI const Type *convertTypeForMem(const Type *Ty) const;
+  const Type *convertTypeForMem(const Type *Ty) const;
 
   /// A record with one field per element of \p Elems, each at offset 0.
   /// \p Packed selects a packed record, which has no alignment padding
   /// between fields.
-  LLVM_ABI const Type *getStructOfTypes(ArrayRef<const Type *> Elems,
-                                        bool Packed) const;
+  const Type *getStructOfTypes(ArrayRef<const Type *> Elems, bool Packed) const;
 
-  LLVM_ABI bool isAggregateTypeForABI(const Type *Ty) const;
+  bool isAggregateTypeForABI(const Type *Ty) const;
 
   /// If Ty is a transparent union, return its first field type; otherwise
   /// return Ty unchanged.
-  LLVM_ABI const Type *useFirstFieldIfTransparentUnion(const Type *Ty) const;
+  const Type *useFirstFieldIfTransparentUnion(const Type *Ty) const;
 
   /// Returns the scalar a single-element struct reduces to, else null.
-  LLVM_ABI const Type *isSingleElementStruct(const Type *Ty) const;
+  const Type *isSingleElementStruct(const Type *Ty) const;
 
   /// Apply rules for classifying return types that are common to all targets.
-  LLVM_ABI bool maybeCommonClassifyReturnType(FunctionInfo &FI) const;
+  bool maybeCommonClassifyReturnType(FunctionInfo &FI) const;
 
   /// Return true if \p Ty is a valid base type for a homogeneous aggregate.
   virtual bool isHomogeneousAggregateBaseType(const Type *Ty) const {
@@ -183,11 +183,19 @@ protected:
   /// Return true if \p Ty is an ELFv2-style homogeneous aggregate. \p Base is
   /// set to the base element type and \p Members to the number of base
   /// elements.
-  LLVM_ABI bool isHomogeneousAggregate(const Type *Ty, const Type *&Base,
-                                       uint64_t &Members) const;
+  bool isHomogeneousAggregate(const Type *Ty, const Type *&Base,
+                              uint64_t &Members) const;
 };
 
 LLVM_ABI std::unique_ptr<TargetInfo> createBPFTargetInfo(TypeBuilder &TB);
+
+/// Create target ABI information for SystemZ.
+///
+/// Currently implements only integer extension classification: integer
+/// arguments and returns narrower than 64 bits are classified as Extend.
+/// Other types are passed through unchanged and must not be treated as fully
+/// classified by the SystemZ ABI.
+LLVM_ABI std::unique_ptr<TargetInfo> createSystemZTargetInfo(TypeBuilder &TB);
 
 struct AMDGPUABIOptions {
   /// Address space of indirect arguments and the stack.
