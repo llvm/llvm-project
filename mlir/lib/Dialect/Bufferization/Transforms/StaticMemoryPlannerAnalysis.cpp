@@ -17,6 +17,7 @@
 #include "mlir/Dialect/Bufferization/Transforms/Passes.h"
 #include "mlir/Dialect/Bufferization/Transforms/StaticMemoryPlanning.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
+#include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/IR/Builders.h"
 #include "mlir/Interfaces/FunctionInterfaces.h"
 #include "llvm/ADT/DenseMap.h"
@@ -95,19 +96,17 @@ static int64_t computeSizeInBytes(MemRefType memrefType) {
 
 /// Build lifetime-annotated allocation descriptors from candidates.
 /// Returns the arena alignment (LCM of all individual alignments).
-/// Uses a single block scan (O(n+m)) instead of one scan per candidate.
-static int64_t buildAllocInfos(
-    MutableArrayRef<AllocationCandidate> candidates,
-    SmallVectorImpl<bufferization::MemoryPlannerAlloc> &allocInfos) {
-  // Build an op-index map with a single pass over the plan block.
+/// Uses a single walk over the function (O(n+m)) instead of one scan per
+/// candidate.
+static int64_t
+buildAllocInfos(MutableArrayRef<AllocationCandidate> candidates,
+                SmallVectorImpl<bufferization::MemoryPlannerAlloc> &allocInfos,
+                FunctionOpInterface &funcOp) {
+  // Number every op in the function in written order, nested ops included.
   DenseMap<Operation *, int64_t> opIndex;
-  Block *planBlock = nullptr;
-  if (!candidates.empty()) {
-    planBlock = candidates.front().alloc->getBlock();
-    int64_t idx = 0;
-    for (Operation &op : *planBlock)
-      opIndex[&op] = idx++;
-  }
+  int64_t idx = 0;
+  funcOp->walk<WalkOrder::PreOrder>(
+      [&](Operation *op) { opIndex[op] = idx++; });
 
   int64_t arenaAlignment = 1;
   for (auto &candidate : candidates) {
@@ -116,12 +115,11 @@ static int64_t buildAllocInfos(
     info.alignment = candidate.alignment;
     info.timeStart = opIndex.lookup(candidate.alloc.getOperation());
     // Conservative: timeEnd = latest dealloc position among all potential
-    // deallocs. A dealloc may be nested (e.g. inside an scf.if body); its
-    // lifetime contribution is bounded by the enclosing op in the plan block.
+    // deallocs. A dealloc may be nested (e.g. inside an scf.if body); the
+    // lifetime ends at the dealloc itself.
     int64_t timeEnd = info.timeStart;
     for (memref::DeallocOp d : candidate.deallocs) {
-      Operation *anchor = planBlock->findAncestorOpInBlock(*d.getOperation());
-      timeEnd = std::max(timeEnd, opIndex.lookup(anchor));
+      timeEnd = std::max(timeEnd, opIndex.lookup(d));
     }
     info.timeEnd = timeEnd;
     allocInfos.push_back(info);
@@ -145,7 +143,7 @@ static void filterSharedDeallocCandidates(
   }
 
   // Seed deallocs that may release an allocation rejected by the initial
-  // eligibility checks, such as a dynamic or nested allocation.
+  // eligibility checks, such as a dynamic allocation or one nested in a loop.
   SmallVector<memref::DeallocOp> worklist;
   for (const auto &entry : deallocCandidates) {
     auto dealloc = cast<memref::DeallocOp>(entry.first);
@@ -173,6 +171,20 @@ static void filterSharedDeallocCandidates(
   });
 }
 
+static bool isOnlyInsideIfs(Operation *op, Block *planBlock) {
+  // while op is not in the planBlock..
+  // make sure that the nested operations are inside scf.if statements..
+  // Otherwise, its rejected.... keep recursing upwards until you make sure that
+  // the parent ops are always scf.if..
+  auto *currOp = op;
+  while (currOp->getBlock() != planBlock) {
+    currOp = currOp->getParentOp();
+    if (!isa<scf::IfOp>(currOp))
+      return false;
+  }
+  return true;
+}
+
 /// Collect alloc/dealloc groups eligible for arena placement.
 ///
 /// Eligibility uses the shared `BufferViewFlowAnalysis` so that buffers flowing
@@ -181,16 +193,16 @@ static void filterSharedDeallocCandidates(
 ///   - it has a static shape (dynamic shapes are silently skipped), and
 ///   - its element type is an integer or float, and
 ///   - its layout is identity, and
-///   - it lives directly in the function's entry block (allocs nested in a
-///     region are skipped for now), and
+///   - it lives in the function's entry block, either directly or nested only
+///     in `scf.if` ops (allocs nested in any other op are skipped for now), and
 ///   - every dealloc that may free it is anchored in that same entry block --
 ///     either directly, or nested inside an op of that block (e.g. an
-///     `scf.if` body), which conservatively bounds the lifetime.
+///     `scf.if` body).
 /// A dealloc that escapes the entry block entirely (e.g. lives in a sibling
 /// `cf` block) is reported as an error, as is an alloc with no dealloc.
 ///
 /// To keep the rewrite safe, a dealloc is only accepted if *all* allocs it may
-/// free (per the reverse alias set) are themselves candidates in this block;
+/// free (per the reverse alias set) are themselves candidates;
 /// otherwise erasing it during the rewrite could leak or double-free a buffer
 /// that is not managed by the arena.
 static LogicalResult
@@ -211,9 +223,10 @@ collectCandidates(FunctionOpInterface funcOp,
       return WalkResult::advance();
     }
 
-    // Only plan allocs that live directly in the entry block. Allocs nested in
-    // a region (loop/conditional body) are skipped for now.
-    if (allocOp->getBlock() != planBlock) {
+    // Only plan allocs that live in the entry block, directly or nested only in
+    // scf.if ops. Allocs nested in any other op (e.g. a loop) are skipped for
+    // now.
+    if (!isOnlyInsideIfs(allocOp, planBlock)) {
       ++numSkipped;
       return WalkResult::advance();
     }
@@ -384,7 +397,7 @@ void StaticMemoryPlannerAnalysisPass::runOnOperation() {
 
   // Step 2: Build allocation descriptors with lifetime info.
   SmallVector<bufferization::MemoryPlannerAlloc> allocInfos;
-  int64_t arenaAlignment = buildAllocInfos(candidates, allocInfos);
+  int64_t arenaAlignment = buildAllocInfos(candidates, allocInfos, funcOp);
 
   // Step 3: Run the planning algorithm.
   SmallVector<int64_t> offsets;
@@ -410,7 +423,11 @@ void StaticMemoryPlannerAnalysisPass::runOnOperation() {
 
   // Step 5: Obtain arena based on arena mode.
   Operation *firstAlloc = candidates.front().alloc;
-  OpBuilder builder(firstAlloc);
+  // find the parent of the firstAlloc operation..
+  Block *planBlock = &funcOp.getFunctionBody().front();
+  Operation *topMostAlloc = planBlock->findAncestorOpInBlock(*firstAlloc);
+
+  OpBuilder builder(topMostAlloc);
   FailureOr<Value> arenaValue =
       createArena(builder, funcOp, arenaMode, totalSize, arenaAlignment);
   if (failed(arenaValue))

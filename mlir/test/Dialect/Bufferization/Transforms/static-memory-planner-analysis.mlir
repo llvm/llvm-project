@@ -285,38 +285,43 @@ func.func @scf_if_result_aliases(%c: i1) {
 
 // -----
 
-// Test 13: Alloc nested inside a conditional/loop body is left untouched.
-// Only entry-block allocs are planned; the nested %b keeps its alloc/dealloc.
-// CHECK-LABEL: func @scf_if_nested_alloc_skipped
-func.func @scf_if_nested_alloc_skipped(%c: i1) {
+// Test 13: Alloc nested inside an scf.if is left untouched if that scf.if is
+// itself inside an scf.for. Every op around the alloc must be an scf.if.
+// CHECK-LABEL: func @scf_if_in_scf_for_nested_alloc_skipped
+func.func @scf_if_in_scf_for_nested_alloc_skipped(%c: i1, %lb: index, %ub: index, %step: index) {
   // CHECK-NOT: memref.view
+  // CHECK: scf.for
   // CHECK: scf.if
   // CHECK: memref.alloc() : memref<1024xf32>
   // CHECK: memref.dealloc
-  scf.if %c {
-    %b = memref.alloc() : memref<1024xf32>
-    memref.dealloc %b : memref<1024xf32>
+  scf.for %iv = %lb to %ub step %step {
+    scf.if %c {
+      %b = memref.alloc() : memref<1024xf32>
+      memref.dealloc %b : memref<1024xf32>
+    }
   }
   return
 }
 
 // -----
 
-// Test 14: A dealloc that may free both an entry-block alloc and a nested
-// alloc (mentor case_3) is conservatively skipped: erasing it would be unsafe
-// for the buffer that is not managed by the arena.
-// CHECK-LABEL: func @scf_if_shared_nested_dealloc_skipped
-func.func @scf_if_shared_nested_dealloc_skipped(%c: i1) {
+// Test 14: A dealloc that may free both an entry-block alloc and an alloc
+// nested in an op other than scf.if is conservatively skipped: erasing it would
+// be unsafe for the buffer that is not managed by the arena.
+// CHECK-LABEL: func @index_switch_shared_nested_dealloc_skipped
+func.func @index_switch_shared_nested_dealloc_skipped(%i: index) {
   // CHECK: memref.alloc() : memref<1024xf32>
   // CHECK-NOT: memref.view
-  // CHECK: scf.if
+  // CHECK: scf.index_switch
   // CHECK: memref.dealloc
   %a = memref.alloc() : memref<1024xf32>
-  %0 = scf.if %c -> memref<1024xf32> {
+  %0 = scf.index_switch %i -> memref<1024xf32>
+  case 0 {
     memref.dealloc %a : memref<1024xf32>
     %b = memref.alloc() : memref<1024xf32>
     scf.yield %b : memref<1024xf32>
-  } else {
+  }
+  default {
     scf.yield %a : memref<1024xf32>
   }
   memref.dealloc %0 : memref<1024xf32>
@@ -325,7 +330,7 @@ func.func @scf_if_shared_nested_dealloc_skipped(%c: i1) {
 // -----
 
 // Test 15: Alloc nested inside an scf.for body is left untouched (same rule as
-// test 13 — only entry-block allocs are planned).
+// test 13: every op around the alloc must be an scf.if).
 // CHECK-LABEL: func @scf_for_nested_alloc_skipped
 func.func @scf_for_nested_alloc_skipped(%lb: index, %ub: index, %step: index) {
   // CHECK-NOT: memref.view
@@ -430,7 +435,7 @@ func.func @mixed_static_dynamic(%n: index) {
 // -----
 
 // Test 20: Both branches of an scf.if dealloc the same alloc. The analysis
-// finds both dealloc ops; the lifetime anchors at the scf.if, and the alloc is
+// finds both dealloc ops; the lifetime ends at the later one, and the alloc is
 // placed in the arena with both deallocs erased.
 // CHECK-LABEL: func @scf_if_both_branches_dealloc
 func.func @scf_if_both_branches_dealloc(%c: i1) {
@@ -451,8 +456,8 @@ func.func @scf_if_both_branches_dealloc(%c: i1) {
 // -----
 
 // Test 21: Dealloc at depth 3 (scf.if inside scf.if inside scf.if).
-// findAncestorOpInBlock returns the outermost scf.if as the anchor, making the
-// lifetime conservative. The alloc still transforms correctly.
+// findAncestorOpInBlock finds the outermost scf.if in the entry block, so the
+// dealloc is accepted. The alloc still transforms correctly.
 // CHECK-LABEL: func @deep_nested_dealloc
 func.func @deep_nested_dealloc(%c1: i1, %c2: i1, %c3: i1) {
   // CHECK: %[[ARENA:.*]] = memref.alloc() alignment = 1 : memref<4096xi8>
@@ -601,6 +606,92 @@ func.func @scf_for_reads_entry_block_bufs(%lb: index, %ub: index, %step: index) 
 
 // -----
 
+// Test 27: Allocs at every level of three nested scf.if ops are planned. The
+// arena is created before the outermost scf.if.
+// CHECK-LABEL: func @scf_if_three_levels_nested_allocs(
+func.func @scf_if_three_levels_nested_allocs(%c1: i1, %c2: i1, %c3: i1) {
+  // CHECK-NEXT: %[[ARENA:.*]] = memref.alloc() alignment = 1 : memref<12288xi8>
+  // CHECK-NEXT: scf.if
+  // CHECK-NEXT: %[[C0:.*]] = arith.constant 0 : index
+  // CHECK-NEXT: %{{.*}} = memref.view %[[ARENA]][%[[C0]]][] : memref<12288xi8> to memref<1024xf32>
+  // CHECK-NEXT: scf.if
+  // CHECK-NEXT: %[[C4096:.*]] = arith.constant 4096 : index
+  // CHECK-NEXT: %{{.*}} = memref.view %[[ARENA]][%[[C4096]]][] : memref<12288xi8> to memref<1024xf32>
+  // CHECK-NEXT: scf.if
+  // CHECK-NEXT: %[[C8192:.*]] = arith.constant 8192 : index
+  // CHECK-NEXT: %{{.*}} = memref.view %[[ARENA]][%[[C8192]]][] : memref<12288xi8> to memref<1024xf32>
+  // CHECK-NEXT: }
+  // CHECK-NEXT: }
+  // CHECK-NEXT: }
+  // CHECK-NEXT: return
+  scf.if %c1 {
+    %a = memref.alloc() : memref<1024xf32>
+    scf.if %c2 {
+      %b = memref.alloc() : memref<1024xf32>
+      scf.if %c3 {
+        %c = memref.alloc() : memref<1024xf32>
+        memref.dealloc %c : memref<1024xf32>
+      }
+      memref.dealloc %b : memref<1024xf32>
+    }
+    memref.dealloc %a : memref<1024xf32>
+  }
+  return
+}
+
+// -----
+
+// Test 28: Alloc nested three levels deep is left untouched if one of the ops
+// around it is not an scf.if, here the scf.for in the middle.
+// CHECK-LABEL: func @scf_for_between_scf_ifs_nested_alloc_skipped(
+func.func @scf_for_between_scf_ifs_nested_alloc_skipped(%c1: i1, %c2: i1, %lb: index, %ub: index, %step: index) {
+  // CHECK-NEXT: scf.if
+  // CHECK-NEXT: scf.for
+  // CHECK-NEXT: scf.if
+  // CHECK-NEXT: %[[A:.*]] = memref.alloc() : memref<1024xf32>
+  // CHECK-NEXT: memref.dealloc %[[A]] : memref<1024xf32>
+  scf.if %c1 {
+    scf.for %iv = %lb to %ub step %step {
+      scf.if %c2 {
+        %a = memref.alloc() : memref<1024xf32>
+        memref.dealloc %a : memref<1024xf32>
+      }
+    }
+  }
+  return
+}
+
+// -----
+
+// Test 29: The last dealloc frees %b if %c is true and %a if it is false. Both
+// allocs are planned, at different offsets, so both deallocs can be erased.
+// CHECK-LABEL: func @scf_if_shared_nested_dealloc(
+func.func @scf_if_shared_nested_dealloc(%c: i1) {
+  // CHECK-NEXT: %[[ARENA:.*]] = memref.alloc() alignment = 1 : memref<8192xi8>
+  // CHECK-NEXT: %[[C0:.*]] = arith.constant 0 : index
+  // CHECK-NEXT: %[[A:.*]] = memref.view %[[ARENA]][%[[C0]]][] : memref<8192xi8> to memref<1024xf32>
+  // CHECK-NEXT: scf.if
+  // CHECK-NEXT: %[[C4096:.*]] = arith.constant 4096 : index
+  // CHECK-NEXT: %[[B:.*]] = memref.view %[[ARENA]][%[[C4096]]][] : memref<8192xi8> to memref<1024xf32>
+  // CHECK-NEXT: scf.yield %[[B]] : memref<1024xf32>
+  // CHECK-NEXT: } else {
+  // CHECK-NEXT: scf.yield %[[A]] : memref<1024xf32>
+  // CHECK-NEXT: }
+  // CHECK-NEXT: return
+  %a = memref.alloc() : memref<1024xf32>
+  %0 = scf.if %c -> memref<1024xf32> {
+    memref.dealloc %a : memref<1024xf32>
+    %b = memref.alloc() : memref<1024xf32>
+    scf.yield %b : memref<1024xf32>
+  } else {
+    scf.yield %a : memref<1024xf32>
+  }
+  memref.dealloc %0 : memref<1024xf32>
+  return
+}
+
+// -----
+
 // Preserve allocations with unsupported element types instead of asserting.
 // An independent allocation with a supported element type can still be planned.
 // CHECK-LABEL: func.func @unsupported_element_types(
@@ -653,16 +744,19 @@ func.func @shared_dynamic_shape(%n: index, %cond: i1) {
 // -----
 
 // A shared-dealloc group can only be rewritten if all its allocations are
-// eligible; otherwise preserve its allocs and deallocs. Nested C excludes B
-// through dealloc(R), and excluding B must also exclude A through the
-// select deallocs.
+// eligible; otherwise preserve its allocs and deallocs. C is nested in an
+// scf.index_switch, so it is not eligible. It excludes B through dealloc(R),
+// and excluding B must also exclude A through the select deallocs.
 // CHECK-LABEL: func.func @shared_dealloc_skip_chain(
 // CHECK-NEXT: %[[A:.*]] = memref.alloc() : memref<4xf32>
 // CHECK-NEXT: %[[B:.*]] = memref.alloc() : memref<4xf32>
-// CHECK-NEXT: %[[R:.*]] = scf.if %{{.*}} -> (memref<4xf32>) {
+// CHECK-NEXT: %[[I:.*]] = arith.index_castui %{{.*}} : i1 to index
+// CHECK-NEXT: %[[R:.*]] = scf.index_switch %[[I]] -> memref<4xf32>
+// CHECK-NEXT: case 1 {
 // CHECK-NEXT: %[[C:.*]] = memref.alloc() : memref<4xf32>
 // CHECK-NEXT: scf.yield %[[C]] : memref<4xf32>
-// CHECK-NEXT: } else {
+// CHECK-NEXT: }
+// CHECK-NEXT: default {
 // CHECK-NEXT: scf.yield %[[B]] : memref<4xf32>
 // CHECK-NEXT: }
 // CHECK-NEXT: scf.if %{{.*}} {
@@ -679,10 +773,13 @@ func.func @shared_dynamic_shape(%n: index, %cond: i1) {
 func.func @shared_dealloc_skip_chain(%cond: i1, %shuffle: i1) {
   %a = memref.alloc() : memref<4xf32>
   %b = memref.alloc() : memref<4xf32>
-  %r = scf.if %cond -> memref<4xf32> {
+  %i = arith.index_castui %cond : i1 to index
+  %r = scf.index_switch %i -> memref<4xf32>
+  case 1 {
     %c = memref.alloc() : memref<4xf32>
     scf.yield %c : memref<4xf32>
-  } else {
+  }
+  default {
     scf.yield %b : memref<4xf32>
   }
   scf.if %cond {

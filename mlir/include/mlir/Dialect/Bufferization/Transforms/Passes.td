@@ -214,25 +214,26 @@ def OptimizeAllocationLivenessPass
 
 def StaticMemoryPlannerAnalysisPass
     : BufferizationInterfacePass<"static-memory-planner-analysis", "FunctionOpInterface"> {
-  let summary = "Transforms same-block alloc/dealloc pairs into static arena "
-                "allocation with computed offsets";
+  let summary = "Transforms alloc/dealloc pairs into static arena allocation "
+                "with computed offsets";
   let description = [{
     This pass identifies and transforms `memref.alloc` / `memref.dealloc` pairs
-    in the same basic block into a single static arena allocation.
+    in a function into a single static arena allocation.
 
     For each `memref.alloc` the pass checks a conservative eligibility
     envelope:
     - Static memref shape.
     - Integer or floating-point element type.
     - Identity layout.
-    - The allocation lives directly in the function's entry block
-      (allocations nested in a region are skipped for now).
+    - The allocation lives in the function's entry block, either directly or
+      nested only in `scf.if` ops (allocations nested in any other op, such as
+      a loop, are skipped for now).
     - Every `memref.dealloc` that may free the buffer is anchored in the entry
       block. Deallocs reached indirectly through `arith.select`, `scf.if`
       results, `cf` branches, or view ops are handled via the shared
       `BufferViewFlowAnalysis`; a dealloc nested inside an entry-block op
-      (e.g. an `scf.if` body) is accepted and bounds the lifetime
-      conservatively.
+      (e.g. an `scf.if` body) is accepted. The lifetime ends at the last of
+      these deallocs.
 
     If a dealloc may also free an ineligible allocation, all candidates that
     share that dealloc are skipped to preserve the ineligible allocation's
