@@ -52313,6 +52313,7 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
 static SDValue combineMul(SDNode *N, SelectionDAG &DAG,
                           TargetLowering::DAGCombinerInfo &DCI,
                           const X86Subtarget &Subtarget) {
+  using namespace SDPatternMatch;
   EVT VT = N->getValueType(0);
   SDLoc DL(N);
 
@@ -52324,6 +52325,19 @@ static SDValue combineMul(SDNode *N, SelectionDAG &DAG,
 
   if (SDValue V = combineMulToPMADD52(N, DL, DAG, Subtarget))
     return V;
+
+  // Reverse InstCombine's shl X, cttz(Y) -> mul X, (Y & -Y): tzcnt+shl is
+  // cheaper than blsi+imul. Y must be nonzero, else cttz_zero_poison is poison.
+  if (Subtarget.hasBMI() && (VT == MVT::i32 || VT == MVT::i64) &&
+      DAG.getTargetLoweringInfo().isTypeLegal(VT)) {
+    SDValue X, Y;
+    if (sd_match(N, m_Mul(m_Value(X),
+                          m_OneUse(m_And(m_Neg(m_Value(Y)), m_Deferred(Y))))) &&
+        DAG.isKnownNeverZero(Y)) {
+      SDValue Cttz = DAG.getNode(ISD::CTTZ_ZERO_POISON, DL, VT, Y);
+      return DAG.getNode(ISD::SHL, DL, VT, X, Cttz);
+    }
+  }
 
   if (DCI.isBeforeLegalize() && VT.isVector())
     return reduceVMULWidth(N, DL, DAG, Subtarget);
