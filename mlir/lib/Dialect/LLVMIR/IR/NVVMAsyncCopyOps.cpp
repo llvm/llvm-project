@@ -336,6 +336,9 @@ LogicalResult NVVM::TensormapReplaceOp::verify() {
     return emitOpError("alloc_class is not supported for ")
            << fieldName << " field";
 
+  if (newVal && newValAttr)
+    return emitOpError("new_value and new_value_attr cannot both be specified");
+
   auto invalidNewVal = [&](llvm::Twine type) -> std::string {
     return llvm::Twine("new_value must be specified and must be an " + type +
                        " for " + llvm::Twine(fieldName) + " field")
