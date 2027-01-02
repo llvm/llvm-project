@@ -356,6 +356,47 @@ func.func @clamp_int16_is_noop(%arg0: tensor<4xi16>) -> tensor<4xi16> {
 
 // -----
 
+// CHECK-LABEL: @clamp_uint64_is_noop
+func.func @clamp_uint64_is_noop(%arg0: tensor<4xui64>) -> tensor<4xui64> {
+  // CHECK: return %arg0
+  // CHECK-NOT: tosa.clamp
+  %0 = tosa.clamp %arg0 min_val(0 : ui64) max_val(18446744073709551615 : ui64) : (tensor<4xui64>) -> tensor<4xui64>
+  return %0 : tensor<4xui64>
+}
+
+// -----
+
+// CHECK-LABEL: @clamp_uint64_not_noop
+func.func @clamp_uint64_not_noop(%arg0: tensor<4xui64>) -> tensor<4xui64> {
+  // CHECK: %[[CLAMP:.*]] = tosa.clamp %arg0 min_val(0 : ui64) max_val(10 : ui64)
+  // CHECK: return %[[CLAMP]] : tensor<4xui64>
+  %0 = tosa.clamp %arg0 min_val(0 : ui64) max_val(10 : ui64) : (tensor<4xui64>) -> tensor<4xui64>
+  return %0 : tensor<4xui64>
+}
+
+// -----
+
+// Bounds wider than 64 bits must not crash.
+// CHECK-LABEL: @clamp_uint66_not_noop
+func.func @clamp_uint66_not_noop(%arg0: tensor<4xui66>) -> tensor<4xui66> {
+  // CHECK: %[[CLAMP:.*]] = tosa.clamp %arg0 min_val(0 : ui66) max_val(10 : ui66)
+  // CHECK: return %[[CLAMP]] : tensor<4xui66>
+  %0 = tosa.clamp %arg0 min_val(0 : ui66) max_val(10 : ui66) : (tensor<4xui66>) -> tensor<4xui66>
+  return %0 : tensor<4xui66>
+}
+
+// -----
+
+// CHECK-LABEL: @clamp_int66_not_noop
+func.func @clamp_int66_not_noop(%arg0: tensor<4xi66>) -> tensor<4xi66> {
+  // CHECK: %[[CLAMP:.*]] = tosa.clamp %arg0 min_val(0 : i66) max_val(10 : i66)
+  // CHECK: return %[[CLAMP]] : tensor<4xi66>
+  %0 = tosa.clamp %arg0 min_val(0 : i66) max_val(10 : i66) : (tensor<4xi66>) -> tensor<4xi66>
+  return %0 : tensor<4xi66>
+}
+
+// -----
+
 // CHECK-LABEL: @clamp_uint8_is_noop
 func.func @clamp_uint8_is_noop(%arg0: tensor<4xui8>) -> tensor<4xui8> {
   // CHECK: return %arg0

@@ -621,18 +621,16 @@ struct ClampIsNoOp : public OpRewritePattern<tosa::ClampOp> {
     // i1 types are boolean in TOSA
     const bool isBoolean = inputElementType.isInteger(1);
     if (inputElementType.isUnsignedInteger() || isBoolean) {
-      const int64_t minClamp = llvm::cast<mlir::IntegerAttr>(op.getMinValAttr())
-                                   .getValue()
-                                   .getZExtValue();
-      const int64_t maxClamp = llvm::cast<mlir::IntegerAttr>(op.getMaxValAttr())
-                                   .getValue()
-                                   .getZExtValue();
+      const APInt minClamp =
+          llvm::cast<mlir::IntegerAttr>(op.getMinValAttr()).getValue();
+      const APInt maxClamp =
+          llvm::cast<mlir::IntegerAttr>(op.getMaxValAttr()).getValue();
 
       const unsigned bitWidth = inputElementType.getIntOrFloatBitWidth();
-      const int64_t intMin = APInt::getMinValue(bitWidth).getZExtValue();
-      const int64_t intMax = APInt::getMaxValue(bitWidth).getZExtValue();
+      const APInt intMin = APInt::getMinValue(bitWidth);
+      const APInt intMax = APInt::getMaxValue(bitWidth);
 
-      if (minClamp <= intMin && maxClamp >= intMax) {
+      if (minClamp.ule(intMin) && maxClamp.uge(intMax)) {
         rewriter.replaceOp(op, input);
         return success();
       }
@@ -640,16 +638,16 @@ struct ClampIsNoOp : public OpRewritePattern<tosa::ClampOp> {
     }
 
     if (llvm::isa<IntegerType>(inputElementType)) {
-      const int64_t minClamp =
-          llvm::cast<mlir::IntegerAttr>(op.getMinValAttr()).getInt();
-      const int64_t maxClamp =
-          llvm::cast<mlir::IntegerAttr>(op.getMaxValAttr()).getInt();
+      const APInt minClamp =
+          llvm::cast<mlir::IntegerAttr>(op.getMinValAttr()).getValue();
+      const APInt maxClamp =
+          llvm::cast<mlir::IntegerAttr>(op.getMaxValAttr()).getValue();
 
       const unsigned bitWidth = inputElementType.getIntOrFloatBitWidth();
-      const int64_t intMin = APInt::getSignedMinValue(bitWidth).getSExtValue();
-      const int64_t intMax = APInt::getSignedMaxValue(bitWidth).getSExtValue();
+      const APInt intMin = APInt::getSignedMinValue(bitWidth);
+      const APInt intMax = APInt::getSignedMaxValue(bitWidth);
 
-      if (minClamp <= intMin && maxClamp >= intMax) {
+      if (minClamp.sle(intMin) && maxClamp.sge(intMax)) {
         rewriter.replaceOp(op, input);
         return success();
       }
