@@ -4,7 +4,8 @@
 define i32 @and_freeze_load_i32_to_i8(ptr %p) {
 ; CHECK-LABEL: and_freeze_load_i32_to_i8:
 ; CHECK:       ; %bb.0:
-; CHECK-NEXT:    ldrb w0, [x0]
+; CHECK-NEXT:    ldr w8, [x0]
+; CHECK-NEXT:    and w0, w8, #0xff
 ; CHECK-NEXT:    ret
   %load = load i32, ptr %p, align 4
   %freeze = freeze i32 %load
@@ -15,7 +16,8 @@ define i32 @and_freeze_load_i32_to_i8(ptr %p) {
 define i32 @and_freeze_load_i32_to_i16(ptr %p) {
 ; CHECK-LABEL: and_freeze_load_i32_to_i16:
 ; CHECK:       ; %bb.0:
-; CHECK-NEXT:    ldrh w0, [x0]
+; CHECK-NEXT:    ldr w8, [x0]
+; CHECK-NEXT:    and w0, w8, #0xffff
 ; CHECK-NEXT:    ret
   %load = load i32, ptr %p, align 4
   %freeze = freeze i32 %load
@@ -26,7 +28,8 @@ define i32 @and_freeze_load_i32_to_i16(ptr %p) {
 define i64 @and_freeze_load_i64_to_i8(ptr %p) {
 ; CHECK-LABEL: and_freeze_load_i64_to_i8:
 ; CHECK:       ; %bb.0:
-; CHECK-NEXT:    ldrb w0, [x0]
+; CHECK-NEXT:    ldr x8, [x0]
+; CHECK-NEXT:    and x0, x8, #0xff
 ; CHECK-NEXT:    ret
   %load = load i64, ptr %p, align 8
   %freeze = freeze i64 %load
@@ -37,7 +40,8 @@ define i64 @and_freeze_load_i64_to_i8(ptr %p) {
 define i64 @and_freeze_load_i64_to_i16(ptr %p) {
 ; CHECK-LABEL: and_freeze_load_i64_to_i16:
 ; CHECK:       ; %bb.0:
-; CHECK-NEXT:    ldrh w0, [x0]
+; CHECK-NEXT:    ldr x8, [x0]
+; CHECK-NEXT:    and x0, x8, #0xffff
 ; CHECK-NEXT:    ret
   %load = load i64, ptr %p, align 8
   %freeze = freeze i64 %load
@@ -48,7 +52,8 @@ define i64 @and_freeze_load_i64_to_i16(ptr %p) {
 define i64 @and_freeze_load_i64_to_i32(ptr %p) {
 ; CHECK-LABEL: and_freeze_load_i64_to_i32:
 ; CHECK:       ; %bb.0:
-; CHECK-NEXT:    ldr w0, [x0]
+; CHECK-NEXT:    ldr x8, [x0]
+; CHECK-NEXT:    mov w0, w8
 ; CHECK-NEXT:    ret
   %load = load i64, ptr %p, align 8
   %freeze = freeze i64 %load
@@ -59,8 +64,8 @@ define i64 @and_freeze_load_i64_to_i32(ptr %p) {
 define i32 @and_freeze_load_shifted_mask(ptr %p) {
 ; CHECK-LABEL: and_freeze_load_shifted_mask:
 ; CHECK:       ; %bb.0:
-; CHECK-NEXT:    ldrb w8, [x0, #1]
-; CHECK-NEXT:    lsl w0, w8, #8
+; CHECK-NEXT:    ldr w8, [x0]
+; CHECK-NEXT:    and w0, w8, #0xff00
 ; CHECK-NEXT:    ret
   %load = load i32, ptr %p, align 4
   %freeze = freeze i32 %load
@@ -126,7 +131,8 @@ define i16 @trunc_freeze_load_i32_to_i16(ptr %p) {
 define i32 @sext_inreg_freeze_load_i8(ptr %p) {
 ; CHECK-LABEL: sext_inreg_freeze_load_i8:
 ; CHECK:       ; %bb.0:
-; CHECK-NEXT:    ldrsb w0, [x0]
+; CHECK-NEXT:    ldr w8, [x0]
+; CHECK-NEXT:    sxtb w0, w8
 ; CHECK-NEXT:    ret
   %load = load i32, ptr %p, align 4
   %freeze = freeze i32 %load
@@ -138,7 +144,8 @@ define i32 @sext_inreg_freeze_load_i8(ptr %p) {
 define i32 @sext_inreg_freeze_load_i16(ptr %p) {
 ; CHECK-LABEL: sext_inreg_freeze_load_i16:
 ; CHECK:       ; %bb.0:
-; CHECK-NEXT:    ldrsh w0, [x0]
+; CHECK-NEXT:    ldr w8, [x0]
+; CHECK-NEXT:    sxth w0, w8
 ; CHECK-NEXT:    ret
   %load = load i32, ptr %p, align 4
   %freeze = freeze i32 %load
@@ -188,7 +195,8 @@ define i32 @trunc_freeze_load_store(ptr %p, ptr %q) {
 define i32 @and_freeze_load_unaligned(ptr %p) {
 ; CHECK-LABEL: and_freeze_load_unaligned:
 ; CHECK:       ; %bb.0:
-; CHECK-NEXT:    ldrb w0, [x0]
+; CHECK-NEXT:    ldr w8, [x0]
+; CHECK-NEXT:    and w0, w8, #0xff
 ; CHECK-NEXT:    ret
   %load = load i32, ptr %p, align 1
   %freeze = freeze i32 %load
