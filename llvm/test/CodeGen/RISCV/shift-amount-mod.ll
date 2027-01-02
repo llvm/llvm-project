@@ -278,3 +278,189 @@ define i64 @ashr_by_masked_complemented_64(i64 %x) {
   %c = ashr i64 %x, %b
   ret i64 %c
 }
+
+define i64 @lshr_by_sext_inreg_complement(i64 %x, i32 signext %y) {
+; RV32I-LABEL: lshr_by_sext_inreg_complement:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    li a3, 31
+; RV32I-NEXT:    not a5, a2
+; RV32I-NEXT:    sub a3, a3, a2
+; RV32I-NEXT:    srl a4, a1, a5
+; RV32I-NEXT:    bltz a3, .LBB10_2
+; RV32I-NEXT:  # %bb.1:
+; RV32I-NEXT:    mv a0, a4
+; RV32I-NEXT:    j .LBB10_3
+; RV32I-NEXT:  .LBB10_2:
+; RV32I-NEXT:    li a6, 63
+; RV32I-NEXT:    sub a2, a6, a2
+; RV32I-NEXT:    not a2, a2
+; RV32I-NEXT:    slli a1, a1, 1
+; RV32I-NEXT:    srl a0, a0, a5
+; RV32I-NEXT:    sll a1, a1, a2
+; RV32I-NEXT:    or a0, a0, a1
+; RV32I-NEXT:  .LBB10_3:
+; RV32I-NEXT:    srai a1, a3, 31
+; RV32I-NEXT:    and a1, a1, a4
+; RV32I-NEXT:    ret
+;
+; RV64I-LABEL: lshr_by_sext_inreg_complement:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    not a1, a1
+; RV64I-NEXT:    srl a0, a0, a1
+; RV64I-NEXT:    ret
+  %a = sub nsw i32 63, %y
+  %b = zext nneg i32 %a to i64
+  %c = lshr i64 %x, %b
+  ret i64 %c
+}
+
+define i64 @shl_by_sext_inreg_negate(i64 %x, i32 signext %y) {
+; RV32I-LABEL: shl_by_sext_inreg_negate:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    li a3, 32
+; RV32I-NEXT:    neg a5, a2
+; RV32I-NEXT:    sub a3, a3, a2
+; RV32I-NEXT:    sll a4, a0, a5
+; RV32I-NEXT:    bltz a3, .LBB11_2
+; RV32I-NEXT:  # %bb.1:
+; RV32I-NEXT:    mv a1, a4
+; RV32I-NEXT:    j .LBB11_3
+; RV32I-NEXT:  .LBB11_2:
+; RV32I-NEXT:    li a6, 64
+; RV32I-NEXT:    sub a2, a6, a2
+; RV32I-NEXT:    not a2, a2
+; RV32I-NEXT:    srli a0, a0, 1
+; RV32I-NEXT:    sll a1, a1, a5
+; RV32I-NEXT:    srl a0, a0, a2
+; RV32I-NEXT:    or a1, a1, a0
+; RV32I-NEXT:  .LBB11_3:
+; RV32I-NEXT:    srai a0, a3, 31
+; RV32I-NEXT:    and a0, a0, a4
+; RV32I-NEXT:    ret
+;
+; RV64I-LABEL: shl_by_sext_inreg_negate:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    neg a1, a1
+; RV64I-NEXT:    sll a0, a0, a1
+; RV64I-NEXT:    ret
+  %a = sub nsw i32 64, %y
+  %b = zext nneg i32 %a to i64
+  %c = shl i64 %x, %b
+  ret i64 %c
+}
+
+define i64 @ashr_by_sext_inreg_add_bitwidth(i64 %x, i32 signext %y) {
+; RV32I-LABEL: ashr_by_sext_inreg_add_bitwidth:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    mv a3, a1
+; RV32I-NEXT:    addi a4, a2, 32
+; RV32I-NEXT:    sra a1, a1, a2
+; RV32I-NEXT:    bltz a4, .LBB12_2
+; RV32I-NEXT:  # %bb.1:
+; RV32I-NEXT:    srai a3, a3, 31
+; RV32I-NEXT:    mv a0, a1
+; RV32I-NEXT:    mv a1, a3
+; RV32I-NEXT:    ret
+; RV32I-NEXT:  .LBB12_2:
+; RV32I-NEXT:    not a4, a2
+; RV32I-NEXT:    slli a3, a3, 1
+; RV32I-NEXT:    srl a0, a0, a2
+; RV32I-NEXT:    sll a2, a3, a4
+; RV32I-NEXT:    or a0, a0, a2
+; RV32I-NEXT:    ret
+;
+; RV64I-LABEL: ashr_by_sext_inreg_add_bitwidth:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    sra a0, a0, a1
+; RV64I-NEXT:    ret
+  %a = add nsw i32 %y, 64
+  %b = zext nneg i32 %a to i64
+  %c = ashr i64 %x, %b
+  ret i64 %c
+}
+
+define i64 @multiple_shifts_by_sext_inreg_complement(i64 %x, i64 %z, i32 signext %y) {
+; RV32I-LABEL: multiple_shifts_by_sext_inreg_complement:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    li a5, 31
+; RV32I-NEXT:    not t0, a4
+; RV32I-NEXT:    sub t2, a5, a4
+; RV32I-NEXT:    srl t1, a1, t0
+; RV32I-NEXT:    srai a6, t2, 31
+; RV32I-NEXT:    and a5, a6, t1
+; RV32I-NEXT:    sll a7, a2, t0
+; RV32I-NEXT:    bltz t2, .LBB13_2
+; RV32I-NEXT:  # %bb.1:
+; RV32I-NEXT:    mv a1, a7
+; RV32I-NEXT:    j .LBB13_3
+; RV32I-NEXT:  .LBB13_2:
+; RV32I-NEXT:    li t1, 63
+; RV32I-NEXT:    srl a0, a0, t0
+; RV32I-NEXT:    sub a4, t1, a4
+; RV32I-NEXT:    slli a1, a1, 1
+; RV32I-NEXT:    not a4, a4
+; RV32I-NEXT:    srli a2, a2, 1
+; RV32I-NEXT:    sll a1, a1, a4
+; RV32I-NEXT:    sll a3, a3, t0
+; RV32I-NEXT:    srl a2, a2, a4
+; RV32I-NEXT:    or t1, a0, a1
+; RV32I-NEXT:    or a1, a3, a2
+; RV32I-NEXT:  .LBB13_3:
+; RV32I-NEXT:    and a0, a6, a7
+; RV32I-NEXT:    xor a0, t1, a0
+; RV32I-NEXT:    xor a1, a5, a1
+; RV32I-NEXT:    ret
+;
+; RV64I-LABEL: multiple_shifts_by_sext_inreg_complement:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    not a2, a2
+; RV64I-NEXT:    srl a0, a0, a2
+; RV64I-NEXT:    sll a1, a1, a2
+; RV64I-NEXT:    xor a0, a0, a1
+; RV64I-NEXT:    ret
+  %a = sub nsw i32 63, %y
+  %b = zext nneg i32 %a to i64
+  %c = lshr i64 %x, %b
+  %d = shl i64 %z, %b
+  %e = xor i64 %c, %d
+  ret i64 %e
+}
+
+; The sign_extend_inreg is needed for the add, so the shift should reuse it.
+define i64 @lshr_by_multiple_use_sext_inreg_complement(i64 %x, i32 signext %y) {
+; RV32I-LABEL: lshr_by_multiple_use_sext_inreg_complement:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    li a3, 63
+; RV32I-NEXT:    li a5, 31
+; RV32I-NEXT:    not a4, a2
+; RV32I-NEXT:    sub a6, a5, a2
+; RV32I-NEXT:    srai a7, a6, 31
+; RV32I-NEXT:    srl a5, a1, a4
+; RV32I-NEXT:    sub a3, a3, a2
+; RV32I-NEXT:    and a2, a7, a5
+; RV32I-NEXT:    bgez a6, .LBB14_2
+; RV32I-NEXT:  # %bb.1:
+; RV32I-NEXT:    not a5, a3
+; RV32I-NEXT:    slli a1, a1, 1
+; RV32I-NEXT:    srl a0, a0, a4
+; RV32I-NEXT:    sll a5, a1, a5
+; RV32I-NEXT:    or a5, a0, a5
+; RV32I-NEXT:  .LBB14_2:
+; RV32I-NEXT:    add a0, a5, a3
+; RV32I-NEXT:    sltu a1, a0, a5
+; RV32I-NEXT:    add a1, a2, a1
+; RV32I-NEXT:    ret
+;
+; RV64I-LABEL: lshr_by_multiple_use_sext_inreg_complement:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    li a2, 63
+; RV64I-NEXT:    subw a2, a2, a1
+; RV64I-NEXT:    srl a0, a0, a2
+; RV64I-NEXT:    add a0, a0, a2
+; RV64I-NEXT:    ret
+  %a = sub nsw i32 63, %y
+  %b = zext nneg i32 %a to i64
+  %c = lshr i64 %x, %b
+  %d = add i64 %c, %b
+  ret i64 %d
+}

@@ -2022,3 +2022,41 @@ define i64 @maccsu_w00_ashr(i64 %acc, i32 %a, i32 %b) nounwind {
   %add = add i64 %acc, %mul
   ret i64 %add
 }
+
+; The shift amount is shared by a shift and a funnel shift.
+define i64 @shared_complemented_amount_fshl(i64 %x, i64 %y, i64 %z, i32 signext %amt) {
+; CHECK-LABEL: shared_complemented_amount_fshl:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    not a3, a3
+; CHECK-NEXT:    srl a0, a0, a3
+; CHECK-NEXT:    slx a1, a2, a3
+; CHECK-NEXT:    xor a0, a0, a1
+; CHECK-NEXT:    ret
+  %a = sub nsw i32 63, %amt
+  %b = zext nneg i32 %a to i64
+  %c = lshr i64 %x, %b
+  %d = call i64 @llvm.fshl.i64(i64 %y, i64 %z, i64 %b)
+  %e = xor i64 %c, %d
+  ret i64 %e
+}
+
+; The shift amount is shared by a shift and a packed shift.
+define <4 x i16> @shared_complemented_amount_packed_shift(i64 %x, <4 x i16> %y, i32 signext %amt, ptr %p) {
+; CHECK-LABEL: shared_complemented_amount_packed_shift:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    not a2, a2
+; CHECK-NEXT:    psll.hs a1, a1, a2
+; CHECK-NEXT:    srl a2, a0, a2
+; CHECK-NEXT:    mv a0, a1
+; CHECK-NEXT:    sd a2, 0(a3)
+; CHECK-NEXT:    ret
+  %a = sub nsw i32 63, %amt
+  %b = zext nneg i32 %a to i64
+  %c = lshr i64 %x, %b
+  store i64 %c, ptr %p
+  %t = trunc i64 %b to i16
+  %i = insertelement <4 x i16> poison, i16 %t, i64 0
+  %s = shufflevector <4 x i16> %i, <4 x i16> poison, <4 x i32> zeroinitializer
+  %d = shl <4 x i16> %y, %s
+  ret <4 x i16> %d
+}
