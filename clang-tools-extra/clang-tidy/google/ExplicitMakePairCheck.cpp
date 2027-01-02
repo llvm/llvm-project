@@ -50,11 +50,10 @@ void ExplicitMakePairCheck::check(const MatchFinder::MatchResult &Result) {
   // If types don't match, we suggest replacing with std::pair and explicit
   // template arguments. Otherwise just remove the template arguments from
   // make_pair.
-  const ASTContext &Context = *Result.Context;
-  if (!Context.hasSameUnqualifiedType(Arg0->getType(),
-                                      Call->getArg(0)->getType()) ||
-      !Context.hasSameUnqualifiedType(Arg1->getType(),
-                                      Call->getArg(1)->getType())) {
+  if (!ASTContext::hasSameUnqualifiedType(Arg0->getType(),
+                                          Call->getArg(0)->getType()) ||
+      !ASTContext::hasSameUnqualifiedType(Arg1->getType(),
+                                          Call->getArg(1)->getType())) {
     diag(Call->getBeginLoc(), "for C++11-compatibility, use pair directly")
         << FixItHint::CreateReplacement(
                SourceRange(DeclRef->getBeginLoc(), DeclRef->getLAngleLoc()),
