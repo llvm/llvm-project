@@ -17,6 +17,8 @@
 #include "mlir/IR/DialectImplementation.h"
 #include "llvm/Support/MathExtras.h"
 
+#include "CIROpDefinitions.h"
+
 //===-----------------------------------------------------------------===//
 // RecordMembers
 //===-----------------------------------------------------------------===//
@@ -56,6 +58,14 @@ parseDataMemberPath(mlir::AsmParser &parser,
 
 static void printDataMemberPath(mlir::AsmPrinter &p,
                                 mlir::DenseI32ArrayAttr memberPath);
+
+static mlir::ParseResult
+parseTlsGuardAndAddrSpace(mlir::AsmParser &parser, mlir::StringAttr &guardName,
+                          mlir::ptr::MemorySpaceAttrInterface &addrSpace);
+
+static void
+printTlsGuardAndAddrSpace(mlir::AsmPrinter &p, mlir::StringAttr guardName,
+                          mlir::ptr::MemorySpaceAttrInterface addrSpace);
 
 #define GET_ATTRDEF_CLASSES
 #include "clang/CIR/Dialect/IR/CIROpsAttributes.cpp.inc"
@@ -440,6 +450,44 @@ static void printDataMemberPath(AsmPrinter &p,
     p << "null";
   else
     p.printStrippedAttrOrType(memberPath);
+}
+
+//===----------------------------------------------------------------------===//
+// ThreadLocalGlobalWrapperInitAttr definitions
+//===----------------------------------------------------------------------===//
+
+static ParseResult
+parseTlsGuardAndAddrSpace(AsmParser &parser, mlir::StringAttr &guardName,
+                          mlir::ptr::MemorySpaceAttrInterface &addrSpace) {
+  if (parser.parseOptionalComma().failed())
+    return success();
+  if (parser.parseOptionalKeyword("addr_space").failed()) {
+    if (parser.parseAttribute(guardName))
+      return failure();
+    if (parser.parseOptionalComma().failed())
+      return success();
+    if (parser.parseKeyword("addr_space"))
+      return failure();
+  }
+  if (parser.parseEqual())
+    return failure();
+  llvm::SMLoc loc = parser.getCurrentLocation();
+  if (parseMemorySpace(parser, addrSpace))
+    return failure();
+  if (!addrSpace)
+    return parser.emitError(loc, "expected address space");
+  return success();
+}
+
+static void
+printTlsGuardAndAddrSpace(AsmPrinter &p, mlir::StringAttr guardName,
+                          mlir::ptr::MemorySpaceAttrInterface addrSpace) {
+  if (guardName)
+    p << ", " << guardName;
+  if (addrSpace) {
+    p << ", addr_space = ";
+    printMemorySpace(p, addrSpace);
+  }
 }
 
 //===----------------------------------------------------------------------===//
