@@ -192,6 +192,11 @@ static Value generateMaskCheck(OpBuilder &b, OpTy xferOp, Value iv) {
     return Value();
 
   Location loc = xferOp.getLoc();
+  // The loop index is already in range, so a prefix mask only needs a
+  // scalar comparison.
+  if (auto createMask = mask.getDefiningOp<vector::CreateMaskOp>())
+    return arith::CmpIOp::create(b, loc, arith::CmpIPredicate::slt, iv,
+                                 createMask.getMaskDimSizes().front());
   return vector::ExtractOp::create(b, loc, mask, iv);
 }
 

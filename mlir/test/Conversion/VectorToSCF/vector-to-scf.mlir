@@ -574,6 +574,25 @@ func.func @transfer_read_with_tensor(%arg: tensor<f32>) -> vector<1xf32> {
 
 // -----
 
+// CHECK-LABEL: @transfer_read_create_mask
+// CHECK-SAME: %[[COUNT:[a-zA-Z0-9]+]]: index
+// CHECK: scf.for %[[I:[a-zA-Z0-9]+]] =
+// CHECK-NEXT:   %[[ACTIVE:.*]] = arith.cmpi slt, %[[I]], %[[COUNT]] : index
+// CHECK-NEXT:   scf.if %[[ACTIVE]]
+func.func @transfer_read_create_mask(%src: memref<?xf32, strided<[?]>>,
+                                     %count: index) -> vector<[8]xf32> {
+  %c0 = arith.constant 0 : index
+  %pad = arith.constant 0.0 : f32
+  %mask = vector.create_mask %count : vector<[8]xi1>
+  %v = vector.mask %mask {
+    vector.transfer_read %src[%c0], %pad {in_bounds = [true]} :
+      memref<?xf32, strided<[?]>>, vector<[8]xf32>
+  } : vector<[8]xi1> -> vector<[8]xf32>
+  return %v : vector<[8]xf32>
+}
+
+// -----
+
 // CHECK-LABEL: transfer_write_scalable
 func.func @transfer_write_scalable(%arg0: memref<?xf32, strided<[?], offset: ?>>, %arg1: f32) {
   %0 = llvm.mlir.constant(0 : i32) : i32
