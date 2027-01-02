@@ -1761,6 +1761,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   represent in `size_t`. The `err_struct_too_large` check now scales the
   threshold to the target's `size_t` width instead of using a fixed
   threshold of `1 << 60` regardless of the target.
+- Fixed a crash when a struct or union was too large for its size in bits to be
+  represented, for example a `short` followed by a `char` array of 2^61 - 2
+  elements; such records are now diagnosed as too large when their definition
+  completes. (#GH63566, #GH36427, #GH116978)
 - Fixed a crash when generating fake uses for parameters of bodyless destructors with `-fextend-variable-liveness`.
 - Fixed a crash when filling in the ``TypeLoc`` for an ``AttributedType``
   that was inherited from a different declarator, for example when

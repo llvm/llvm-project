@@ -20274,6 +20274,126 @@ bool Sema::EntirelyFunctionPointers(const RecordDecl *Record) {
   return llvm::all_of(Record->decls(), IsFunctionPointerOrForwardDecl);
 }
 
+namespace {
+/// Upper bounds on the size and alignment of a type, computed without laying
+/// out any record.
+struct LayoutBounds {
+  CharUnits Size;
+  CharUnits Align;
+};
+using LayoutBoundsCache =
+    llvm::SmallDenseMap<const RecordDecl *, LayoutBounds, 8>;
+} // namespace
+
+static LayoutBounds getLayoutBounds(ASTContext &Context, QualType T,
+                                    CharUnits Limit, LayoutBoundsCache &Cache);
+
+/// The size saturates at \p Limit.
+static LayoutBounds getRecordLayoutBounds(ASTContext &Context,
+                                          const RecordDecl *RD, CharUnits Limit,
+                                          LayoutBoundsCache &Cache) {
+  RD = RD->getDefinition();
+  // An invalid record is never laid out; getTypeInfo gives it one char.
+  if (!RD || RD->isInvalidDecl())
+    return {CharUnits::One(), CharUnits::One()};
+  if (auto It = Cache.find(RD); It != Cache.end())
+    return It->second;
+
+  LayoutBounds B{CharUnits::Zero(),
+                 std::max(CharUnits::One(),
+                          Context.toCharUnitsFromBits(RD->getMaxAlignment()))};
+  // Padding before a member is less than its alignment; vtordisps and
+  // sanitizer padding add less than 16 bytes.
+  auto AddMember = [&](LayoutBounds M) {
+    CharUnits Occupied =
+        std::min(M.Size + M.Align + CharUnits::fromQuantity(16), Limit);
+    B.Size = RD->isUnion() ? std::max(B.Size, Occupied)
+                           : std::min(B.Size + Occupied, Limit);
+    B.Align = std::max(B.Align, M.Align);
+  };
+  if (const auto *CXXRD = dyn_cast<CXXRecordDecl>(RD))
+    for (const CXXBaseSpecifier &Base : CXXRD->bases())
+      AddMember(getRecordLayoutBounds(
+          Context, Base.getType()->getAsCXXRecordDecl(), Limit, Cache));
+  for (const FieldDecl *FD : RD->fields()) {
+    LayoutBounds M;
+    if (FD->isBitField()) {
+      // The width in chars plus one storage unit of the type.
+      uint64_t CharWidth = Context.getCharWidth();
+      M.Size = CharUnits::fromQuantity(
+                   (FD->getBitWidthValue() + CharWidth - 1) / CharWidth) +
+               Context.getTypeSizeInChars(FD->getType());
+      M.Align = Context.getTypeAlignInChars(FD->getType());
+    } else {
+      M = getLayoutBounds(Context, FD->getType(), Limit, Cache);
+    }
+    M.Align =
+        std::max(M.Align, Context.toCharUnitsFromBits(FD->getMaxAlignment()));
+    AddMember(M);
+  }
+  // Tail padding, the vfptr and vbptr of the Microsoft ABI and moving members
+  // off empty subobjects each add at most the alignment, plus a few pointers.
+  B.Size = std::min(B.Size + B.Align * 5 + CharUnits::fromQuantity(32), Limit);
+  Cache[RD] = B;
+  return B;
+}
+
+static LayoutBounds getLayoutBounds(ASTContext &Context, QualType T,
+                                    CharUnits Limit, LayoutBoundsCache &Cache) {
+  // A typedef's aligned attribute applies to the type it names.
+  CharUnits TypedefAlign = CharUnits::One();
+  for (const auto *TT = T->getAs<TypedefType>(); TT;
+       TT = TT->desugar()->getAs<TypedefType>())
+    TypedefAlign =
+        std::max(TypedefAlign,
+                 Context.toCharUnitsFromBits(TT->getDecl()->getMaxAlignment()));
+
+  LayoutBounds B;
+  const Type *Ty = T.getCanonicalType().getTypePtr();
+  if (const auto *RT = dyn_cast<RecordType>(Ty)) {
+    B = getRecordLayoutBounds(Context, RT->getDecl(), Limit, Cache);
+  } else if (const auto *AT = dyn_cast<ArrayType>(Ty)) {
+    B = getLayoutBounds(Context, AT->getElementType(), Limit, Cache);
+    uint64_t N = 0;
+    if (const auto *CAT = dyn_cast<ConstantArrayType>(AT))
+      N = CAT->getZExtSize();
+    if (N == 0 || B.Size.isZero())
+      B.Size = CharUnits::Zero();
+    else if (N >
+             static_cast<uint64_t>(Limit.getQuantity() / B.Size.getQuantity()))
+      B.Size = Limit;
+    else
+      B.Size = B.Size * static_cast<int64_t>(N);
+  } else if (const auto *AT = dyn_cast<AtomicType>(Ty)) {
+    // Atomic types up to the promotion width are padded and aligned to it.
+    B = getLayoutBounds(Context, AT->getValueType(), Limit, Cache);
+    CharUnits PromoteWidth = Context.toCharUnitsFromBits(
+        Context.getTargetInfo().getMaxAtomicPromoteWidth());
+    B.Size = std::min(B.Size + PromoteWidth, Limit);
+    B.Align = std::max(B.Align, PromoteWidth);
+  } else {
+    // No other type contains a record, so this does not lay one out.
+    TypeInfoChars TI = Context.getTypeInfoInChars(Ty);
+    B = {TI.Width, TI.Align};
+  }
+  B.Align = std::max(B.Align, TypedefAlign);
+  return B;
+}
+
+/// Lay out a record that might reach ASTContext::getMaxRecordSize() as soon as
+/// its definition is complete: record layout is lazy, and IRGen does not
+/// recover from the err_struct_too_large it would otherwise trigger when it
+/// requests the layout. Other records keep their lazy layout.
+static void checkRecordSizeLimit(ASTContext &Context,
+                                 const RecordDecl *Record) {
+  if (Record->isInvalidDecl() || Record->isDependentType())
+    return;
+  CharUnits Limit = Context.getMaxRecordSize();
+  LayoutBoundsCache Cache;
+  if (getRecordLayoutBounds(Context, Record, Limit, Cache).Size >= Limit)
+    (void)Context.getASTRecordLayout(Record);
+}
+
 void Sema::ActOnFields(Scope *S, SourceLocation RecLoc, Decl *EnclosingDecl,
                        ArrayRef<Decl *> Fields, SourceLocation LBrac,
                        SourceLocation RBrac,
@@ -20667,6 +20787,8 @@ void Sema::ActOnFields(Scope *S, SourceLocation RecLoc, Decl *EnclosingDecl,
                                            IA->getRange(), IA->getBestCase(),
                                            IA->getInheritanceModel());
     }
+
+    checkRecordSizeLimit(Context, Record);
 
     // Check if the structure/union declaration is a type that can have zero
     // size in C. For C this is a language extension, for C++ it may cause

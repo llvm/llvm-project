@@ -1,5 +1,5 @@
-// RUN: %clang_cc1 -fsyntax-only -verify=bit64 %s -triple x86_64-linux-gnu
-// RUN: %clang_cc1 -fsyntax-only -verify=bit32 %s -triple armv7-unknown-linux-gnueabi
+// RUN: %clang_cc1 -fsyntax-only -verify=expected,bit64 %s -triple x86_64-linux-gnu
+// RUN: %clang_cc1 -fsyntax-only -verify=expected,bit32 %s -triple armv7-unknown-linux-gnueabi
 
 struct a { // bit64-error {{structure 'a' is too large, which exceeds maximum allowed size of 1152921504606846976 bytes}}
   char x[1ull<<60]; // bit32-error {{array is too large}}
@@ -21,3 +21,65 @@ struct b { // bit32-error {{structure 'b' is too large, which exceeds maximum al
 
 long long y() { return __builtin_offsetof(b, c2[0]); }
 
+// GH63566: the size in bits does not fit in 64 bits. Diagnosed at the
+// definition, before anything asks for the layout.
+struct c { // bit64-error {{structure 'c' is too large, which exceeds maximum allowed size of 1152921504606846976 bytes}}
+  short a;
+  char b[~(__SIZE_TYPE__)0 / __CHAR_BIT__ - 1];
+};
+c *pc;
+
+#if __SIZEOF_SIZE_T__ == 8
+constexpr unsigned long long MaxSize = 1ull << 60;
+#else
+constexpr unsigned long long MaxSize = 1ull << 32;
+#endif
+
+// Reaches the limit only through the alignment round-up.
+union d { // expected-error {{structure 'd' is too large}}
+  char x[MaxSize - 1];
+  long double y;
+};
+
+struct e1 { char x[MaxSize / 2]; };
+struct e2 { char x[MaxSize / 2]; };
+struct e : e1, e2 {}; // expected-error {{structure 'e' is too large}}
+
+struct f : virtual e1 { // expected-error {{structure 'f' is too large}}
+  char y[MaxSize / 2];
+};
+
+template <unsigned long long N> struct h { // expected-error {{structure 'h' is too large}}
+  char x[N];
+  char y[N];
+};
+long long zh() { return sizeof(h<MaxSize / 2>); }
+
+// Just below the limit.
+struct i {
+  char x[MaxSize - 32];
+  long double y;
+};
+static_assert(sizeof(i) == MaxSize - 32 + sizeof(long double), "");
+
+union j {
+  char x[MaxSize - 17];
+  long double y;
+};
+static_assert(sizeof(j) == MaxSize - 16, "");
+
+struct k {
+  char x[MaxSize / 4];
+  char y[MaxSize / 4];
+  int z;
+};
+static_assert(sizeof(k) == MaxSize / 2 + 4, "");
+
+#if __has_cpp_attribute(no_unique_address)
+struct Empty {};
+struct l {
+  [[no_unique_address]] Empty e;
+  char x[MaxSize - 1];
+};
+static_assert(sizeof(l) == MaxSize - 1, "");
+#endif
