@@ -1178,8 +1178,8 @@ def AssertCapabilityDocs : Documentation {
   let Category = DocCatFunction;
   let Heading = "assert_capability, assert_shared_capability";
   let Content = [{
-Marks a function that dynamically tests whether a capability is held, and halts
-the program if it is not held.
+Marks a function or Objective-C method that dynamically tests whether a
+capability is held, and halts the program if it is not held.
   }];
 }
 
@@ -1187,7 +1187,7 @@ def AcquireCapabilityDocs : Documentation {
   let Category = DocCatFunction;
   let Heading = "acquire_capability, acquire_shared_capability";
   let Content = [{
-Marks a function as acquiring a capability.
+Marks a function or Objective-C method as acquiring a capability.
   }];
 }
 
@@ -1195,10 +1195,10 @@ def TryAcquireCapabilityDocs : Documentation {
   let Category = DocCatFunction;
   let Heading = "try_acquire_capability, try_acquire_shared_capability";
   let Content = [{
-Marks a function that attempts to acquire a capability. This function may fail to
-actually acquire the capability; they accept a Boolean value determining
-whether acquiring the capability means success (true), or failing to acquire
-the capability means success (false).
+Marks a function or Objective-C method that attempts to acquire a capability.
+This function or method may fail to actually acquire the capability; they accept
+a Boolean value determining whether acquiring the capability means success
+(true), or failing to acquire the capability means success (false).
   }];
 }
 
@@ -1206,7 +1206,7 @@ def ReleaseCapabilityDocs : Documentation {
   let Category = DocCatFunction;
   let Heading = "release_capability, release_shared_capability";
   let Content = [{
-Marks a function as releasing a capability.
+Marks a function or Objective-C method as releasing a capability.
   }];
 }
 
