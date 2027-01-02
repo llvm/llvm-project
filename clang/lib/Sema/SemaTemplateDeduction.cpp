@@ -6806,10 +6806,15 @@ bool Sema::isTemplateTemplateParameterAtLeastAsSpecializedAs(
   //   be inverted between Ps and As. On non-deduced context, matching needs to
   //   happen both ways, according to [temp.arg.template]p3, but this is
   //   currently implemented as a special case elsewhere.
+  // The inversion only serves to order two template template parameters. If A
+  // is an actual template, all that matters is whether it is a valid argument
+  // for P, so the regular matching rules apply.
+  bool InvertPackMatching =
+      PartialOrdering && isa<TemplateTemplateParmDecl>(AArg);
   switch (::DeduceTemplateArguments(
       *this, A, AArgs, PArgs, Info, Deduced,
       /*NumberOfArgumentsMustMatch=*/false, /*PartialOrdering=*/true,
-      PartialOrdering ? PackFold::ArgumentToParameter : PackFold::Both,
+      InvertPackMatching ? PackFold::ArgumentToParameter : PackFold::Both,
       /*HasDeducedAnyParam=*/nullptr)) {
   case clang::TemplateDeductionResult::Success:
     if (StrictPackMatch && Info.hasStrictPackMatch())
