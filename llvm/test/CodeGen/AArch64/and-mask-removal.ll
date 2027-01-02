@@ -578,3 +578,22 @@ entry:
   %b = and i64 %a, u0x7fffffff
   ret i64 %b
 }
+
+define i64 @f(ptr %p, i64 %a, i64 %b) {
+; CHECK-LABEL: f:
+; CHECK:       ; %bb.0: ; %entry
+; CHECK-NEXT:    ldrb w8, [x0]
+; CHECK-NEXT:    sub x8, x8, #1
+; CHECK-NEXT:    and x8, x8, #0xffffffff000000ff
+; CHECK-NEXT:    cmn x8, #2
+; CHECK-NEXT:    csel x0, x1, x2, gt
+; CHECK-NEXT:    ret
+entry:
+  %0 = load i8, ptr %p, align 1
+  %conv = zext i8 %0 to i64
+  %sub = add nsw i64 %conv, -1
+  %and = and i64 %sub, -4294967041
+  %cmp = icmp sgt i64 %and, -2
+  %cond = select i1 %cmp, i64 %a, i64 %b
+  ret i64 %cond
+}
