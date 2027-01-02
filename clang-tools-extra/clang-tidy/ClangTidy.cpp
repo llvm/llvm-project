@@ -456,6 +456,30 @@ private:
   llvm::StringMap<size_t> SarifRuleIdx;
 };
 
+#if CLANG_TIDY_ENABLE_STATIC_ANALYZER
+/// Records the time spent in the static analyzer as a single profile entry.
+///
+/// Must run after the consumer of the MatchFinder, which overwrites \p Records.
+class ProfiledAnalysisConsumer : public MultiplexConsumer {
+public:
+  ProfiledAnalysisConsumer(std::unique_ptr<ASTConsumer> Consumer,
+                           llvm::StringMap<llvm::TimeRecord> &Records)
+      : MultiplexConsumer(std::move(Consumer)), Records(Records) {}
+
+  void HandleTranslationUnit(ASTContext &Ctx) override {
+    const llvm::TimeRecord Start =
+        llvm::TimeRecord::getCurrentTime(/*Start=*/true);
+    MultiplexConsumer::HandleTranslationUnit(Ctx);
+    Records["clang-static-analyzer"] +=
+        llvm::TimeRecord::getCurrentTime(/*Start=*/false) - Start;
+  }
+
+private:
+  llvm::StringMap<llvm::TimeRecord> &Records;
+  void anchor() override {}
+};
+#endif // CLANG_TIDY_ENABLE_STATIC_ANALYZER
+
 class ClangTidyASTConsumer : public MultiplexConsumer {
 public:
   ClangTidyASTConsumer(std::vector<std::unique_ptr<ASTConsumer>> Consumers,
@@ -613,7 +637,11 @@ ClangTidyASTConsumerFactory::createASTConsumer(CompilerInstance &Compiler,
         ento::CreateAnalysisConsumer(Compiler);
     AnalysisConsumer->AddDiagnosticConsumer(
         std::make_unique<AnalyzerDiagnosticConsumer>(Context));
-    Consumers.push_back(std::move(AnalysisConsumer));
+    if (Profiling)
+      Consumers.push_back(std::make_unique<ProfiledAnalysisConsumer>(
+          std::move(AnalysisConsumer), Profiling->Records));
+    else
+      Consumers.push_back(std::move(AnalysisConsumer));
   }
 #endif // CLANG_TIDY_ENABLE_STATIC_ANALYZER
   return std::make_unique<ClangTidyASTConsumer>(
