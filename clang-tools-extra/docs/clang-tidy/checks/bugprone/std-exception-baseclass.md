@@ -3,8 +3,9 @@
 
 # bugprone-std-exception-baseclass
 
-Ensure that every value that in a `throw` expression is an instance of
-`std::exception`.
+Checks that thrown values derive from `std::exception`. The check skips
+throws in `consteval` functions and in the constant-evaluation branch of
+`if consteval` or a direct test of `std::is_constant_evaluated()`.
 
 Deriving all exceptions from `std::exception` allows callers to catch
 all exceptions with a single catch block and provides access to the
