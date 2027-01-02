@@ -1469,7 +1469,7 @@ TYPED_TEST(BitVectorTest, DenseSet) {
   I = Set.insert(C);
   EXPECT_EQ(true, I.second);
 
-  // Occupancy lives in the used-bit array rather than a sentinel key stored in
+  // Occupancy lives in the used array rather than a sentinel key stored in
   // a bucket, so a value equal to the Empty/Tombstone key can be inserted like
   // any other.
   TypeParam D;

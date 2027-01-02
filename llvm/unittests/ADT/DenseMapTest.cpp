@@ -850,6 +850,15 @@ struct ContiguousDenseMapInfo {
   }
 };
 
+TEST(DenseMapCustomTest, LastBucketUsed) {
+  // Incrementing the iterator of the last bucket reads past the used buckets.
+  DenseMap<unsigned, unsigned, ContiguousDenseMapInfo> Map(40);
+  Map[63] = 1;
+  DenseMap<unsigned, unsigned, ContiguousDenseMapInfo> Copy = Map;
+  EXPECT_EQ(1, std::distance(Map.begin(), Map.end()));
+  EXPECT_EQ(1, std::distance(Copy.begin(), Copy.end()));
+}
+
 // Test that filling a small dense map with exactly the number of elements in
 // the map grows to have enough space for an empty bucket.
 TEST(DenseMapCustomTest, SmallDenseMapGrowTest) {
@@ -1070,9 +1079,8 @@ TEST(DenseMapCustomTest, PairPrinting) {
 
 TEST(DenseMapCustomTest, InitSize) {
   constexpr unsigned ElemSize = sizeof(std::pair<int *, int>);
-  // getMemorySize() counts the bucket array plus the packed used-bit array: one
-  // uint32 word per 32 buckets (a single word covers all counts used here).
-  constexpr unsigned UsedSize = sizeof(uint32_t);
+  // getMemorySize() counts the bucket array plus the used array: one byte per
+  // bucket and 8 bytes of padding.
 
   {
     DenseMap<int *, int> Map;
@@ -1084,62 +1092,61 @@ TEST(DenseMapCustomTest, InitSize) {
   }
   {
     DenseMap<int *, int> Map(1);
-    EXPECT_EQ(ElemSize * 4U + UsedSize, Map.getMemorySize());
+    EXPECT_EQ((ElemSize + 1) * 4U + 8U, Map.getMemorySize());
   }
   {
     DenseMap<int *, int> Map(2);
-    EXPECT_EQ(ElemSize * 4U + UsedSize, Map.getMemorySize());
+    EXPECT_EQ((ElemSize + 1) * 4U + 8U, Map.getMemorySize());
   }
   {
     DenseMap<int *, int> Map(3);
-    EXPECT_EQ(ElemSize * 8U + UsedSize, Map.getMemorySize());
+    EXPECT_EQ((ElemSize + 1) * 8U + 8U, Map.getMemorySize());
   }
   {
     int A, B;
     DenseMap<int *, int> Map = {{&A, 1}, {&B, 2}};
-    EXPECT_EQ(ElemSize * 4U + UsedSize, Map.getMemorySize());
+    EXPECT_EQ((ElemSize + 1) * 4U + 8U, Map.getMemorySize());
   }
   {
     int A, B, C;
     DenseMap<int *, int> Map = {{&A, 1}, {&B, 2}, {&C, 3}};
-    EXPECT_EQ(ElemSize * 8U + UsedSize, Map.getMemorySize());
+    EXPECT_EQ((ElemSize + 1) * 8U + 8U, Map.getMemorySize());
   }
 }
 
 TEST(SmallDenseMapCustomTest, InitSize) {
   constexpr unsigned ElemSize = sizeof(std::pair<int *, int>);
-  // getMemorySize() counts the bucket array plus the packed used-bit array: one
-  // uint32 word per 32 buckets (a single word covers all counts used here).
-  constexpr unsigned UsedSize = sizeof(uint32_t);
+  // getMemorySize() counts the bucket array plus the used array: one byte per
+  // bucket and 8 bytes of padding.
   {
     SmallDenseMap<int *, int> Map;
-    EXPECT_EQ(ElemSize * 4U + UsedSize, Map.getMemorySize());
+    EXPECT_EQ((ElemSize + 1) * 4U + 8U, Map.getMemorySize());
   }
   {
     SmallDenseMap<int *, int> Map(0);
-    EXPECT_EQ(ElemSize * 4U + UsedSize, Map.getMemorySize());
+    EXPECT_EQ((ElemSize + 1) * 4U + 8U, Map.getMemorySize());
   }
   {
     SmallDenseMap<int *, int> Map(1);
-    EXPECT_EQ(ElemSize * 4U + UsedSize, Map.getMemorySize());
+    EXPECT_EQ((ElemSize + 1) * 4U + 8U, Map.getMemorySize());
   }
   {
     SmallDenseMap<int *, int> Map(2);
-    EXPECT_EQ(ElemSize * 4U + UsedSize, Map.getMemorySize());
+    EXPECT_EQ((ElemSize + 1) * 4U + 8U, Map.getMemorySize());
   }
   {
     SmallDenseMap<int *, int> Map(3);
-    EXPECT_EQ(ElemSize * 8U + UsedSize, Map.getMemorySize());
+    EXPECT_EQ((ElemSize + 1) * 8U + 8U, Map.getMemorySize());
   }
   {
     int A, B;
     SmallDenseMap<int *, int> Map = {{&A, 1}, {&B, 2}};
-    EXPECT_EQ(ElemSize * 4U + UsedSize, Map.getMemorySize());
+    EXPECT_EQ((ElemSize + 1) * 4U + 8U, Map.getMemorySize());
   }
   {
     int A, B, C;
     SmallDenseMap<int *, int> Map = {{&A, 1}, {&B, 2}, {&C, 3}};
-    EXPECT_EQ(ElemSize * 8U + UsedSize, Map.getMemorySize());
+    EXPECT_EQ((ElemSize + 1) * 8U + 8U, Map.getMemorySize());
   }
 }
 
