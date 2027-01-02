@@ -1616,6 +1616,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   parameters use pack-indexed template template parameters (`TT...[N]<int>`)
   with different template parameter lists. (#GH228870)
 
+- Fixed a regression where a partial specialization was rejected as not more
+  specialized than the primary template when a template argument and the
+  corresponding template template parameter differed only in a parameter pack.
+  (#GH258322)
+
 - Fixed a use-after-free when parsing a non-type template parameter with a
   constrained placeholder type (such as `C auto`) whose default argument
   contains a lambda. (#GH230539)

@@ -473,6 +473,57 @@ namespace partial {
 
 } // namespace partial
 
+namespace GH258322 {
+  template<class> struct A;
+  template<class...> struct B;
+  template<class, class...> struct C;
+
+  namespace nttp_pack {
+    template<template<class, auto...> class, class> struct S;
+    template<class T> struct S<A, T> {};
+    template struct S<A, int>;
+  } // namespace nttp_pack
+  namespace type_pack {
+    template<template<class, class...> class, class> struct S;
+    template<class T> struct S<A, T> {};
+    template struct S<A, int>;
+  } // namespace type_pack
+  namespace template_pack {
+    template<template<class, template<class> class...> class, class> struct S;
+    template<class T> struct S<A, T> {};
+    template struct S<A, int>;
+  } // namespace template_pack
+  namespace variable {
+    template<template<class, auto...> class, class> constexpr int V = 0;
+    template<class T> constexpr int V<A, T> = 1;
+    static_assert(V<A, int> == 1);
+  } // namespace variable
+  namespace pack_in_argument {
+    template<template<class> class, class> struct S;
+    template<class T> struct S<B, T> {};
+    template<class T> struct S<C, T> {};
+    template struct S<B, int>;
+    template struct S<C, int>;
+  } // namespace pack_in_argument
+  namespace order {
+    template<template<class, auto...> class, class> constexpr int V = 0;
+    template<template<class, auto...> class TT, class T> constexpr int V<TT, T*> = 1;
+    template<class T> constexpr int V<A, T*> = 2;
+    static_assert(V<A, int> == 0);
+    static_assert(V<A, int*> == 2);
+    template<class, auto...> struct D;
+    static_assert(V<D, int*> == 1);
+  } // namespace order
+  namespace mismatch {
+    template<class> struct A; // expected-note {{template is declared here}}
+    template<template<class, class, auto...> class, class> struct S;
+    // expected-note@-1 {{previous template template parameter is here}}
+    template<class T> struct S<A, T> {};
+    // expected-error@-1 {{too many template arguments for class template 'A'}}
+    // expected-note@-2 {{template template argument has different template parameters than its corresponding template template parameter}}
+  } // namespace mismatch
+} // namespace GH258322
+
 namespace regression1 {
   template <typename T, typename Y> struct map {};
   template <typename T> class foo {};
