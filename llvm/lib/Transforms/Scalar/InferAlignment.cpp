@@ -158,7 +158,19 @@ bool inferAlignment(Function &F, AssumptionCache &AC, DominatorTree &DT) {
   ScopedHT BestBasePointerAligns;
   auto InferFromBasePointer = [&](Value *PtrOp, Align LoadStoreAlign) {
     APInt OffsetFromBase(DL.getIndexTypeSizeInBits(PtrOp->getType()), 0);
-    PtrOp = PtrOp->stripAndAccumulateConstantOffsets(DL, OffsetFromBase, true);
+    // Do not propagate alignment across addrspacecast boundaries.
+    SmallPtrSet<const Value *, 4> Visited;
+    while (Visited.insert(PtrOp).second) {
+      if (auto *GEP = dyn_cast<GEPOperator>(PtrOp)) {
+        if (!GEP->accumulateConstantOffset(DL, OffsetFromBase))
+          break;
+        PtrOp = GEP->getPointerOperand();
+      } else if (auto *BC = dyn_cast<BitCastOperator>(PtrOp)) {
+        PtrOp = BC->getOperand(0);
+      } else {
+        break;
+      }
+    }
     // Derive the base pointer alignment from the load/store alignment
     // and the offset from the base pointer.
     Align BasePointerAlign =
