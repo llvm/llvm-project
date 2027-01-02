@@ -139,6 +139,11 @@ libc_math_function(
 )
 
 libc_math_function(
+    name = "atan2bf16",
+    additional_deps = ["//libc/src/__support/math:atan2bf16"],
+)
+
+libc_math_function(
     name = "atan2f",
     additional_deps = ["//libc/src/__support/math:atan2f"],
 )

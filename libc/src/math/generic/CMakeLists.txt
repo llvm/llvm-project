@@ -4304,6 +4304,16 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
+  atan2bf16
+  SRCS
+    atan2bf16.cpp
+  HDRS
+    ../atan2bf16.h
+  DEPENDS
+    libc.src.__support.math.atan2bf16
+)
+
+add_entrypoint_object(
   atan2f
   SRCS
     atan2f.cpp

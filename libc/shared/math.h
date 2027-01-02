@@ -31,6 +31,7 @@
 #include "math/asinpif16.h"
 #include "math/atan.h"
 #include "math/atan2.h"
+#include "math/atan2bf16.h"
 #include "math/atan2f.h"
 #include "math/atan2f128.h"
 #include "math/atan2f16.h"
