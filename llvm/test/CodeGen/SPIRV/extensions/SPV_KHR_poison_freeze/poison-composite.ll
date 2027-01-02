@@ -20,6 +20,21 @@
 ; CHECK-DAG: %[[#PARTIAL:]] = OpConstantComposite %[[#INNER]] %[[#C1]] %[[#PI]]
 ; CHECK-DAG: %[[#NESTMIX:]] = OpConstantComposite %[[#NEST]] %[[#PARTIAL]] %[[#PINNER]]
 
+; A poison initializer is a composite of poison leaves, not a bare OpPoisonKHR.
+; CHECK-DAG: %[[#F32:]] = OpTypeFloat 32
+; CHECK-DAG: %[[#ST:]] = OpTypeStruct %[[#INNER]] %[[#F32]]
+; CHECK-DAG: %[[#PF:]] = OpPoisonKHR %[[#F32]]
+; CHECK-DAG: %[[#ARRINIT:]] = OpConstantComposite %[[#ARR]] %[[#PI]] %[[#PI]] %[[#PI]] %[[#PI]]
+; CHECK-DAG: %[[#STINIT:]] = OpConstantComposite %[[#ST]] %[[#PINNER]] %[[#PF]]
+; CHECK-DAG: OpVariable %[[#]] UniformConstant %[[#ARRINIT]]
+; CHECK-DAG: OpVariable %[[#]] UniformConstant %[[#STINIT]]
+
+; A poison array too long for one OpConstantComposite becomes OpConstantNull.
+; CHECK-DAG: %[[#CLONG:]] = OpConstant %[[#I32]] 65533
+; CHECK-DAG: %[[#LONG:]] = OpTypeArray %[[#]] %[[#CLONG]]
+; CHECK-DAG: %[[#LONGINIT:]] = OpConstantNull %[[#LONG]]
+; CHECK-DAG: OpVariable %[[#]] UniformConstant %[[#LONGINIT]]
+
 ; CHECK: OpFunction
 ; CHECK: OpStore %[[#]] %[[#MIX]]
 
@@ -28,8 +43,12 @@
 
 %arr = type [4 x i32]
 %nest = type [2 x [2 x i32]]
+%st = type { [2 x i32], float }
 
 @g_partial = global %arr [i32 1, i32 poison, i32 3, i32 4]
+@g_poison_arr = addrspace(2) constant %arr poison
+@g_poison_struct = addrspace(2) constant %st poison
+@g_poison_long = addrspace(2) constant [65533 x i8] poison
 
 define void @poison_partial_composite(ptr %dst) {
   store %arr [i32 1, i32 poison, i32 3, i32 4], ptr %dst
