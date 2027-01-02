@@ -175,7 +175,7 @@ XtensaTargetLowering::XtensaTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::ROTR, MVT::i32, Expand);
   setOperationAction(ISD::CTPOP, MVT::i32, Custom);
   setOperationAction(ISD::CTTZ, MVT::i32, Expand);
-  setOperationAction(ISD::CTLZ, MVT::i32, Expand);
+  setOperationAction(ISD::CTLZ, MVT::i32, Subtarget.hasNSA() ? Legal : Expand);
   setOperationAction(ISD::CTTZ_ZERO_POISON, MVT::i32, Expand);
   setOperationAction(ISD::CTLZ_ZERO_POISON, MVT::i32, Expand);
 
@@ -293,6 +293,10 @@ TargetLowering::FPImmAction
 XtensaTargetLowering::getFPImmAction(const APFloat &Imm, EVT VT,
                                      bool ForCodeSize) const {
   return FPImmAction::ConstantPool;
+}
+
+bool XtensaTargetLowering::isCheapToSpeculateCtlz(Type *Ty) const {
+  return Subtarget.hasNSA();
 }
 
 //===----------------------------------------------------------------------===//
