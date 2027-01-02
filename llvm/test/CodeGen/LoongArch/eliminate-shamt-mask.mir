@@ -100,6 +100,28 @@ body:             |
     PseudoRET
 ...
 ---
+name:            sll_redundant_mask_bstrpick
+body:             |
+  bb.0:
+    liveins: $r4, $r5
+
+    ; CHECK-LABEL: name: sll_redundant_mask_bstrpick
+    ; CHECK: liveins: $r4, $r5
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr = COPY $r5
+    ; CHECK-NEXT: [[BSTRPICK_W:%[0-9]+]]:gpr = BSTRPICK_W [[COPY]], 15, 0
+    ; CHECK-NEXT: [[SLL_W:%[0-9]+]]:gpr = SLL_W [[COPY1]], [[BSTRPICK_W]]
+    ; CHECK-NEXT: $r4 = COPY [[SLL_W]]
+    ; CHECK-NEXT: PseudoRET
+    %0:gpr = COPY $r4
+    %1:gpr = COPY $r5
+    %2:gpr = BSTRPICK_W %0, 15, 0
+    %3:gpr = SLL_W %1, %2
+    $r4 = COPY %3
+    PseudoRET
+...
+---
 name:            sll_non_redundant_mask
 body:             |
   bb.0:
@@ -140,6 +162,28 @@ body:             |
     %1:gpr = COPY $r5
     %2:gpr = ANDI %0, 31
     %3:gpr = SLL_D %1, %2
+    $r4 = COPY %3
+    PseudoRET
+...
+---
+name:            sll_non_redundant_mask_bstrpick
+body:             |
+  bb.0:
+    liveins: $r4, $r5
+
+    ; CHECK-LABEL: name: sll_non_redundant_mask_bstrpick
+    ; CHECK: liveins: $r4, $r5
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr = COPY $r5
+    ; CHECK-NEXT: [[BSTRPICK_W:%[0-9]+]]:gpr = BSTRPICK_W [[COPY]], 3, 0
+    ; CHECK-NEXT: [[SLL_W:%[0-9]+]]:gpr = SLL_W [[COPY1]], [[BSTRPICK_W]]
+    ; CHECK-NEXT: $r4 = COPY [[SLL_W]]
+    ; CHECK-NEXT: PseudoRET
+    %0:gpr = COPY $r4
+    %1:gpr = COPY $r5
+    %2:gpr = BSTRPICK_W %0, 3, 0
+    %3:gpr = SLL_W %1, %2
     $r4 = COPY %3
     PseudoRET
 ...
