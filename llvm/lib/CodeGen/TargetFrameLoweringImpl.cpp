@@ -81,6 +81,7 @@ bool TargetFrameLowering::needsFrameIndexResolution(
 void TargetFrameLowering::getCalleeSaves(const MachineFunction &MF,
                                          BitVector &CalleeSaves) const {
   const TargetRegisterInfo &TRI = *MF.getSubtarget().getRegisterInfo();
+  CalleeSaves.clear();
   CalleeSaves.resize(TRI.getNumRegs());
 
   const MachineFrameInfo &MFI = MF.getFrameInfo();

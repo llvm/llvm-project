@@ -3724,9 +3724,7 @@ bool InstrRefBasedLDV::ExtendRanges(MachineFunction &MF,
                                     bool ShouldEmitDebugEntryValues,
                                     unsigned InputBBLimit,
                                     unsigned InputDbgValLimit) {
-  // No subprogram means this function contains no debuginfo.
-  if (!MF.getFunction().getSubprogram())
-    return false;
+  assert(MF.getFunction().getSubprogram() && "Expected subprogram");
 
   LLVM_DEBUG(dbgs() << "\nDebug Range Extension\n");
 
