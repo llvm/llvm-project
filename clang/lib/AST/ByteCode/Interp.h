@@ -4103,11 +4103,7 @@ inline bool BitCastPrim(InterpState &S, CodePtr OpPC, bool TargetIsUCharOrByte,
         << /*IsToType=*/true << /*IsReference=*/false << 2 /*MemberPointer*/;
     return false;
   } else {
-
-    size_t BuffSize = ResultBitWidth / 8;
-    llvm::SmallVector<std::byte> Buff(BuffSize);
     bool HasIndeterminateBits = false;
-
     Bits FullBitWidth(ResultBitWidth);
 
     // FIXME: Since we support bitcasts of bitfields, we should also support
@@ -4122,7 +4118,9 @@ inline bool BitCastPrim(InterpState &S, CodePtr OpPC, bool TargetIsUCharOrByte,
       BitWidth = Bits(llvm::APFloatBase::getSizeInBits(*Sem));
     }
 
-    if (!DoBitCast(S, OpPC, FromPtr, Buff.data(), BitWidth, FullBitWidth,
+    size_t BuffSize = ResultBitWidth / 8;
+    llvm::SmallVector<std::byte> Buff(BuffSize);
+    if (!DoBitCast(S, OpPC, FromPtr, Buff, BitWidth, FullBitWidth,
                    HasIndeterminateBits))
       return false;
 

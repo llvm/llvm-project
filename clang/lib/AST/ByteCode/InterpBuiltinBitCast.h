@@ -25,8 +25,8 @@ inline static void swapBytes(std::byte *M, size_t N) {
 }
 
 bool DoBitCast(InterpState &S, CodePtr OpPC, const Pointer &Ptr,
-               std::byte *Buff, Bits BitWidth, Bits FullBitWidth,
-               bool &HasIndeterminateBits);
+               llvm::SmallVector<std::byte> &Buff, Bits BitWidth,
+               Bits FullBitWidth, bool &HasIndeterminateBits);
 bool DoBitCastPtr(InterpState &S, CodePtr OpPC, const Pointer &FromPtr,
                   Pointer &ToPtr);
 bool DoBitCastPtr(InterpState &S, CodePtr OpPC, const Pointer &FromPtr,

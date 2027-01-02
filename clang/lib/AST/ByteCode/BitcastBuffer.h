@@ -79,6 +79,9 @@ struct BitRange {
 /// Track what bits have been initialized to known values and which ones
 /// have indeterminate value.
 struct BitcastBuffer {
+  // Whether we use the fast-path for full-byte values. Disable this
+  // for testing.
+  static constexpr bool FastPathEnabled = true;
   Bits FinalBitSize;
   std::unique_ptr<std::byte[]> Data;
   llvm::SmallVector<BitRange> InitializedBits;
@@ -87,6 +90,20 @@ struct BitcastBuffer {
     assert(FinalBitSize.isFullByte());
     unsigned ByteSize = FinalBitSize.roundToBytes();
     Data = std::make_unique<std::byte[]>(ByteSize);
+  }
+
+  /// Whether we can fast-path the given offset and bitwidth combination.
+  bool canFastPath(Bits Offset, Bits Width) const {
+    return FastPathEnabled && size().isFullByte() && Offset.isFullByte() &&
+           Width.isFullByte();
+  }
+
+  /// Returns the bit in this->Data for \p Index.
+  Bits getDataBitIndex(Bits BitOffset, Bits BitWidth, Endian TargetEndianness,
+                       Bits Index) const {
+    if (TargetEndianness == Endian::Little)
+      return BitOffset + Index;
+    return size() - BitWidth - BitOffset + Index;
   }
 
   /// Returns the byte at the given offset.
@@ -116,9 +133,9 @@ struct BitcastBuffer {
   /// \p TargetEndianness is the endianness of the target we're compiling for.
   ///
   /// The returned output holds exactly (\p FullBitWidth / 8) bytes.
-  std::unique_ptr<std::byte[]> copyBits(Bits BitOffset, Bits BitWidth,
-                                        Bits FullBitWidth,
-                                        Endian TargetEndianness) const;
+  void copyBits(Bits BitOffset, Bits BitWidth, Bits FullBitWidth,
+                Endian TargetEndianness,
+                llvm::SmallVector<std::byte> &DstMemory) const;
 
   /// Dereferences the value at the given offset.
   template <typename T> T deref(Bytes Offset) const {

@@ -30,12 +30,9 @@ using namespace clang::interp;
 /// something we can simply memcpy or memcmp, we first bitcast all the data
 /// into a buffer, which we then later use to copy the data into the target.
 
-// TODO:
-//  - Try to minimize heap allocations.
-//  - Optimize the common case of only pushing and pulling full
-//    bytes to/from the buffer.
-
+namespace {
 enum class Result { Success, Skip, Failure };
+} // namespace
 
 /// Used to iterate over pointer fields.
 using DataFunc =
@@ -352,6 +349,7 @@ bool clang::interp::readPointerToBuffer(const Context &Ctx,
   Endian TargetEndianness =
       ASTCtx.getTargetInfo().isLittleEndian() ? Endian::Little : Endian::Big;
 
+  llvm::SmallVector<std::byte> Buff;
   return enumeratePointerFields(
       FromPtr, Ctx, Buffer.size(),
       [&](PtrView P, PrimType T, Bits BitOffset, Bits FullBitWidth,
@@ -380,7 +378,7 @@ bool clang::interp::readPointerToBuffer(const Context &Ctx,
         }
 
         assert(P.isInitialized());
-        auto Buff = std::make_unique<std::byte[]>(FullBitWidth.roundToBytes());
+        Buff.reserve(FullBitWidth.roundToBytes());
         // Work around floating point types that contain unused padding bytes.
         // This is really just `long double` on x86, which is the only
         // fundamental type with padding bytes.
@@ -390,11 +388,11 @@ bool clang::interp::readPointerToBuffer(const Context &Ctx,
               llvm::APFloatBase::getSizeInBits(F.getAPFloat().getSemantics()));
           assert(NumBits.isFullByte());
           assert(NumBits.getQuantity() <= FullBitWidth.getQuantity());
-          F.bitcastToMemory(Buff.get());
+          F.bitcastToMemory(Buff.data());
           // Now, only (maybe) swap the actual size of the float, excluding
           // the padding bits.
           if (llvm::sys::IsBigEndianHost)
-            swapBytes(Buff.get(), NumBits.roundToBytes());
+            swapBytes(Buff.data(), NumBits.roundToBytes());
 
           Buffer.markInitialized(BitOffset, NumBits);
         } else {
@@ -402,32 +400,30 @@ bool clang::interp::readPointerToBuffer(const Context &Ctx,
             auto Val = P.deref<T>();
             if (!Val.isNumber())
               return Result::Failure;
-            Val.bitcastToMemory(Buff.get());
+            Val.bitcastToMemory(Buff.data());
           });
 
           if (llvm::sys::IsBigEndianHost)
-            swapBytes(Buff.get(), FullBitWidth.roundToBytes());
+            swapBytes(Buff.data(), FullBitWidth.roundToBytes());
           Buffer.markInitialized(BitOffset, BitWidth);
         }
 
-        Buffer.pushData(Buff.get(), BitOffset, BitWidth, TargetEndianness);
+        Buffer.pushData(Buff.data(), BitOffset, BitWidth, TargetEndianness);
         return Result::Success;
       },
       false);
 }
 
 bool clang::interp::DoBitCast(InterpState &S, CodePtr OpPC, const Pointer &Ptr,
-                              std::byte *Buff, Bits BitWidth, Bits FullBitWidth,
-                              bool &HasIndeterminateBits) {
+                              llvm::SmallVector<std::byte> &Buff, Bits BitWidth,
+                              Bits FullBitWidth, bool &HasIndeterminateBits) {
   assert(Ptr.isLive());
   assert(Ptr.isReadablePointerType());
-  assert(Buff);
   assert(BitWidth <= FullBitWidth);
   assert(FullBitWidth.isFullByte());
   assert(BitWidth.isFullByte());
 
   BitcastBuffer Buffer(FullBitWidth);
-  size_t BuffSize = FullBitWidth.roundToBytes();
   QualType DataType = Ptr.getType();
   if (!checkBitcastType(S, OpPC, DataType, /*IsToType=*/false))
     return false;
@@ -439,13 +435,10 @@ bool clang::interp::DoBitCast(InterpState &S, CodePtr OpPC, const Pointer &Ptr,
   const ASTContext &ASTCtx = S.getASTContext();
   Endian TargetEndianness =
       ASTCtx.getTargetInfo().isLittleEndian() ? Endian::Little : Endian::Big;
-  auto B =
-      Buffer.copyBits(Bits::zero(), BitWidth, FullBitWidth, TargetEndianness);
-
-  std::memcpy(Buff, B.get(), BuffSize);
+  Buffer.copyBits(Bits::zero(), BitWidth, FullBitWidth, TargetEndianness, Buff);
 
   if (llvm::sys::IsBigEndianHost)
-    swapBytes(Buff, BitWidth.roundToBytes());
+    swapBytes(Buff.data(), BitWidth.roundToBytes());
 
   return Success;
 }
@@ -480,6 +473,7 @@ bool clang::interp::DoBitCastPtr(InterpState &S, CodePtr OpPC,
   // Now read the values out of the buffer again and into ToPtr.
   Endian TargetEndianness =
       ASTCtx.getTargetInfo().isLittleEndian() ? Endian::Little : Endian::Big;
+  llvm::SmallVector<std::byte> Memory;
   bool Success = enumeratePointerFields(
       ToPtr, S.getContext(), Buffer.size(),
       [&](PtrView P, PrimType T, Bits BitOffset, Bits FullBitWidth,
@@ -490,14 +484,14 @@ bool clang::interp::DoBitCastPtr(InterpState &S, CodePtr OpPC,
           Bits NumBits = Bits(llvm::APFloatBase::getSizeInBits(Semantics));
           assert(NumBits.isFullByte());
           assert(NumBits.getQuantity() <= FullBitWidth.getQuantity());
-          auto M = Buffer.copyBits(BitOffset, NumBits, FullBitWidth,
-                                   TargetEndianness);
+          Buffer.copyBits(BitOffset, NumBits, FullBitWidth, TargetEndianness,
+                          Memory);
 
           if (llvm::sys::IsBigEndianHost)
-            swapBytes(M.get(), NumBits.roundToBytes());
+            swapBytes(Memory.data(), NumBits.roundToBytes());
 
           Floating R = S.allocFloat(Semantics);
-          Floating::bitcastFromMemory(M.get(), Semantics, &R);
+          Floating::bitcastFromMemory(Memory.data(), Semantics, &R);
           P.deref<Floating>() = R;
           P.initialize();
           return Result::Success;
@@ -529,27 +523,27 @@ bool clang::interp::DoBitCastPtr(InterpState &S, CodePtr OpPC,
           return Result::Skip;
         }
 
-        auto Memory = Buffer.copyBits(BitOffset, BitWidth, FullBitWidth,
-                                      TargetEndianness);
+        Buffer.copyBits(BitOffset, BitWidth, FullBitWidth, TargetEndianness,
+                        Memory);
         if (llvm::sys::IsBigEndianHost)
-          swapBytes(Memory.get(), FullBitWidth.roundToBytes());
+          swapBytes(Memory.data(), FullBitWidth.roundToBytes());
 
         if (T == PT_IntAPS) {
           P.deref<IntegralAP<true>>() =
               S.allocAP<IntegralAP<true>>(FullBitWidth.getQuantity());
-          IntegralAP<true>::bitcastFromMemory(Memory.get(),
+          IntegralAP<true>::bitcastFromMemory(Memory.data(),
                                               FullBitWidth.getQuantity(),
                                               &P.deref<IntegralAP<true>>());
         } else if (T == PT_IntAP) {
           P.deref<IntegralAP<false>>() =
               S.allocAP<IntegralAP<false>>(FullBitWidth.getQuantity());
-          IntegralAP<false>::bitcastFromMemory(Memory.get(),
+          IntegralAP<false>::bitcastFromMemory(Memory.data(),
                                                FullBitWidth.getQuantity(),
                                                &P.deref<IntegralAP<false>>());
         } else {
           BITCAST_TYPE_SWITCH_FIXED_SIZE(T, {
             if (BitWidth.nonZero())
-              P.deref<T>() = T::bitcastFromMemory(Memory.get(), T::bitWidth())
+              P.deref<T>() = T::bitcastFromMemory(Memory.data(), T::bitWidth())
                                  .truncate(BitWidth.getQuantity());
             else
               P.deref<T>() = T::zero();
