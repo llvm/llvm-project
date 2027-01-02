@@ -564,9 +564,9 @@ bool SIPreEmitPeephole::mustRetainExeczBranch(
       if (TII->hasUnwantedEffectsWhenEXECEmpty(MI))
         return true;
 
-      // An XDL WMMA is not skipped when EXEC = 0, but the VALUs after it are,
-      // so they cannot cover its hazard window.
-      if (CheckWMMA && TII->isXDLWMMA(MI))
+      // Matrix instructions may execute with EXEC = 0 and write every
+      // lane of their destination.
+      if (SIInstrInfo::isMFMAorWMMA(MI))
         return true;
 
       if (!CostModel.isProfitable(MI))
