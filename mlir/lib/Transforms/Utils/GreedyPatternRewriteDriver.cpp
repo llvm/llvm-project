@@ -42,7 +42,6 @@ using namespace mlir;
 #define DEBUG_TYPE "greedy-rewriter"
 
 namespace {
-
 //===----------------------------------------------------------------------===//
 // Debugging Infrastructure
 //===----------------------------------------------------------------------===//
@@ -363,10 +362,21 @@ private:
     /// The entry block at the time of the traversal. The traversal starts
     /// from the entry block, so a different entry block invalidates the cache.
     Block *entry = nullptr;
+    struct BlockInfo {
+      SmallVector<Block *, 2> successors;
+      /// Spanning-tree parent from `entry` with `level[treeParent] < level`.
+      Block *treeParent = nullptr;
+      uint32_t level = 0;
+    };
+    struct RootEntry {
+      Block *block;
+      Block *parent;
+      uint32_t level;
+    };
     /// The reachable blocks, mapped to their successors within the region as
     /// of the last query. The snapshots let the next query tell lost edges
     /// from added ones.
-    DenseMap<Block *, SmallVector<Block *, 2>> reachable;
+    DenseMap<Block *, BlockInfo> reachable;
     /// Blocks of `reachable` whose reachability could not be decided
     /// incrementally. A query for one of them traverses the region. Marking
     /// and traversing both cost O(blocks), so a lost edge into a loop whose
@@ -386,9 +396,14 @@ private:
     void traverse(Region *region);
     /// Add `roots` and every block reachable from them to `reachable`. The
     /// added blocks are uncertain if `isUncertain` is set.
-    void addReachable(SmallVector<Block *> roots, bool isUncertain);
-    /// Mark `block` and every block behind it in the snapshots uncertain.
-    void markUncertain(Block *block);
+    void addReachable(SmallVector<RootEntry> roots, bool isUncertain);
+    /// Find a live, certain, strictly shallower predecessor of `block` to serve
+    /// as its new spanning-tree parent, or return nullptr if none exists.
+    Block *findShallowerParent(Block *block, uint32_t level,
+                               Block *allowedChanged = nullptr) const;
+    /// Mark `block` and every spanning-tree descendant that cannot be
+    /// re-parented onto a shallower live, certain predecessor as uncertain.
+    void markUncertain(Block *block, Block *allowedChanged = nullptr);
     /// Apply the pending changes, if any. On failure, the state is
     /// inconsistent and the region must be traversed again.
     LogicalResult applyChanges();
@@ -600,31 +615,62 @@ void ReachabilityListener::RegionState::traverse(Region *region) {
   changedBlocks.clear();
   removedBlocks.clear();
   entry = &region->front();
-  addReachable({entry}, /*isUncertain=*/false);
+  addReachable({{entry, nullptr, 0}}, /*isUncertain=*/false);
 }
 
-void ReachabilityListener::RegionState::addReachable(SmallVector<Block *> roots,
-                                                     bool isUncertain) {
-  while (!roots.empty()) {
-    auto [it, inserted] = reachable.try_emplace(roots.pop_back_val());
+void ReachabilityListener::RegionState::addReachable(
+    SmallVector<RootEntry> roots, bool isUncertain) {
+  for (size_t i = 0; i < roots.size(); ++i) {
+    auto [block, parent, level] = roots[i];
+    auto [it, inserted] = reachable.try_emplace(block);
     if (!inserted)
       continue;
-    auto successors = getRegionSuccessors(it->first);
-    it->second.append(successors.begin(), successors.end());
+    it->second.treeParent = parent;
+    it->second.level = level;
+    auto successors = getRegionSuccessors(block);
+    it->second.successors.append(successors.begin(), successors.end());
     if (isUncertain)
-      uncertain.insert(it->first);
-    roots.append(it->second);
+      uncertain.insert(block);
+    for (Block *succ : it->second.successors)
+      roots.push_back({succ, block, level + 1});
   }
 }
 
-void ReachabilityListener::RegionState::markUncertain(Block *block) {
+Block *ReachabilityListener::RegionState::findShallowerParent(
+    Block *block, uint32_t level, Block *allowedChanged) const {
+  if (block == entry || removedBlocks.contains(block))
+    return nullptr;
+  for (Block *pred : block->getPredecessors()) {
+    if (removedBlocks.contains(pred) || uncertain.contains(pred))
+      continue;
+    if (pred != allowedChanged && changedBlocks.contains(pred))
+      continue;
+    auto predIt = reachable.find(pred);
+    if (predIt != reachable.end() && predIt->second.level < level)
+      return pred;
+  }
+  return nullptr;
+}
+
+void ReachabilityListener::RegionState::markUncertain(Block *block,
+                                                      Block *allowedChanged) {
   SmallVector<Block *> worklist{block};
   while (!worklist.empty()) {
     Block *current = worklist.pop_back_val();
     auto it = reachable.find(current);
     if (it == reachable.end() || !uncertain.insert(current).second)
       continue;
-    worklist.append(it->second);
+    for (Block *succ : it->second.successors) {
+      auto succIt = reachable.find(succ);
+      if (succIt == reachable.end() || succIt->second.treeParent != current)
+        continue;
+      if (Block *newParent =
+              findShallowerParent(succ, succIt->second.level, allowedChanged)) {
+        succIt->second.treeParent = newParent;
+        continue;
+      }
+      worklist.push_back(succ);
+    }
   }
 }
 
@@ -649,7 +695,7 @@ LogicalResult ReachabilityListener::RegionState::applyChanges() {
       markUncertain(changed);
     // Keep the snapshot available while marking lost successors uncertain.
     // A lost self-edge can make that traversal visit `changed` itself.
-    const auto &old = it->second;
+    const auto &old = it->second.successors;
     auto current = getRegionSuccessors(changed);
     for (Block *lost : old) {
       if (current.contains(lost))
@@ -668,22 +714,48 @@ LogicalResult ReachabilityListener::RegionState::applyChanges() {
       // edge leaves the blocks behind `lost` uncertain until a query for one
       // of them traverses the region.
       bool isGone = removedBlocks.contains(lost) || lost->hasNoPredecessors();
-      if (isGone && llvm::all_of(lostIt->second, [&](Block *successor) {
+      if (isGone &&
+          llvm::all_of(lostIt->second.successors, [&](Block *successor) {
             return current.contains(successor);
           })) {
+        uint32_t changedLevel = it->second.level;
+        bool changedUncertain = uncertain.contains(changed);
+        for (Block *successor : lostIt->second.successors) {
+          auto succIt = reachable.find(successor);
+          if (succIt != reachable.end() && succIt->second.treeParent == lost) {
+            if (!changedUncertain && changedLevel < succIt->second.level)
+              succIt->second.treeParent = changed;
+            else if (Block *newParent = findShallowerParent(
+                         successor, succIt->second.level, changed))
+              succIt->second.treeParent = newParent;
+            else
+              markUncertain(successor, changed);
+          }
+        }
         unreachable.push_back(lost);
         continue;
       }
-      markUncertain(lost);
+      // Removing a non-tree edge cannot disconnect `lost` from `entry`.
+      if (!isGone && lostIt->second.treeParent != changed)
+        continue;
+      if (!isGone) {
+        if (Block *newParent =
+                findShallowerParent(lost, lostIt->second.level)) {
+          lostIt->second.treeParent = newParent;
+          continue;
+        }
+      }
+      markUncertain(lost, changed);
     }
     // Added edges can only make more blocks reachable. Blocks reached from an
     // uncertain block are uncertain as well.
-    SmallVector<Block *> roots;
+    SmallVector<RootEntry> roots;
+    uint32_t nextLevel = it->second.level + 1;
     for (Block *successor : current)
       if (!reachable.contains(successor))
-        roots.push_back(successor);
+        roots.push_back({successor, changed, nextLevel});
     // Nothing was inserted into `reachable` since `it` was looked up.
-    it->second.assign(current.begin(), current.end());
+    it->second.successors.assign(current.begin(), current.end());
     addReachable(std::move(roots), uncertain.contains(changed));
   }
   // Drop every block that left the region, so that no stale key can match a
