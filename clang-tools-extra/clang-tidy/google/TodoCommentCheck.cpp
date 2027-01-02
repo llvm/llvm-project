@@ -52,7 +52,7 @@ public:
     Check.configurationDiag(
         "invalid value '%0' for "
         "google-readability-todo.Style; valid values are "
-        "'Parentheses' and 'Hyphen'. Defaulting to 'Hyphen'")
+        "'Parentheses' and 'Hyphen'; defaulting to 'Hyphen'")
         << TodoStyleString;
   }
 

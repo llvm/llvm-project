@@ -82,7 +82,7 @@ void UnintendedCharOstreamOutputCheck::check(
 
   const DiagnosticBuilder Builder =
       diag(Call->getOperatorLoc(),
-           "%0 passed to 'operator<<' outputs as character instead of integer. "
+           "%0 passed to 'operator<<' outputs as character instead of integer; "
            "cast to 'unsigned int' to print numeric value or cast to 'char' to "
            "print as character")
       << Value->getType() << SourceRange;
