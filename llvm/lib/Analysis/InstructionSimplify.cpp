@@ -599,8 +599,9 @@ static Constant *foldOrCommuteConstant(Instruction::BinaryOps Opcode,
       case Instruction::FMul:
       case Instruction::FDiv:
       case Instruction::FRem:
-        if (Q.CtxI != nullptr)
-          return ConstantFoldFPInstOperands(Opcode, CLHS, CRHS, Q.DL, Q.CtxI);
+        return ConstantFoldBinaryOpOperands(
+            Opcode, CLHS, CRHS, Q.DL,
+            getDenormMode(CLHS->getType(), Q.CtxI, Q.getFunction()));
       }
       return ConstantFoldBinaryOpOperands(Opcode, CLHS, CRHS, Q.DL);
     }
