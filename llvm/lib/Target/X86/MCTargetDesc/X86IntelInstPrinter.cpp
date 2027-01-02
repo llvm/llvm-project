@@ -46,7 +46,8 @@ void X86IntelInstPrinter::printInst(const MCInst *MI, uint64_t Address,
   if (MI->getOpcode() == X86::DATA16_PREFIX &&
       STI.hasFeature(X86::Is16Bit)) {
     OS << "\tdata32";
-  } else if (!printAliasInstr(MI, Address, OS) && !printVecCompareInstr(MI, OS))
+  } else if (!printSizedInstr(MI, Address, STI, OS) &&
+             !printAliasInstr(MI, Address, OS) && !printVecCompareInstr(MI, OS))
     printInstruction(MI, Address, OS);
 
   // Next always print the annotation.
@@ -55,6 +56,101 @@ void X86IntelInstPrinter::printInst(const MCInst *MI, uint64_t Address,
   // If verbose assembly is enabled, we can print some informative comments.
   if (CommentStream)
     EmitAnyX86InstComments(MI, *CommentStream, MII);
+}
+
+/// The Intel syntax mnemonic of some instructions does not give their operand
+/// size, which is then the default operand size of the mode. Print such an
+/// instruction that has another operand size with the size as a w or d suffix
+/// on its mnemonic, which the parser takes as GNU as does.
+bool X86IntelInstPrinter::printSizedInstr(const MCInst *MI, uint64_t Address,
+                                          const MCSubtargetInfo &STI,
+                                          raw_ostream &OS) {
+  enum OperandKind { NoOperand, ImmOperand, PCRelOperand, SegRegOperand };
+  struct SizedInstr {
+    unsigned Opcode;
+    // The mnemonic with the size suffix.
+    const char *Mnemonic;
+    OperandKind Kind;
+    // The segment register operand.
+    unsigned SegReg;
+  };
+  static const SizedInstr SizedInstrs[] = {
+      {X86::RET16, "retw", NoOperand, 0},
+      {X86::RETI16, "retw", ImmOperand, 0},
+      {X86::RET32, "retd", NoOperand, 0},
+      {X86::RETI32, "retd", ImmOperand, 0},
+      {X86::LRET16, "retfw", NoOperand, 0},
+      {X86::LRETI16, "retfw", ImmOperand, 0},
+      {X86::LRET32, "retfd", NoOperand, 0},
+      {X86::LRETI32, "retfd", ImmOperand, 0},
+      {X86::IRET16, "iretw", NoOperand, 0},
+      {X86::PUSHF16, "pushfw", NoOperand, 0},
+      {X86::POPF16, "popfw", NoOperand, 0},
+      {X86::PUSH16i8, "pushw", ImmOperand, 0},
+      {X86::PUSH16i, "pushw", ImmOperand, 0},
+      {X86::PUSH32i8, "pushd", ImmOperand, 0},
+      {X86::PUSH32i, "pushd", ImmOperand, 0},
+      {X86::CALLpcrel16, "callw", PCRelOperand, 0},
+      {X86::CALLpcrel32, "calld", PCRelOperand, 0},
+      {X86::PUSHCS16, "pushw", SegRegOperand, X86::CS},
+      {X86::PUSHCS32, "pushd", SegRegOperand, X86::CS},
+      {X86::PUSHSS16, "pushw", SegRegOperand, X86::SS},
+      {X86::PUSHSS32, "pushd", SegRegOperand, X86::SS},
+      {X86::PUSHDS16, "pushw", SegRegOperand, X86::DS},
+      {X86::PUSHDS32, "pushd", SegRegOperand, X86::DS},
+      {X86::PUSHES16, "pushw", SegRegOperand, X86::ES},
+      {X86::PUSHES32, "pushd", SegRegOperand, X86::ES},
+      {X86::PUSHFS16, "pushw", SegRegOperand, X86::FS},
+      {X86::PUSHFS32, "pushd", SegRegOperand, X86::FS},
+      {X86::PUSHGS16, "pushw", SegRegOperand, X86::GS},
+      {X86::PUSHGS32, "pushd", SegRegOperand, X86::GS},
+      {X86::POPSS16, "popw", SegRegOperand, X86::SS},
+      {X86::POPSS32, "popd", SegRegOperand, X86::SS},
+      {X86::POPDS16, "popw", SegRegOperand, X86::DS},
+      {X86::POPDS32, "popd", SegRegOperand, X86::DS},
+      {X86::POPES16, "popw", SegRegOperand, X86::ES},
+      {X86::POPES32, "popd", SegRegOperand, X86::ES},
+      {X86::POPFS16, "popw", SegRegOperand, X86::FS},
+      {X86::POPFS32, "popd", SegRegOperand, X86::FS},
+      {X86::POPGS16, "popw", SegRegOperand, X86::GS},
+      {X86::POPGS32, "popd", SegRegOperand, X86::GS},
+  };
+
+  unsigned Opcode = MI->getOpcode();
+  const SizedInstr *I = llvm::find_if(
+      SizedInstrs, [&](const SizedInstr &I) { return I.Opcode == Opcode; });
+  if (I == std::end(SizedInstrs))
+    return false;
+
+  StringRef Mnemonic = I->Mnemonic;
+  unsigned Size = Mnemonic.back() == 'w' ? 16 : 32;
+  unsigned ModeSize = 16;
+  if (STI.hasFeature(X86::Is64Bit))
+    // A far return and iret are 32-bit by default in 64-bit mode.
+    ModeSize = Mnemonic.starts_with("retf") || Mnemonic == "iretw" ? 32 : 64;
+  else if (STI.hasFeature(X86::Is32Bit))
+    ModeSize = 32;
+  if (Size == ModeSize)
+    return false;
+
+  OS << '\t' << Mnemonic;
+  switch (I->Kind) {
+  case NoOperand:
+    break;
+  case ImmOperand:
+    OS << '\t';
+    printOperand(MI, 0, OS);
+    break;
+  case PCRelOperand:
+    OS << '\t';
+    printPCRelImm(MI, Address, 0, OS);
+    break;
+  case SegRegOperand:
+    OS << '\t';
+    printRegName(OS, I->SegReg);
+    break;
+  }
+  return true;
 }
 
 bool X86IntelInstPrinter::printVecCompareInstr(const MCInst *MI, raw_ostream &OS) {
