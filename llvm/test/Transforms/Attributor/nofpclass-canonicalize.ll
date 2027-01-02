@@ -404,9 +404,9 @@ define float @ret_canonicalize_dapz_constant_snan() denormal_fpenv(positivezero|
 }
 
 define float @ret_canonicalize_dynamic_constant_pos_denormal() denormal_fpenv(dynamic) {
-; CHECK-LABEL: define noundef nofpclass(nan inf nsub norm) float @ret_canonicalize_dynamic_constant_pos_denormal
+; CHECK-LABEL: define noundef nofpclass(nan inf nzero nsub norm) float @ret_canonicalize_dynamic_constant_pos_denormal
 ; CHECK-SAME: () #[[ATTR2]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call noundef nofpclass(nan inf nsub norm) float @llvm.canonicalize.f32(float noundef 1.401300e-45) #[[ATTR17]]
+; CHECK-NEXT:    [[CALL:%.*]] = call noundef nofpclass(nan inf nzero nsub norm) float @llvm.canonicalize.f32(float noundef 1.401300e-45) #[[ATTR17]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call float @llvm.canonicalize.f32(float f0x00000001)
@@ -424,9 +424,9 @@ define float @ret_canonicalize_dynamic_constant_neg_denormal() denormal_fpenv(dy
 }
 
 define float @ret_canonicalize_dynamic_constant_pos_zero() denormal_fpenv(dynamic) {
-; CHECK-LABEL: define noundef nofpclass(nan inf sub norm) float @ret_canonicalize_dynamic_constant_pos_zero
+; CHECK-LABEL: define noundef nofpclass(nan inf nzero sub norm) float @ret_canonicalize_dynamic_constant_pos_zero
 ; CHECK-SAME: () #[[ATTR2]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call noundef nofpclass(nan inf sub norm) float @llvm.canonicalize.f32(float noundef 0.000000e+00) #[[ATTR17]]
+; CHECK-NEXT:    [[CALL:%.*]] = call noundef nofpclass(nan inf nzero sub norm) float @llvm.canonicalize.f32(float noundef 0.000000e+00) #[[ATTR17]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call float @llvm.canonicalize.f32(float 0.0)
@@ -434,9 +434,9 @@ define float @ret_canonicalize_dynamic_constant_pos_zero() denormal_fpenv(dynami
 }
 
 define float @ret_canonicalize_dynamic_constant_neg_zero() denormal_fpenv(dynamic) {
-; CHECK-LABEL: define noundef nofpclass(nan inf sub norm) float @ret_canonicalize_dynamic_constant_neg_zero
+; CHECK-LABEL: define noundef nofpclass(nan inf pzero sub norm) float @ret_canonicalize_dynamic_constant_neg_zero
 ; CHECK-SAME: () #[[ATTR2]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call noundef nofpclass(nan inf sub norm) float @llvm.canonicalize.f32(float noundef -0.000000e+00) #[[ATTR17]]
+; CHECK-NEXT:    [[CALL:%.*]] = call noundef nofpclass(nan inf pzero sub norm) float @llvm.canonicalize.f32(float noundef -0.000000e+00) #[[ATTR17]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call float @llvm.canonicalize.f32(float -0.0)
@@ -718,9 +718,9 @@ define float @ret_canonicalize_nsz__inf_psub__ieee_dapz(float nofpclass(nan zero
 }
 
 define float @ret_canonicalize_nsz__inf_psub__dynamic_ieee(float nofpclass(nan zero nsub norm) %arg) denormal_fpenv(dynamic|ieee) {
-; CHECK-LABEL: define nofpclass(nan nsub norm) float @ret_canonicalize_nsz__inf_psub__dynamic_ieee
+; CHECK-LABEL: define nofpclass(nan nzero nsub norm) float @ret_canonicalize_nsz__inf_psub__dynamic_ieee
 ; CHECK-SAME: (float nofpclass(nan zero nsub norm) [[ARG:%.*]]) #[[ATTR15:[0-9]+]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(nan nsub norm) float @llvm.canonicalize.f32(float nofpclass(nan zero nsub norm) [[ARG]]) #[[ATTR17]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(nan nzero nsub norm) float @llvm.canonicalize.f32(float nofpclass(nan zero nsub norm) [[ARG]]) #[[ATTR17]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call nsz float @llvm.canonicalize.f32(float %arg)
@@ -728,9 +728,9 @@ define float @ret_canonicalize_nsz__inf_psub__dynamic_ieee(float nofpclass(nan z
 }
 
 define float @ret_canonicalize_nsz__inf_psub__ftz_ieee(float nofpclass(nan zero nsub norm) %arg) denormal_fpenv(preservesign|ieee) {
-; CHECK-LABEL: define nofpclass(nan sub norm) float @ret_canonicalize_nsz__inf_psub__ftz_ieee
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret_canonicalize_nsz__inf_psub__ftz_ieee
 ; CHECK-SAME: (float nofpclass(nan zero nsub norm) [[ARG:%.*]]) #[[ATTR16:[0-9]+]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(nan sub norm) float @llvm.canonicalize.f32(float nofpclass(nan zero nsub norm) [[ARG]]) #[[ATTR17]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(nan nzero sub norm) float @llvm.canonicalize.f32(float nofpclass(nan zero nsub norm) [[ARG]]) #[[ATTR17]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call nsz float @llvm.canonicalize.f32(float %arg)
@@ -738,9 +738,9 @@ define float @ret_canonicalize_nsz__inf_psub__ftz_ieee(float nofpclass(nan zero 
 }
 
 define float @ret_canonicalize_nsz__inf_psub__ftpz_ieee(float nofpclass(nan zero nsub norm) %arg) denormal_fpenv(positivezero|ieee) {
-; CHECK-LABEL: define nofpclass(nan sub norm) float @ret_canonicalize_nsz__inf_psub__ftpz_ieee
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret_canonicalize_nsz__inf_psub__ftpz_ieee
 ; CHECK-SAME: (float nofpclass(nan zero nsub norm) [[ARG:%.*]]) #[[ATTR6]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(nan sub norm) float @llvm.canonicalize.f32(float nofpclass(nan zero nsub norm) [[ARG]]) #[[ATTR17]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(nan nzero sub norm) float @llvm.canonicalize.f32(float nofpclass(nan zero nsub norm) [[ARG]]) #[[ATTR17]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call nsz float @llvm.canonicalize.f32(float %arg)
@@ -838,9 +838,9 @@ define float @ret_canonicalize_nsz__inf_nsub__dynamic_ieee(float nofpclass(nan z
 }
 
 define float @ret_canonicalize_nsz__inf_nsub__ftz_ieee(float nofpclass(nan zero psub norm) %arg) denormal_fpenv(preservesign|ieee) {
-; CHECK-LABEL: define nofpclass(nan sub norm) float @ret_canonicalize_nsz__inf_nsub__ftz_ieee
+; CHECK-LABEL: define nofpclass(nan pzero sub norm) float @ret_canonicalize_nsz__inf_nsub__ftz_ieee
 ; CHECK-SAME: (float nofpclass(nan zero psub norm) [[ARG:%.*]]) #[[ATTR16]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(nan sub norm) float @llvm.canonicalize.f32(float nofpclass(nan zero psub norm) [[ARG]]) #[[ATTR17]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(nan pzero sub norm) float @llvm.canonicalize.f32(float nofpclass(nan zero psub norm) [[ARG]]) #[[ATTR17]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call nsz float @llvm.canonicalize.f32(float %arg)
@@ -848,9 +848,9 @@ define float @ret_canonicalize_nsz__inf_nsub__ftz_ieee(float nofpclass(nan zero 
 }
 
 define float @ret_canonicalize_nsz__inf_nsub__ftpz_ieee(float nofpclass(nan zero psub norm) %arg) denormal_fpenv(positivezero|ieee) {
-; CHECK-LABEL: define nofpclass(nan sub norm) float @ret_canonicalize_nsz__inf_nsub__ftpz_ieee
+; CHECK-LABEL: define nofpclass(nan nzero sub norm) float @ret_canonicalize_nsz__inf_nsub__ftpz_ieee
 ; CHECK-SAME: (float nofpclass(nan zero psub norm) [[ARG:%.*]]) #[[ATTR6]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(nan sub norm) float @llvm.canonicalize.f32(float nofpclass(nan zero psub norm) [[ARG]]) #[[ATTR17]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(nan nzero sub norm) float @llvm.canonicalize.f32(float nofpclass(nan zero psub norm) [[ARG]]) #[[ATTR17]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call nsz float @llvm.canonicalize.f32(float %arg)

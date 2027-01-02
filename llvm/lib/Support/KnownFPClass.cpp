@@ -176,65 +176,27 @@ KnownFPClass KnownFPClass::minMaxLike(const KnownFPClass &KnownLHS_,
 KnownFPClass KnownFPClass::canonicalize(const KnownFPClass &KnownSrc,
                                         const fltSemantics &Flt,
                                         DenormalMode Mode, bool MayBeNSZ) {
-  KnownFPClass Known;
-
   // TODO: implement for x86_fp80
   if (!APFloat::isIEEELikeFP(Flt))
-    return Known;
+    return KnownFPClass();
 
-  // Canonicalize may flush denormals to zero, so we have to consider the
-  // denormal mode to preserve known-not-0 knowledge.
-  Known = KnownSrc | fcZero | fcQNan;
-
-  // Stronger version of propagateNaN
-  // Canonicalize is guaranteed to quiet signaling NaNs.
-  if (KnownSrc.isKnownNeverNaN())
-    Known.knownNot(fcNan);
-  else
-    Known.knownNot(fcSNan);
-
-  // DenormalMode and NSZ only matter if the input could be zero or subnormal.
-  if (KnownSrc.isKnownNever(fcZero | fcSubnormal)) {
-    Known.knownNot(fcZero);
-    return Known;
-  }
-
-  // If the parent function flushes denormals, the canonical output cannot be a
-  // denormal.
-  if (Mode == DenormalMode::getIEEE()) {
-    if (KnownSrc.isKnownNever(fcZero) ||
-        (!MayBeNSZ && KnownSrc.isKnownNever(fcPosZero)))
-      Known.knownNot(fcPosZero);
-    if (KnownSrc.isKnownNever(fcZero) ||
-        (!MayBeNSZ && KnownSrc.isKnownNever(fcNegZero)))
-      Known.knownNot(fcNegZero);
-    return Known;
-  }
-
-  if (Mode.inputsAreZero() || Mode.outputsAreZero())
+  KnownFPClass Known = applyInputDenormalMode(KnownSrc, Mode);
+  if (Mode.inputsAreZero())
     Known.knownNot(fcSubnormal);
 
-  // TODO: Refine results under NSZ.
-  if (MayBeNSZ)
-    return Known;
+  // nsz can flip the sign of an input zero, but not of a zero produced by
+  // flushing the output.
+  if (MayBeNSZ && !Known.isKnownNever(fcZero))
+    Known |= fcZero;
 
-  if (Mode == DenormalMode::getPreserveSign()) {
-    if (KnownSrc.isKnownNever(fcPosZero | fcPosSubnormal))
-      Known.knownNot(fcPosZero);
-    if (KnownSrc.isKnownNever(fcNegZero | fcNegSubnormal))
-      Known.knownNot(fcNegZero);
-    return Known;
-  }
+  Known = applyOutputDenormalMode(Known, Mode);
+  if (Mode.outputsAreZero())
+    Known.knownNot(fcSubnormal);
 
-  if (Mode.Input == DenormalMode::PositiveZero ||
-      (Mode.Output == DenormalMode::PositiveZero &&
-       Mode.Input == DenormalMode::IEEE)) {
-    // -0.0 is not a subnormal and should not be flushed.
-    if (KnownSrc.isKnownNever(fcNegZero))
-      Known.knownNot(fcNegZero);
-
-    if (KnownSrc.isKnownNever(fcPosZero | fcSubnormal))
-      Known.knownNot(fcPosZero);
+  // Canonicalize is guaranteed to quiet signaling NaNs.
+  if (!Known.isKnownNeverNaN()) {
+    Known |= fcQNan;
+    Known.knownNot(fcSNan);
   }
 
   return Known;
