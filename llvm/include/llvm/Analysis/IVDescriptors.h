@@ -457,6 +457,17 @@ public:
     return NoWrapPredicates;
   }
 
+  bool operator==(const InductionDescriptor &Other) const {
+    return StartValue == Other.StartValue && IK == Other.IK &&
+           Step == Other.Step && InductionBinOp == Other.InductionBinOp &&
+           equal(RedundantCasts, Other.RedundantCasts) &&
+           equal(NoWrapPredicates, Other.NoWrapPredicates);
+  }
+
+  bool operator!=(const InductionDescriptor &Other) const {
+    return !operator==(Other);
+  }
+
 private:
   /// Private constructor - used by \c isInductionPHI and
   /// \c getCanonicalIntInduction.
@@ -548,6 +559,7 @@ private:
   SCEVFlags NoWrapFlags{};
 };
 
+LLVM_ABI hash_code hash_value(const InductionDescriptor &ID); // NOLINT
 } // end namespace llvm
 
 #endif // LLVM_ANALYSIS_IVDESCRIPTORS_H

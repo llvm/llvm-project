@@ -1829,3 +1829,9 @@ ConditionalInductionDescriptor::getUnconditionalAddRec(ScalarEvolution &SE,
       getStartSCEV(), getStepSCEV(), &L,
       SCEVFlagsPair(SCEVFlags::FlagNone, getSCEVNoWrapFlags()));
 }
+
+hash_code llvm::hash_value(const InductionDescriptor &ID) { // NOLINT
+  return hash_combine(ID.getStartValue(), ID.getInductionBinOp(), ID.getStep(),
+                      hash_combine_range(ID.getCastInsts()),
+                      hash_combine_range(ID.getNoWrapPredicates()));
+}
