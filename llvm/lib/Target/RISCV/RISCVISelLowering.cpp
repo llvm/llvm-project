@@ -32207,9 +32207,17 @@ bool RISCVTargetLowering::fallBackToDAGISel(const Instruction &Inst) const {
 
       return false;
     }
-    if (II->getIntrinsicID() == Intrinsic::vector_extract ||
-        II->getIntrinsicID() == Intrinsic::vector_insert)
+    switch (II->getIntrinsicID()) {
+    case Intrinsic::vector_extract:
+    case Intrinsic::vector_insert:
+    case Intrinsic::smin:
+    case Intrinsic::smax:
+    case Intrinsic::umin:
+    case Intrinsic::umax:
       return false;
+    default:
+      break;
+    }
   }
 
   if (Inst.getType()->isScalableTy())
