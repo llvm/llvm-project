@@ -225,7 +225,8 @@ private:
       *(little64_t *)FixupPtr = static_cast<uint64_t>(Value);
       break;
     }
-    case R_RISCV_BRANCH: {
+    case R_RISCV_BRANCH:
+    case R_RISCV_QC_E_BRANCH: {
       int64_t Value = E.getTarget().getAddress() + E.getAddend() - FixupAddress;
       if (LLVM_UNLIKELY(!isInRangeForImm(Value >> 1, 12)))
         return makeTargetOutOfRangeError(G, B, E);
@@ -238,6 +239,23 @@ private:
       uint32_t RawInstr = *(little32_t *)FixupPtr;
       *(little32_t *)FixupPtr =
           (RawInstr & 0x1FFF07F) | Imm12 | Imm10_5 | Imm4_1 | Imm11;
+      break;
+    }
+    case R_RISCV_QC_E_CALL_PLT: {
+      int64_t Value = E.getTarget().getAddress() + E.getAddend() - FixupAddress;
+      if (LLVM_UNLIKELY(!isInRangeForImm(Value, 32)))
+        return makeTargetOutOfRangeError(G, B, E);
+      if (LLVM_UNLIKELY(!isAlignmentCorrect(Value, 2)))
+        return makeAlignmentError(FixupAddress, Value, 2, E);
+      uint32_t Imm12 = extractBits(Value, 12, 1) << 31;
+      uint32_t Imm10_5 = extractBits(Value, 5, 6) << 25;
+      uint32_t Imm15_13 = extractBits(Value, 13, 3) << 17;
+      uint32_t Imm4_1 = extractBits(Value, 1, 4) << 8;
+      uint32_t Imm11 = extractBits(Value, 11, 1) << 7;
+      uint32_t RawInstr = *(little32_t *)FixupPtr;
+      *(little32_t *)FixupPtr =
+          (RawInstr & 0x01F1F07F) | Imm12 | Imm10_5 | Imm15_13 | Imm4_1 | Imm11;
+      *(little16_t *)(FixupPtr + 4) = extractBits(Value, 16, 16);
       break;
     }
     case R_RISCV_JAL: {
@@ -825,12 +843,16 @@ private:
       return EdgeKind_riscv::R_RISCV_64;
     case ELF::R_RISCV_BRANCH:
       return EdgeKind_riscv::R_RISCV_BRANCH;
+    case ELF::R_RISCV_QC_E_BRANCH:
+      return EdgeKind_riscv::R_RISCV_QC_E_BRANCH;
     case ELF::R_RISCV_JAL:
       return EdgeKind_riscv::R_RISCV_JAL;
     case ELF::R_RISCV_CALL:
       return EdgeKind_riscv::R_RISCV_CALL;
     case ELF::R_RISCV_CALL_PLT:
       return EdgeKind_riscv::R_RISCV_CALL_PLT;
+    case ELF::R_RISCV_QC_E_CALL_PLT:
+      return EdgeKind_riscv::R_RISCV_QC_E_CALL_PLT;
     case ELF::R_RISCV_GOT_HI20:
       return EdgeKind_riscv::R_RISCV_GOT_HI20;
     case ELF::R_RISCV_PCREL_HI20:
@@ -933,6 +955,11 @@ private:
       PrevEdge.setKind(getRelaxableRelocationKind(Kind));
       return Error::success();
     }
+
+    // Qualcomm relocations are prefixed by R_RISCV_VENDOR to identify the
+    // vendor namespace. The marker itself does not apply a fixup.
+    if (Type == ELF::R_RISCV_VENDOR)
+      return Error::success();
 
     Expected<riscv::EdgeKind_riscv> Kind = getRelocationKind(Type);
     if (!Kind)

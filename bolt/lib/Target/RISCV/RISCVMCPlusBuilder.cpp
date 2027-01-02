@@ -275,6 +275,30 @@ public:
       return RISCV::BNEI;
     case RISCV::BNEI:
       return RISCV::BEQI;
+    case RISCV::QC_BEQI:
+      return RISCV::QC_BNEI;
+    case RISCV::QC_BNEI:
+      return RISCV::QC_BEQI;
+    case RISCV::QC_BLTI:
+      return RISCV::QC_BGEI;
+    case RISCV::QC_BGEI:
+      return RISCV::QC_BLTI;
+    case RISCV::QC_BLTUI:
+      return RISCV::QC_BGEUI;
+    case RISCV::QC_BGEUI:
+      return RISCV::QC_BLTUI;
+    case RISCV::QC_E_BEQI:
+      return RISCV::QC_E_BNEI;
+    case RISCV::QC_E_BNEI:
+      return RISCV::QC_E_BEQI;
+    case RISCV::QC_E_BLTI:
+      return RISCV::QC_E_BGEI;
+    case RISCV::QC_E_BGEI:
+      return RISCV::QC_E_BLTI;
+    case RISCV::QC_E_BLTUI:
+      return RISCV::QC_E_BGEUI;
+    case RISCV::QC_E_BGEUI:
+      return RISCV::QC_E_BLTUI;
     }
   }
 
@@ -338,6 +362,7 @@ public:
     case RISCV::JALR:
     case RISCV::C_J:
     case RISCV::C_JR:
+    case RISCV::QC_E_J:
       break;
     }
 
@@ -537,6 +562,8 @@ public:
       return false;
     case RISCV::C_J:
     case RISCV::C_JAL:
+    case RISCV::QC_E_J:
+    case RISCV::QC_E_JAL:
     case RISCV::PseudoCALL:
     case RISCV::PseudoTAIL:
       OpNum = 0;
@@ -559,6 +586,18 @@ public:
     case RISCV::BLTU:
     case RISCV::BEQI:
     case RISCV::BNEI:
+    case RISCV::QC_BEQI:
+    case RISCV::QC_BNEI:
+    case RISCV::QC_BLTI:
+    case RISCV::QC_BGEI:
+    case RISCV::QC_BLTUI:
+    case RISCV::QC_BGEUI:
+    case RISCV::QC_E_BEQI:
+    case RISCV::QC_E_BNEI:
+    case RISCV::QC_E_BLTI:
+    case RISCV::QC_E_BGEI:
+    case RISCV::QC_E_BLTUI:
+    case RISCV::QC_E_BGEUI:
       OpNum = 2;
       return true;
     }
