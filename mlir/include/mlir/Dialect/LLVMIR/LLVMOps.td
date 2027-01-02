@@ -765,7 +765,9 @@ def LLVM_FPExtOp : LLVM_CastOpWithFastMathFlag<"fpext", "FPExt",
                                 LLVM_ScalarOrVectorOf<LLVM_AnyFloat>>;
 def LLVM_FPTruncOp : LLVM_CastOpWithFastMathFlag<"fptrunc", "FPTrunc",
                                  LLVM_ScalarOrVectorOf<LLVM_AnyFloat>,
-                                 LLVM_ScalarOrVectorOf<LLVM_AnyFloat>>;
+                                 LLVM_ScalarOrVectorOf<LLVM_AnyFloat>> {
+  let hasFolder = 1;
+}
 } // let partition = LLVM_ConversionPartition
 
 // Call-related operations.

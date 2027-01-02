@@ -371,6 +371,50 @@ llvm.func @fold_bitcast_chain(%x : i32) -> vector<2xi16> {
 
 // -----
 
+// CHECK-LABEL: fold_fpext_fptrunc
+// CHECK-SAME: %[[ARG:[[:alnum:]]+]]
+// CHECK-NEXT: llvm.return %[[ARG]]
+llvm.func @fold_fpext_fptrunc(%x : f32) -> f32 {
+  %0 = llvm.fpext %x : f32 to f64
+  %1 = llvm.fptrunc %0 : f64 to f32
+  llvm.return %1 : f32
+}
+
+// -----
+
+// CHECK-LABEL: fold_fpext_fptrunc_fastmath
+// CHECK-SAME: %[[ARG:[[:alnum:]]+]]
+// CHECK-NEXT: llvm.return %[[ARG]]
+llvm.func @fold_fpext_fptrunc_fastmath(%x : vector<4xf16>) -> vector<4xf16> {
+  %0 = llvm.fpext %x fastmath<fast> : vector<4xf16> to vector<4xf32>
+  %1 = llvm.fptrunc %0 fastmath<fast> : vector<4xf32> to vector<4xf16>
+  llvm.return %1 : vector<4xf16>
+}
+
+// -----
+
+// CHECK-LABEL: no_fold_fpext_fptrunc_different_type
+// CHECK: llvm.fpext
+// CHECK: llvm.fptrunc
+llvm.func @no_fold_fpext_fptrunc_different_type(%x : f16) -> f32 {
+  %0 = llvm.fpext %x : f16 to f64
+  %1 = llvm.fptrunc %0 : f64 to f32
+  llvm.return %1 : f32
+}
+
+// -----
+
+// CHECK-LABEL: no_fold_fptrunc_fpext
+// CHECK: llvm.fptrunc
+// CHECK: llvm.fpext
+llvm.func @no_fold_fptrunc_fpext(%x : f64) -> f64 {
+  %0 = llvm.fptrunc %x : f64 to f32
+  %1 = llvm.fpext %0 : f32 to f64
+  llvm.return %1 : f64
+}
+
+// -----
+
 // CHECK-LABEL: fold_addrcast
 // CHECK-SAME: %[[ARG:[[:alnum:]]+]]
 // CHECK-NEXT: llvm.return %[[ARG]]
