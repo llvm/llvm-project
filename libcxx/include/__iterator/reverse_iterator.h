@@ -46,6 +46,9 @@ class reverse_iterator
                              typename iterator_traits<_Iter>::pointer,
                              typename iterator_traits<_Iter>::reference> {
 private:
+  template <class>
+  friend class reverse_iterator;
+
 #ifndef _LIBCPP_ABI_NO_REVERSE_ITERATOR_SECOND_MEMBER
   _Iter __t_; // no longer used as of LWG #2360, not removed due to ABI break
 #endif
@@ -84,14 +87,15 @@ public:
 
   template <class _Up, __enable_if_t<!is_same<_Up, _Iter>::value && is_convertible<_Up const&, _Iter>::value, int> = 0>
   _LIBCPP_CONSTEXPR_SINCE_CXX17 reverse_iterator(const reverse_iterator<_Up>& __u)
-      : __t_(__u.base()), current(__u.base()) {}
+      : __t_(__u.current), current(__u.current) {}
 
   template <class _Up,
             __enable_if_t<!is_same<_Up, _Iter>::value && is_convertible<_Up const&, _Iter>::value &&
                               is_assignable<_Iter&, _Up const&>::value,
                           int> = 0>
   _LIBCPP_CONSTEXPR_SINCE_CXX17 reverse_iterator& operator=(const reverse_iterator<_Up>& __u) {
-    __t_ = current = __u.base();
+    current = __u.current;
+    __t_    = current;
     return *this;
   }
 #else
@@ -100,14 +104,14 @@ public:
   _LIBCPP_CONSTEXPR_SINCE_CXX17 explicit reverse_iterator(_Iter __x) : current(__x) {}
 
   template <class _Up, __enable_if_t<!is_same<_Up, _Iter>::value && is_convertible<_Up const&, _Iter>::value, int> = 0>
-  _LIBCPP_CONSTEXPR_SINCE_CXX17 reverse_iterator(const reverse_iterator<_Up>& __u) : current(__u.base()) {}
+  _LIBCPP_CONSTEXPR_SINCE_CXX17 reverse_iterator(const reverse_iterator<_Up>& __u) : current(__u.current) {}
 
   template <class _Up,
             __enable_if_t<!is_same<_Up, _Iter>::value && is_convertible<_Up const&, _Iter>::value &&
                               is_assignable<_Iter&, _Up const&>::value,
                           int> = 0>
   _LIBCPP_CONSTEXPR_SINCE_CXX17 reverse_iterator& operator=(const reverse_iterator<_Up>& __u) {
-    current = __u.base();
+    current = __u.current;
     return *this;
   }
 #endif
