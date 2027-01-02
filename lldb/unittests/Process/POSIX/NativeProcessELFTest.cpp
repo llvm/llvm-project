@@ -103,7 +103,7 @@ TEST(NativeProcessELFTest, GetELFImageInfoAddress) {
   // Read the address at the elf_info_addr location to make sure we're reading
   // the correct one.
   lldb::offset_t info_addr_offset = elf_info_addr - phdr_addr;
-  DataExtractor mem_extractor(&MC, sizeof(MC), process.GetByteOrder(),
+  DataExtractor mem_extractor(&MC, sizeof(MC), endian::InlHostByteOrder(),
                               process.GetAddressByteSize());
   ASSERT_EQ(mem_extractor.GetAddress(&info_addr_offset), info_addr);
 }
