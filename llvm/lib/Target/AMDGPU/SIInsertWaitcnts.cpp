@@ -354,9 +354,19 @@ struct PreheaderFlushFlags {
   bool FlushDsCnt = false;
 };
 
+// Waits to insert at the end of a loop preheader.
+struct PreheaderInfo {
+  PreheaderFlushFlags Flags;
+};
+
+// Called for each register dependency found by determineWaitBefore() on one
+// of the VGPR memory counters, with the wait count that it needs.
+using RegDepCallback = function_ref<void(
+    MCRegister Reg, AMDGPU::InstCounterType T, unsigned Count)>;
+
 class SIInsertWaitcnts {
   DenseMap<const Value *, MachineBasicBlock *> SLoadAddresses;
-  DenseMap<MachineBasicBlock *, PreheaderFlushFlags> PreheadersToFlush;
+  DenseMap<MachineBasicBlock *, PreheaderInfo> PreheadersToFlush;
   MachineLoopInfo &MLI;
   MachinePostDominatorTree &PDT;
   AliasAnalysis *AA = nullptr;
@@ -410,18 +420,28 @@ public:
 
   PreheaderFlushFlags getPreheaderFlushFlags(MachineLoop *ML,
                                              const WaitcntBrackets &Brackets);
-  PreheaderFlushFlags isPreheaderToFlush(MachineBasicBlock &MBB,
-                                         const WaitcntBrackets &ScoreBrackets);
+  PreheaderInfo isPreheaderToFlush(MachineBasicBlock &MBB,
+                                   const WaitcntBrackets &ScoreBrackets);
+  AMDGPU::Waitcnt
+  determinePreheaderWaitAtEnd(const PreheaderInfo &Info,
+                              const WaitcntBrackets &ScoreBrackets) const;
   bool isVMEMOrFlatVMEM(const MachineInstr &MI) const;
   bool isDSRead(const MachineInstr &MI) const;
   bool mayStoreIncrementingDSCNT(const MachineInstr &MI) const;
   bool run();
 
   bool isVmemAccess(const MachineInstr &MI) const;
+  void recordInstForFixups(MachineInstr &MI,
+                           const WaitcntBrackets &ScoreBrackets);
+  AMDGPU::Waitcnt
+  determineWaitBefore(MachineInstr &MI, WaitcntBrackets &ScoreBrackets,
+                      const PreheaderInfo *PH = nullptr,
+                      RegDepCallback OnRegDep = nullptr,
+                      SmallVectorImpl<const Value *> *SLoadsToErase = nullptr);
   bool generateWaitcntInstBefore(MachineInstr &MI,
                                  WaitcntBrackets &ScoreBrackets,
                                  MachineInstr *OldWaitcntInstr,
-                                 PreheaderFlushFlags FlushFlags);
+                                 const PreheaderInfo *PH);
   bool generateWaitcnt(AMDGPU::Waitcnt Wait,
                        MachineBasicBlock::instr_iterator It,
                        MachineBasicBlock &Block, WaitcntBrackets &ScoreBrackets,
@@ -430,6 +450,9 @@ public:
                                WaitcntBrackets *ScoreBrackets);
   bool isNextENDPGM(MachineBasicBlock::instr_iterator It,
                     MachineBasicBlock *Block) const;
+  AMDGPU::Waitcnt
+  determineForcedWaitAfter(const MachineInstr &Inst,
+                           const WaitcntBrackets &ScoreBrackets) const;
   bool insertForcedWaitAfter(MachineInstr &Inst, MachineBasicBlock &Block,
                              WaitcntBrackets &ScoreBrackets);
   bool insertWaitcntInBlock(MachineFunction &MF, MachineBasicBlock &Block,
@@ -570,6 +593,10 @@ public:
                                        MCRegister Reg) const;
   void determineWaitForLDSDMA(AMDGPU::InstCounterType T, VMEMID TID,
                               AMDGPU::Waitcnt &Wait) const;
+  void determineWaitForVMEMID(AMDGPU::InstCounterType T, VMEMID ID,
+                              AMDGPU::Waitcnt &Wait) const {
+    determineWaitForScore(T, getVMemScore(ID, T), Wait);
+  }
   AMDGPU::Waitcnt determineAsyncWait(unsigned N, AMDGPU::AsyncStages Stages);
   void tryClearSCCWriteEvent(MachineInstr *Inst);
 
@@ -2432,14 +2459,17 @@ bool WaitcntGeneratorGFX12Plus::createNewWaitcnt(
 ///  and if so what the value of each counter is.
 ///  The "score bracket" is bound by the lower bound and upper bound
 ///  scores (*_score_LB and *_score_ub respectively).
-///  If FlushFlags.FlushVmCnt is true, we want to flush the vmcnt counter here.
-///  If FlushFlags.FlushDsCnt is true, we want to flush the dscnt counter here
+///  If PH->Flags.FlushVmCnt is true, we want to flush the vmcnt counter here.
+///  If PH->Flags.FlushDsCnt is true, we want to flush the dscnt counter here
 ///  (GFX12+ only, where DS_CNT is a separate counter).
-bool SIInsertWaitcnts::generateWaitcntInstBefore(
-    MachineInstr &MI, WaitcntBrackets &ScoreBrackets,
-    MachineInstr *OldWaitcntInstr, PreheaderFlushFlags FlushFlags) {
-  LLVM_DEBUG(dbgs() << "\n*** GenerateWaitcntInstBefore: "; MI.print(dbgs()););
-
+///
+///  This only computes the wait. It does not change the function or the pass
+///  state, but it updates \p ScoreBrackets for pending events that the
+///  instruction resolves. Store addresses of scalar loads that no longer need
+///  tracking are appended to \p SLoadsToErase.
+AMDGPU::Waitcnt SIInsertWaitcnts::determineWaitBefore(
+    MachineInstr &MI, WaitcntBrackets &ScoreBrackets, const PreheaderInfo *PH,
+    RegDepCallback OnRegDep, SmallVectorImpl<const Value *> *SLoadsToErase) {
   assert(!isNonWaitcntMetaInst(MI));
 
   AMDGPU::Waitcnt Wait;
@@ -2465,7 +2495,6 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
     // All waits must be resolved at call return.
     // NOTE: this could be improved with knowledge of all call sites or
     //   with knowledge of the called routines.
-    ReturnInsts.insert(&MI);
     AMDGPU::Waitcnt AllZeroWait =
         WCG->getAllZeroWaitcnt(/*IncludeVSCnt=*/false);
     ScoreBrackets.simplifyVmemInvOnlyWait(AllZeroWait);
@@ -2473,20 +2502,8 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
     break;
   }
   case AMDGPU::S_ENDPGM:
-  case AMDGPU::S_ENDPGM_SAVED: {
-    // In dynamic VGPR mode, we want to release the VGPRs before the wave exits.
-    // Technically the hardware will do this on its own if we don't, but that
-    // might cost extra cycles compared to doing it explicitly.
-    // When not in dynamic VGPR mode, identify S_ENDPGM instructions which may
-    // have to wait for outstanding VMEM stores. In this case it can be useful
-    // to send a message to explicitly release all VGPRs before the stores have
-    // completed, but it is only safe to do this if there are no outstanding
-    // scratch stores.
-    EndPgmInsts[&MI] =
-        !ScoreBrackets.empty(AMDGPU::STORE_CNT) &&
-        !ScoreBrackets.hasPendingEvent(HWEvents::SCRATCH_WRITE_ACCESS);
+  case AMDGPU::S_ENDPGM_SAVED:
     break;
-  }
   case AMDGPU::S_SENDMSG:
   case AMDGPU::S_SENDMSGHALT: {
     if (ST.hasLegacyGeometry() &&
@@ -2524,7 +2541,6 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
       // The function is going to insert a wait on everything in its prolog.
       // This still needs to be careful if the call target is a load (e.g. a GOT
       // load). We also need to check WAW dependency with saved PC.
-      CallInsts.insert(&MI);
       Wait = AMDGPU::Waitcnt();
 
       const MachineOperand &CallAddrOp = TII.getCalleeOperand(MI);
@@ -2560,8 +2576,8 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
         if (Memop->isStore()) {
           if (auto It = SLoadAddresses.find(Ptr); It != SLoadAddresses.end()) {
             Wait.add(SmemAccessCounter, 0);
-            if (PDT.dominates(MI.getParent(), It->second))
-              SLoadAddresses.erase(It);
+            if (SLoadsToErase && PDT.dominates(MI.getParent(), It->second))
+              SLoadsToErase->push_back(Ptr);
           }
         }
         unsigned AS = Memop->getAddrSpace();
@@ -2609,6 +2625,17 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
 
         MCRegister Reg = Op.getReg().asMCReg();
 
+        auto DetermineVGPRMemoryWait = [&](AMDGPU::InstCounterType T) {
+          AMDGPU::Waitcnt RegWait;
+          ScoreBrackets.determineWaitForPhysReg(T, Reg, RegWait, MI);
+          unsigned Count = RegWait.get(T);
+          if (Count == ~0u)
+            return;
+          if (OnRegDep)
+            OnRegDep(Reg, T, Count);
+          Wait.add(T, Count);
+        };
+
         const bool IsVGPR = TRI.isVectorRegister(MRI, Op.getReg());
         if (IsVGPR) {
           // Implicit VGPR defs and uses are never a part of the memory
@@ -2639,12 +2666,9 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
                   Reg, AMDGPU::getSimplifiedVMEMEventsFor(MI, ST)) ||
               ScoreBrackets.hasPointSamplePendingVmemTypes(MI, Reg) ||
               !ST.hasVmemWriteVgprInOrder()) {
-            ScoreBrackets.determineWaitForPhysReg(AMDGPU::LOAD_CNT, Reg, Wait,
-                                                  MI);
-            ScoreBrackets.determineWaitForPhysReg(AMDGPU::SAMPLE_CNT, Reg, Wait,
-                                                  MI);
-            ScoreBrackets.determineWaitForPhysReg(AMDGPU::BVH_CNT, Reg, Wait,
-                                                  MI);
+            DetermineVGPRMemoryWait(AMDGPU::LOAD_CNT);
+            DetermineVGPRMemoryWait(AMDGPU::SAMPLE_CNT);
+            DetermineVGPRMemoryWait(AMDGPU::BVH_CNT);
             ScoreBrackets.clearVGPRPendingEvents(Reg);
           }
 
@@ -2653,7 +2677,7 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
             ScoreBrackets.determineWaitForPhysReg(AMDGPU::EXP_CNT, Reg, Wait,
                                                   MI);
           }
-          ScoreBrackets.determineWaitForPhysReg(AMDGPU::DS_CNT, Reg, Wait, MI);
+          DetermineVGPRMemoryWait(AMDGPU::DS_CNT);
         } else if (Op.getReg() == AMDGPU::SCC) {
           ScoreBrackets.determineWaitForPhysReg(AMDGPU::KM_CNT, Reg, Wait, MI);
         } else {
@@ -2728,18 +2752,66 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
     Wait.set(T, 0);
   }
 
-  if (FlushFlags.FlushVmCnt) {
+  if (PH && PH->Flags.FlushVmCnt) {
     for (AMDGPU::InstCounterType T :
          {AMDGPU::LOAD_CNT, AMDGPU::SAMPLE_CNT, AMDGPU::BVH_CNT})
       Wait.set(T, 0);
   }
 
-  if (FlushFlags.FlushDsCnt && ScoreBrackets.hasPendingEvent(AMDGPU::DS_CNT))
+  if (PH && PH->Flags.FlushDsCnt &&
+      ScoreBrackets.hasPendingEvent(AMDGPU::DS_CNT))
     Wait.set(AMDGPU::DS_CNT, 0);
 
   if (ST.getCLOpts().waitcnt_load_forcezero &&
       Wait.get(AMDGPU::LOAD_CNT) != ~0u)
     Wait.set(AMDGPU::LOAD_CNT, 0);
+
+  return Wait;
+}
+
+// Remember the instructions that need fixups after the waits are inserted.
+void SIInsertWaitcnts::recordInstForFixups(
+    MachineInstr &MI, const WaitcntBrackets &ScoreBrackets) {
+  switch (MI.getOpcode()) {
+  case AMDGPU::SI_RETURN_TO_EPILOG:
+  case AMDGPU::SI_RETURN:
+  case AMDGPU::SI_WHOLE_WAVE_FUNC_RETURN:
+  case AMDGPU::S_SETPC_B64_return:
+    ReturnInsts.insert(&MI);
+    break;
+  case AMDGPU::S_ENDPGM:
+  case AMDGPU::S_ENDPGM_SAVED:
+    // In dynamic VGPR mode, we want to release the VGPRs before the wave exits.
+    // Technically the hardware will do this on its own if we don't, but that
+    // might cost extra cycles compared to doing it explicitly.
+    // When not in dynamic VGPR mode, identify S_ENDPGM instructions which may
+    // have to wait for outstanding VMEM stores. In this case it can be useful
+    // to send a message to explicitly release all VGPRs before the stores have
+    // completed, but it is only safe to do this if there are no outstanding
+    // scratch stores.
+    EndPgmInsts[&MI] =
+        !ScoreBrackets.empty(AMDGPU::STORE_CNT) &&
+        !ScoreBrackets.hasPendingEvent(HWEvents::SCRATCH_WRITE_ACCESS);
+    break;
+  default:
+    if (MI.isCall())
+      CallInsts.insert(&MI);
+    break;
+  }
+}
+
+bool SIInsertWaitcnts::generateWaitcntInstBefore(MachineInstr &MI,
+                                                 WaitcntBrackets &ScoreBrackets,
+                                                 MachineInstr *OldWaitcntInstr,
+                                                 const PreheaderInfo *PH) {
+  LLVM_DEBUG(dbgs() << "\n*** GenerateWaitcntInstBefore: "; MI.print(dbgs()););
+
+  recordInstForFixups(MI, ScoreBrackets);
+  SmallVector<const Value *, 2> SLoadsToErase;
+  AMDGPU::Waitcnt Wait =
+      determineWaitBefore(MI, ScoreBrackets, PH, nullptr, &SLoadsToErase);
+  for (const Value *Ptr : SLoadsToErase)
+    SLoadAddresses.erase(Ptr);
 
   return generateWaitcnt(Wait, MI.getIterator(), *MI.getParent(), ScoreBrackets,
                          OldWaitcntInstr);
@@ -2817,23 +2889,28 @@ bool SIInsertWaitcnts::isNextENDPGM(MachineBasicBlock::instr_iterator It,
   return It->getOpcode() == AMDGPU::S_ENDPGM;
 }
 
-// Add a wait after an instruction if architecture requirements mandate one.
-bool SIInsertWaitcnts::insertForcedWaitAfter(MachineInstr &Inst,
-                                             MachineBasicBlock &Block,
-                                             WaitcntBrackets &ScoreBrackets) {
+// Return the wait that architecture requirements mandate after an instruction.
+AMDGPU::Waitcnt SIInsertWaitcnts::determineForcedWaitAfter(
+    const MachineInstr &Inst, const WaitcntBrackets &ScoreBrackets) const {
   AMDGPU::Waitcnt Wait;
-  bool NeedsEndPGMCheck = false;
 
   if (ST.isPreciseMemoryEnabled() && Inst.mayLoadOrStore())
     Wait = WCG->getAllZeroWaitcnt(Inst.mayStore() &&
                                   !SIInstrInfo::isAtomicRet(Inst));
 
-  if (TII.isAlwaysGDS(Inst.getOpcode())) {
+  if (TII.isAlwaysGDS(Inst.getOpcode()))
     Wait.set(AMDGPU::DS_CNT, 0);
-    NeedsEndPGMCheck = true;
-  }
 
   ScoreBrackets.simplifyWaitcnt(Wait);
+  return Wait;
+}
+
+// Add a wait after an instruction if architecture requirements mandate one.
+bool SIInsertWaitcnts::insertForcedWaitAfter(MachineInstr &Inst,
+                                             MachineBasicBlock &Block,
+                                             WaitcntBrackets &ScoreBrackets) {
+  AMDGPU::Waitcnt Wait = determineForcedWaitAfter(Inst, ScoreBrackets);
+  bool NeedsEndPGMCheck = TII.isAlwaysGDS(Inst.getOpcode());
 
   auto SuccessorIt = next_nodbg(Inst.getIterator(), Block.instr_end());
   bool Result = generateWaitcnt(Wait, SuccessorIt, Block, ScoreBrackets,
@@ -3253,13 +3330,13 @@ bool SIInsertWaitcnts::insertWaitcntInBlock(MachineFunction &MF,
       continue;
     }
 
-    PreheaderFlushFlags FlushFlags;
+    std::optional<PreheaderInfo> PH;
     if (Block.getFirstTerminator() == Inst)
-      FlushFlags = isPreheaderToFlush(Block, ScoreBrackets);
+      PH = isPreheaderToFlush(Block, ScoreBrackets);
 
     // Generate an s_waitcnt instruction to be placed before Inst, if needed.
     Modified |= generateWaitcntInstBefore(Inst, ScoreBrackets, OldWaitcntInstr,
-                                          FlushFlags);
+                                          PH ? &*PH : nullptr);
     OldWaitcntInstr = nullptr;
 
     if (Inst.getOpcode() == AMDGPU::ASYNCMARK) {
@@ -3303,19 +3380,9 @@ bool SIInsertWaitcnts::insertWaitcntInBlock(MachineFunction &MF,
   // Flush counters at the end of the block if needed (for preheaders with no
   // terminator).
   AMDGPU::Waitcnt Wait;
-  if (Block.getFirstTerminator() == Block.end()) {
-    PreheaderFlushFlags FlushFlags = isPreheaderToFlush(Block, ScoreBrackets);
-    if (FlushFlags.FlushVmCnt) {
-      if (ScoreBrackets.hasPendingEvent(AMDGPU::LOAD_CNT))
-        Wait.set(AMDGPU::LOAD_CNT, 0);
-      if (ScoreBrackets.hasPendingEvent(AMDGPU::SAMPLE_CNT))
-        Wait.set(AMDGPU::SAMPLE_CNT, 0);
-      if (ScoreBrackets.hasPendingEvent(AMDGPU::BVH_CNT))
-        Wait.set(AMDGPU::BVH_CNT, 0);
-    }
-    if (FlushFlags.FlushDsCnt && ScoreBrackets.hasPendingEvent(AMDGPU::DS_CNT))
-      Wait.set(AMDGPU::DS_CNT, 0);
-  }
+  if (Block.getFirstTerminator() == Block.end())
+    Wait = determinePreheaderWaitAtEnd(isPreheaderToFlush(Block, ScoreBrackets),
+                                       ScoreBrackets);
 
   // Combine or remove any redundant waitcnts at the end of the block.
   Modified |= generateWaitcnt(Wait, Block.instr_end(), Block, ScoreBrackets,
@@ -3365,29 +3432,46 @@ bool SIInsertWaitcnts::removeRedundantSoftXcnts(MachineBasicBlock &Block) {
   return Modified;
 }
 
-// Return flags indicating which counters should be flushed in the preheader.
-PreheaderFlushFlags
+// Return the waits to insert at the end of \p MBB if it is a loop preheader.
+// The result is computed at the first visit of \p MBB and cached.
+PreheaderInfo
 SIInsertWaitcnts::isPreheaderToFlush(MachineBasicBlock &MBB,
                                      const WaitcntBrackets &ScoreBrackets) {
-  auto [Iterator, IsInserted] =
-      PreheadersToFlush.try_emplace(&MBB, PreheaderFlushFlags());
+  auto [Iterator, IsInserted] = PreheadersToFlush.try_emplace(&MBB);
   if (!IsInserted)
     return Iterator->second;
 
   MachineBasicBlock *Succ = MBB.getSingleSuccessor();
   if (!Succ)
-    return PreheaderFlushFlags();
+    return PreheaderInfo();
 
   MachineLoop *Loop = MLI.getLoopFor(Succ);
   if (!Loop)
-    return PreheaderFlushFlags();
+    return PreheaderInfo();
 
   if (Loop->getLoopPreheader() == &MBB) {
-    Iterator->second = getPreheaderFlushFlags(Loop, ScoreBrackets);
+    Iterator->second.Flags = getPreheaderFlushFlags(Loop, ScoreBrackets);
     return Iterator->second;
   }
 
-  return PreheaderFlushFlags();
+  return PreheaderInfo();
+}
+
+// Return the wait for the end of a preheader that has no terminator.
+AMDGPU::Waitcnt SIInsertWaitcnts::determinePreheaderWaitAtEnd(
+    const PreheaderInfo &Info, const WaitcntBrackets &ScoreBrackets) const {
+  AMDGPU::Waitcnt Wait;
+  if (Info.Flags.FlushVmCnt) {
+    if (ScoreBrackets.hasPendingEvent(AMDGPU::LOAD_CNT))
+      Wait.set(AMDGPU::LOAD_CNT, 0);
+    if (ScoreBrackets.hasPendingEvent(AMDGPU::SAMPLE_CNT))
+      Wait.set(AMDGPU::SAMPLE_CNT, 0);
+    if (ScoreBrackets.hasPendingEvent(AMDGPU::BVH_CNT))
+      Wait.set(AMDGPU::BVH_CNT, 0);
+  }
+  if (Info.Flags.FlushDsCnt && ScoreBrackets.hasPendingEvent(AMDGPU::DS_CNT))
+    Wait.set(AMDGPU::DS_CNT, 0);
+  return Wait;
 }
 
 bool SIInsertWaitcnts::isVMEMOrFlatVMEM(const MachineInstr &MI) const {
