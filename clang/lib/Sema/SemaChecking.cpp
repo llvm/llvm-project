@@ -2723,7 +2723,7 @@ static bool BuiltinBswapg(Sema &S, CallExpr *TheCall) {
         << ArgTy;
     return true;
   }
-  if (const auto *BT = dyn_cast<BitIntType>(ArgTy)) {
+  if (const auto *BT = ArgTy->getAs<BitIntType>()) {
     if (BT->getNumBits() % 16 != 0 && BT->getNumBits() != 8 &&
         BT->getNumBits() != 1) {
       S.Diag(Arg->getBeginLoc(), diag::err_bswapg_invalid_bit_width)
