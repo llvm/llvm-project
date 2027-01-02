@@ -1,5 +1,60 @@
 // RUN: mlir-opt --pass-pipeline='builtin.module(llvm.func(canonicalize{test-convergence}))' %s -split-input-file | FileCheck %s
 
+// CHECK-LABEL: @fold_xor_same
+llvm.func @fold_xor_same(%x : i32) -> i1 {
+  // CHECK: %[[TRUE:.*]] = llvm.mlir.constant(true) : i1
+  // CHECK-NEXT: llvm.return %[[TRUE]] : i1
+  %zero = llvm.mlir.constant(0 : i32) : i32
+  %v = llvm.xor %x, %x : i32
+  %ok = llvm.icmp "eq" %v, %zero : i32
+  llvm.return %ok : i1
+}
+
+// -----
+
+// CHECK-LABEL: @fold_xor_vector
+llvm.func @fold_xor_vector(%x : vector<4xi32>) -> vector<4xi32> {
+  // CHECK: %[[ZERO:.*]] = llvm.mlir.constant(dense<0> : vector<4xi32>)
+  // CHECK-NEXT: llvm.return %[[ZERO]]
+  %v = llvm.xor %x, %x : vector<4xi32>
+  llvm.return %v : vector<4xi32>
+}
+
+// -----
+
+// CHECK-LABEL: @fold_xor_poison
+llvm.func @fold_xor_poison() -> i32 {
+  // CHECK: %[[POISON:.*]] = llvm.mlir.poison : i32
+  // CHECK-NEXT: llvm.return %[[POISON]] : i32
+  %x = llvm.mlir.poison : i32
+  %v = llvm.xor %x, %x : i32
+  llvm.return %v : i32
+}
+
+// -----
+
+// CHECK-LABEL: @fold_xor_poison_rhs
+llvm.func @fold_xor_poison_rhs(%x : i32) -> i32 {
+  // CHECK: %[[POISON:.*]] = llvm.mlir.poison : i32
+  // CHECK-NEXT: llvm.return %[[POISON]] : i32
+  %p = llvm.mlir.poison : i32
+  %v = llvm.xor %x, %p : i32
+  llvm.return %v : i32
+}
+
+// -----
+
+// CHECK-LABEL: @fold_xor_poison_lhs
+llvm.func @fold_xor_poison_lhs(%x : i32) -> i32 {
+  // CHECK: %[[POISON:.*]] = llvm.mlir.poison : i32
+  // CHECK-NEXT: llvm.return %[[POISON]] : i32
+  %p = llvm.mlir.poison : i32
+  %v = llvm.xor %p, %x : i32
+  llvm.return %v : i32
+}
+
+// -----
+
 // CHECK-LABEL: @fold_icmp_eq
 llvm.func @fold_icmp_eq(%arg0 : i32) -> i1 {
   // CHECK: %[[C0:.*]] = llvm.mlir.constant(true) : i1
