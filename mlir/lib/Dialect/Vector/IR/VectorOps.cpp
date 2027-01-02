@@ -3065,6 +3065,11 @@ class FromElementsToShapeCast : public OpRewritePattern<FromElementsOp> {
                                            "element from different vector");
       }
 
+      if (extractOp.hasDynamicPosition()) {
+        return rewriter.notifyMatchFailure(
+            fromElements, "dynamic extract index not supported");
+      }
+
       ArrayRef<int64_t> position = extractOp.getStaticPosition();
       int64_t rank = position.size();
       assert(rank == source.getType().getRank() &&
