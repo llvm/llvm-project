@@ -99,8 +99,17 @@ bool TargetLowering::parametersInCSRMatch(const MachineRegisterInfo &MRI,
       continue;
     MCRegister Reg = ArgLoc.getLocReg();
     // Only look at callee saved registers.
-    if (MachineOperand::clobbersPhysReg(CallerPreservedMask, Reg))
+    if (MachineOperand::clobbersPhysReg(CallerPreservedMask, Reg)) {
+      // The register may still have a callee saved subregister, e.g. XMM8 in
+      // YMM8. Restoring that before the tail call would clobber the argument.
+      if (any_of(MRI.getTargetRegisterInfo()->subregs(Reg),
+                 [CallerPreservedMask](MCPhysReg SubReg) {
+                   return !MachineOperand::clobbersPhysReg(CallerPreservedMask,
+                                                           SubReg);
+                 }))
+        return false;
       continue;
+    }
     // Check that we pass the value used for the caller.
     // (We look for a CopyFromReg reading a virtual register that is used
     //  for the function live-in value of register Reg)
