@@ -49,6 +49,7 @@
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/Constant.h"
 #include "llvm/IR/ConstantFolder.h"
+#include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DIBuilder.h"
 #include "llvm/IR/DataLayout.h"
@@ -6453,6 +6454,220 @@ bool SROA::propagateStoredValuesToLoads(AllocaInst &AI, AllocaSlices &AS) {
   return true;
 }
 
+namespace {
+struct BoundedFieldPointer {
+  Value *Ptr;
+  uint64_t Base;
+  uint64_t Min;
+  uint64_t Max;
+  uint64_t Stride;
+};
+
+struct BoundedFieldAccess {
+  Use *PointerUse;
+  BoundedFieldPointer Pointer;
+  uint64_t End;
+  Align Alignment;
+};
+} // namespace
+
+/// Find a single bounded variable term in an inbounds GEP. Keep the whole
+/// envelope: distinct endpoints alone do not prove that arithmetic did not
+/// wrap at the index width of this address space.
+static std::optional<BoundedFieldPointer>
+getBoundedFieldPointer(GetElementPtrInst &GEP, uint64_t Base,
+                       const SimplifyQuery &SQ) {
+  if (!GEP.isInBounds())
+    return std::nullopt;
+
+  unsigned Width = SQ.DL.getIndexSizeInBits(GEP.getPointerAddressSpace());
+  SmallMapVector<Value *, APInt, 4> Terms;
+  APInt Offset(Width, 0);
+  if (!cast<GEPOperator>(&GEP)->collectOffset(SQ.DL, Width, Terms, Offset) ||
+      Terms.size() != 1)
+    return std::nullopt;
+
+  Value *Index = Terms.front().first;
+  const APInt &Stride = Terms.front().second;
+  if (!Index->getType()->isIntegerTy() || !Stride.isStrictlyPositive())
+    return std::nullopt;
+
+  ConstantRange Range = computeConstantRangeIncludingKnownBits(
+      Index, /*ForSigned=*/true, SQ.getWithInstruction(&GEP));
+  Range = Range.sextOrTrunc(Width);
+  if (Range.isFullSet() || Range.isEmptySet())
+    return std::nullopt;
+
+  bool Overflow;
+  Offset = Offset.sadd_ov(APInt(Width, Base), Overflow);
+  if (Overflow)
+    return std::nullopt;
+  auto GetBound = [&](const APInt &Index) -> std::optional<uint64_t> {
+    bool Overflow;
+    APInt Bound = Index.smul_ov(Stride, Overflow);
+    if (Overflow)
+      return std::nullopt;
+    Bound = Bound.sadd_ov(Offset, Overflow);
+    if (Overflow || Bound.isNegative())
+      return std::nullopt;
+    return Bound.getZExtValue();
+  };
+
+  auto Min = GetBound(Range.getSignedMin());
+  auto Max = GetBound(Range.getSignedMax());
+  if (!Min || !Max)
+    return std::nullopt;
+  return BoundedFieldPointer{&GEP, Base, *Min, *Max, Stride.getZExtValue()};
+}
+
+/// Expose a bounded array field as an alloca so existing SROA and target
+/// promotion can process it. Analyze all uses before moving any accesses:
+/// an unknown or overlapping use must keep the original storage.
+static bool splitBoundedArrayFields(AllocaInst &AI, uint64_t Size,
+                                    const SimplifyQuery &SQ) {
+  const DataLayout &DL = SQ.DL;
+  auto *Struct = dyn_cast<StructType>(AI.getAllocatedType());
+  unsigned Width = DL.getIndexSizeInBits(AI.getAddressSpace());
+  if (!Struct || AI.isUsedWithInAlloca() || AI.isSwiftError() || Width > 64 ||
+      Size > APInt::getSignedMaxValue(Width).getZExtValue() ||
+      !any_of(Struct->elements(), [](Type *Ty) { return isa<ArrayType>(Ty); }))
+    return false;
+
+  const StructLayout *Layout = DL.getStructLayout(Struct);
+  auto GetArrayEnd = [&](unsigned Field) {
+    return Layout->getElementOffset(Field) +
+           DL.getTypeAllocSize(Struct->getElementType(Field)).getFixedValue();
+  };
+
+  SmallVector<BoundedFieldPointer, 16> Pending{{&AI, 0, 0, 0, 0}};
+  SmallVector<BoundedFieldAccess, 16> Accesses;
+  SmallVector<IntrinsicInst *> Lifetimes;
+  SmallSetVector<unsigned, 4> Fields;
+  while (!Pending.empty()) {
+    BoundedFieldPointer Pointer = Pending.pop_back_val();
+    if (Pointer.Ptr->isUsedByMetadata())
+      return false;
+
+    for (Use &U : Pointer.Ptr->uses()) {
+      if (auto *GEP = dyn_cast<GetElementPtrInst>(U.getUser())) {
+        if (Pointer.Stride || !GEP->getType()->isPointerTy() ||
+            GEP->getPointerOperand() != Pointer.Ptr)
+          return false;
+
+        APInt Offset(Width, 0);
+        if (GEP->accumulateConstantOffset(DL, Offset)) {
+          bool Overflow;
+          Offset = Offset.sadd_ov(APInt(Width, Pointer.Base), Overflow);
+          if (Overflow || Offset.isNegative() || Offset.uge(Size))
+            return false;
+          uint64_t Bytes = Offset.getZExtValue();
+          Pending.push_back({GEP, Bytes, Bytes, Bytes, 0});
+          continue;
+        }
+
+        auto Bounds = getBoundedFieldPointer(*GEP, Pointer.Base, SQ);
+        if (!Bounds || Bounds->Max >= Size)
+          return false;
+        Pending.push_back(*Bounds);
+        continue;
+      }
+
+      Type *AccessTy;
+      Align Alignment;
+      if (auto *Load = dyn_cast<LoadInst>(U.getUser())) {
+        if (!Load->isSimple())
+          return false;
+        AccessTy = Load->getType();
+        Alignment = Load->getAlign();
+      } else if (auto *Store = dyn_cast<StoreInst>(U.getUser())) {
+        if (!Store->isSimple() ||
+            U.getOperandNo() != StoreInst::getPointerOperandIndex())
+          return false;
+        AccessTy = Store->getValueOperand()->getType();
+        Alignment = Store->getAlign();
+      } else if (auto *II = dyn_cast<IntrinsicInst>(U.getUser())) {
+        if (!II->isLifetimeStartOrEnd() || Pointer.Ptr != &AI ||
+            II->hasOperandBundles())
+          return false;
+        Lifetimes.push_back(II);
+        continue;
+      } else {
+        return false;
+      }
+
+      TypeSize AccessSize = DL.getTypeStoreSize(AccessTy);
+      if (AccessSize.isScalable() || AccessSize.isZero() ||
+          AccessSize.getFixedValue() > Size - Pointer.Max)
+        return false;
+      uint64_t End = Pointer.Max + AccessSize.getFixedValue();
+      Accesses.push_back({&U, Pointer, End, Alignment});
+
+      if (Pointer.Stride) {
+        unsigned Field = Layout->getElementContainingOffset(Pointer.Min);
+        if (!isa<ArrayType>(Struct->getElementType(Field)) ||
+            Pointer.Base < Layout->getElementOffset(Field) ||
+            Pointer.Base >= GetArrayEnd(Field) || End > GetArrayEnd(Field))
+          return false;
+        Fields.insert(Field);
+      }
+    }
+  }
+
+  if (Fields.empty())
+    return false;
+
+  for (unsigned Field : Fields) {
+    uint64_t Begin = Layout->getElementOffset(Field), End = GetArrayEnd(Field);
+    Align FieldAlign = commonAlignment(AI.getAlign(), Begin);
+    for (const BoundedFieldAccess &Access : Accesses) {
+      if (Access.End <= Begin || Access.Pointer.Min >= End)
+        continue;
+      if (Access.Pointer.Min < Begin || Access.End > End ||
+          commonAlignment(FieldAlign, Access.Pointer.Min - Begin) <
+              Access.Alignment ||
+          commonAlignment(FieldAlign, Access.Pointer.Stride) < Access.Alignment)
+        return false;
+    }
+  }
+
+  IRBuilder<> Entry(&AI);
+  for (unsigned Field : Fields) {
+    uint64_t Begin = Layout->getElementOffset(Field), End = GetArrayEnd(Field);
+    AllocaInst *New =
+        Entry.CreateAlloca(Struct->getElementType(Field), AI.getAddressSpace(),
+                           nullptr, AI.getName() + ".array");
+    New->setAlignment(commonAlignment(AI.getAlign(), Begin));
+    for (IntrinsicInst *Lifetime : Lifetimes) {
+      IRBuilder<> Builder(Lifetime);
+      if (Lifetime->getIntrinsicID() == Intrinsic::lifetime_start)
+        Builder.CreateLifetimeStart(New);
+      else
+        Builder.CreateLifetimeEnd(New);
+    }
+
+    for (const BoundedFieldAccess &Access : Accesses) {
+      if (Access.End <= Begin || Access.Pointer.Min >= End)
+        continue;
+
+      auto *Memory = cast<Instruction>(Access.PointerUse->getUser());
+      IRBuilder<> Builder(Memory);
+      Builder.SetCurrentDebugLocation(Memory->getDebugLoc());
+      Value *Ptr = New;
+      if (uint64_t Offset = Access.Pointer.Base - Begin)
+        Ptr = Builder.CreateConstInBoundsGEP1_64(Builder.getInt8Ty(), New,
+                                                 Offset);
+      if (Access.Pointer.Stride) {
+        auto *GEP = cast<GetElementPtrInst>(Access.Pointer.Ptr);
+        SmallVector<Value *, 4> Indices(GEP->indices());
+        // The original flags describe a different allocated object.
+        Ptr = Builder.CreateGEP(GEP->getSourceElementType(), Ptr, Indices);
+      }
+      Access.PointerUse->set(Ptr);
+    }
+  }
+  return true;
+}
+
 /// Analyze an alloca for SROA.
 ///
 /// This analyzes the alloca to ensure we can reason about it, builds
@@ -6488,6 +6703,12 @@ SROA::runOnAlloca(AllocaInst &AI) {
   // Build the slices using a recursive instruction-visiting builder.
   AllocaSlices AS(DL, AI);
   LLVM_DEBUG(AS.print(dbgs()));
+  if ((AS.isEscaped() || AS.isEscapedReadOnly()) &&
+      splitBoundedArrayFields(AI, Size->getFixedValue(),
+                              SimplifyQuery(DL, &DTU->getDomTree(), AC))) {
+    Worklist.insert(&AI);
+    return {true, CFGChanged};
+  }
   if (AS.isEscaped())
     return {Changed, CFGChanged};
 
