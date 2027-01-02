@@ -1032,25 +1032,21 @@ define void @dead_i1(i1 %cond, i1 %x, ptr addrspace(1) %ptr1, ptr addrspace(1) %
 ; ASM-GISEL-NEXT:    s_wait_samplecnt 0x0
 ; ASM-GISEL-NEXT:    s_wait_bvhcnt 0x0
 ; ASM-GISEL-NEXT:    s_wait_kmcnt 0x0
-; ASM-GISEL-NEXT:    v_and_b32_e32 v1, 1, v1
 ; ASM-GISEL-NEXT:    v_and_b32_e32 v0, 1, v0
-; ASM-GISEL-NEXT:    s_mov_b32 s0, exec_lo
-; ASM-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_2)
-; ASM-GISEL-NEXT:    v_cmp_ne_u32_e64 s1, 0, v1
+; ASM-GISEL-NEXT:    v_and_b32_e32 v1, 1, v1
+; ASM-GISEL-NEXT:    s_mov_b32 s1, exec_lo
+; ASM-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_3)
+; ASM-GISEL-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v1
 ; ASM-GISEL-NEXT:    v_cmpx_ne_u32_e32 0, v0
 ; ASM-GISEL-NEXT:    s_cbranch_execz .LBB5_2
 ; ASM-GISEL-NEXT:  ; %bb.1: ; %if.then
 ; ASM-GISEL-NEXT:    v_mov_b32_e32 v0, 1
-; ASM-GISEL-NEXT:    s_and_not1_b32 s1, s1, exec_lo
-; ASM-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; ASM-GISEL-NEXT:    s_and_b32 s2, s0, exec_lo
-; ASM-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; ASM-GISEL-NEXT:    s_or_b32 s1, s1, s2
 ; ASM-GISEL-NEXT:    global_store_b32 v[2:3], v0, off
 ; ASM-GISEL-NEXT:  .LBB5_2: ; %if.end
 ; ASM-GISEL-NEXT:    s_wait_alu depctr_sa_sdst(0)
-; ASM-GISEL-NEXT:    s_or_b32 exec_lo, exec_lo, s0
-; ASM-GISEL-NEXT:    v_cndmask_b32_e64 v0, 0, 1, s1
+; ASM-GISEL-NEXT:    s_or_b32 exec_lo, exec_lo, s1
+; ASM-GISEL-NEXT:    s_wait_alu depctr_va_vcc(0)
+; ASM-GISEL-NEXT:    v_cndmask_b32_e64 v0, 0, 1, vcc_lo
 ; ASM-GISEL-NEXT:    global_store_b8 v[4:5], v0, off
 ; ASM-GISEL-NEXT:    s_setpc_b64 s[30:31]
 entry:
