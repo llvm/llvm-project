@@ -6,6 +6,10 @@ declare i32 @llvm.ctlz.i32(i32, i1)
 declare <2 x i64> @llvm.cttz.v2i64(<2 x i64>, i1)
 declare void @use(i32)
 
+declare i8 @llvm.cttz.i8(i8, i1)
+declare <2 x i8> @llvm.cttz.v2i8(<2 x i8>, i1)
+declare void @use_i8(i8)
+
 define i32 @cttz_zext_zero_poison(i16 %x) {
 ; CHECK-LABEL: @cttz_zext_zero_poison(
 ; CHECK-NEXT:    [[TMP1:%.*]] = call range(i16 0, 17) i16 @llvm.cttz.i16(i16 [[X:%.*]], i1 true)
@@ -455,6 +459,376 @@ define i32 @cttz_odd_mul_nsw(i32 %x) {
   %m = mul nsw i32 %x, 3
   %r = call i32 @llvm.cttz.i32(i32 %m, i1 false)
   ret i32 %r
+}
+
+; Motivating case from compiler-rt __ctzdi2 (i64 -> i32, add, is_zero_poison = true)
+define i32 @cttz_split_i64_add_zero_poison(i64 %x) {
+; CHECK-LABEL: @cttz_split_i64_add_zero_poison(
+; CHECK-NEXT:    [[TMP1:%.*]] = call range(i64 0, 65) i64 @llvm.cttz.i64(i64 [[X:%.*]], i1 true)
+; CHECK-NEXT:    [[RESULT:%.*]] = trunc nuw nsw i64 [[TMP1]] to i32
+; CHECK-NEXT:    ret i32 [[RESULT]]
+;
+  %lo = trunc i64 %x to i32
+  %shift = lshr i64 %x, 32
+  %hi = trunc i64 %shift to i32
+  %skip = icmp eq i32 %lo, 0
+  %word = select i1 %skip, i32 %hi, i32 %lo
+  %count = call i32 @llvm.cttz.i32(i32 %word, i1 true)
+  %offset = select i1 %skip, i32 32, i32 0
+  %result = add i32 %count, %offset
+  ret i32 %result
+}
+
+; Narrower width, add, is_zero_poison = false
+define i8 @cttz_split_i16_add_zero_defined(i16 %x) {
+; CHECK-LABEL: @cttz_split_i16_add_zero_defined(
+; CHECK-NEXT:    [[TMP1:%.*]] = call range(i16 0, 17) i16 @llvm.cttz.i16(i16 [[X:%.*]], i1 false)
+; CHECK-NEXT:    [[RESULT:%.*]] = trunc nuw nsw i16 [[TMP1]] to i8
+; CHECK-NEXT:    ret i8 [[RESULT]]
+;
+  %lo = trunc i16 %x to i8
+  %shift = lshr i16 %x, 8
+  %hi = trunc i16 %shift to i8
+  %skip = icmp eq i8 %lo, 0
+  %word = select i1 %skip, i8 %hi, i8 %lo
+  %count = call i8 @llvm.cttz.i8(i8 %word, i1 false)
+  %offset = select i1 %skip, i8 8, i8 0
+  %result = add i8 %count, %offset
+  ret i8 %result
+}
+
+; Canonicalized or disjoint
+define i8 @cttz_split_i16_or_disjoint(i16 %x) {
+; CHECK-LABEL: @cttz_split_i16_or_disjoint(
+; CHECK-NEXT:    [[TMP1:%.*]] = call range(i16 0, 17) i16 @llvm.cttz.i16(i16 [[X:%.*]], i1 true)
+; CHECK-NEXT:    [[RESULT:%.*]] = trunc nuw nsw i16 [[TMP1]] to i8
+; CHECK-NEXT:    ret i8 [[RESULT]]
+;
+  %lo = trunc i16 %x to i8
+  %shift = lshr i16 %x, 8
+  %hi = trunc i16 %shift to i8
+  %skip = icmp eq i8 %lo, 0
+  %word = select i1 %skip, i8 %hi, i8 %lo
+  %count = call i8 @llvm.cttz.i8(i8 %word, i1 true)
+  %offset = select i1 %skip, i8 8, i8 0
+  %result = or disjoint i8 %count, %offset
+  ret i8 %result
+}
+
+; Commuted operands (offset + count)
+define i8 @cttz_split_i16_add_commuted(i16 %x) {
+; CHECK-LABEL: @cttz_split_i16_add_commuted(
+; CHECK-NEXT:    [[TMP1:%.*]] = call range(i16 0, 17) i16 @llvm.cttz.i16(i16 [[X:%.*]], i1 true)
+; CHECK-NEXT:    [[RESULT:%.*]] = trunc nuw nsw i16 [[TMP1]] to i8
+; CHECK-NEXT:    ret i8 [[RESULT]]
+;
+  %lo = trunc i16 %x to i8
+  %shift = lshr i16 %x, 8
+  %hi = trunc i16 %shift to i8
+  %skip = icmp eq i8 %lo, 0
+  %word = select i1 %skip, i8 %hi, i8 %lo
+  %count = call i8 @llvm.cttz.i8(i8 %word, i1 true)
+  %offset = select i1 %skip, i8 8, i8 0
+  %result = add i8 %offset, %count
+  ret i8 %result
+}
+
+; Conjugate condition: icmp ne with swapped select arms
+define i8 @cttz_split_i16_ne(i16 %x) {
+; CHECK-LABEL: @cttz_split_i16_ne(
+; CHECK-NEXT:    [[TMP1:%.*]] = call range(i16 0, 17) i16 @llvm.cttz.i16(i16 [[X:%.*]], i1 true)
+; CHECK-NEXT:    [[RESULT:%.*]] = trunc nuw nsw i16 [[TMP1]] to i8
+; CHECK-NEXT:    ret i8 [[RESULT]]
+;
+  %lo = trunc i16 %x to i8
+  %shift = lshr i16 %x, 8
+  %hi = trunc i16 %shift to i8
+  %nz = icmp ne i8 %lo, 0
+  %word = select i1 %nz, i8 %lo, i8 %hi
+  %count = call i8 @llvm.cttz.i8(i8 %word, i1 true)
+  %offset = select i1 %nz, i8 0, i8 8
+  %result = add i8 %count, %offset
+  ret i8 %result
+}
+
+; Vector splat
+define <2 x i8> @cttz_split_v2i16_splat(<2 x i16> %x) {
+; CHECK-LABEL: @cttz_split_v2i16_splat(
+; CHECK-NEXT:    [[TMP1:%.*]] = call range(i16 0, 17) <2 x i16> @llvm.cttz.v2i16(<2 x i16> [[X:%.*]], i1 true)
+; CHECK-NEXT:    [[RESULT:%.*]] = trunc nuw nsw <2 x i16> [[TMP1]] to <2 x i8>
+; CHECK-NEXT:    ret <2 x i8> [[RESULT]]
+;
+  %lo = trunc <2 x i16> %x to <2 x i8>
+  %shift = lshr <2 x i16> %x, splat (i16 8)
+  %hi = trunc <2 x i16> %shift to <2 x i8>
+  %skip = icmp eq <2 x i8> %lo, zeroinitializer
+  %word = select <2 x i1> %skip, <2 x i8> %hi, <2 x i8> %lo
+  %count = call <2 x i8> @llvm.cttz.v2i8(<2 x i8> %word, i1 true)
+  %offset = select <2 x i1> %skip, <2 x i8> splat (i8 8), <2 x i8> zeroinitializer
+  %result = add <2 x i8> %count, %offset
+  ret <2 x i8> %result
+}
+
+; Vector splat with poison
+define <2 x i8> @cttz_split_v2i16_splat_poison(<2 x i16> %x) {
+; CHECK-LABEL: @cttz_split_v2i16_splat_poison(
+; CHECK-NEXT:    [[TMP1:%.*]] = call range(i16 0, 17) <2 x i16> @llvm.cttz.v2i16(<2 x i16> [[X:%.*]], i1 true)
+; CHECK-NEXT:    [[RESULT:%.*]] = trunc nuw nsw <2 x i16> [[TMP1]] to <2 x i8>
+; CHECK-NEXT:    ret <2 x i8> [[RESULT]]
+;
+  %lo = trunc <2 x i16> %x to <2 x i8>
+  %shift = lshr <2 x i16> %x, <i16 8, i16 poison>
+  %hi = trunc <2 x i16> %shift to <2 x i8>
+  %skip = icmp eq <2 x i8> %lo, <i8 0, i8 poison>
+  %word = select <2 x i1> %skip, <2 x i8> %hi, <2 x i8> %lo
+  %count = call <2 x i8> @llvm.cttz.v2i8(<2 x i8> %word, i1 true)
+  %offset = select <2 x i1> %skip, <2 x i8> <i8 8, i8 poison>, <2 x i8> <i8 0, i8 poison>
+  %result = add <2 x i8> %count, %offset
+  ret <2 x i8> %result
+}
+
+; Vector non-splat (negative)
+define <2 x i8> @cttz_split_v2i16_non_splat(<2 x i16> %x) {
+; CHECK-LABEL: @cttz_split_v2i16_non_splat(
+; CHECK-NEXT:    [[LO:%.*]] = trunc <2 x i16> [[X:%.*]] to <2 x i8>
+; CHECK-NEXT:    [[SHIFT:%.*]] = lshr <2 x i16> [[X]], <i16 8, i16 4>
+; CHECK-NEXT:    [[HI:%.*]] = trunc <2 x i16> [[SHIFT]] to <2 x i8>
+; CHECK-NEXT:    [[SKIP:%.*]] = icmp eq <2 x i8> [[LO]], zeroinitializer
+; CHECK-NEXT:    [[WORD:%.*]] = select <2 x i1> [[SKIP]], <2 x i8> [[HI]], <2 x i8> [[LO]]
+; CHECK-NEXT:    [[COUNT:%.*]] = call range(i8 0, 9) <2 x i8> @llvm.cttz.v2i8(<2 x i8> [[WORD]], i1 true)
+; CHECK-NEXT:    [[OFFSET:%.*]] = select <2 x i1> [[SKIP]], <2 x i8> splat (i8 8), <2 x i8> zeroinitializer
+; CHECK-NEXT:    [[RESULT:%.*]] = or disjoint <2 x i8> [[COUNT]], [[OFFSET]]
+; CHECK-NEXT:    ret <2 x i8> [[RESULT]]
+;
+  %lo = trunc <2 x i16> %x to <2 x i8>
+  %shift = lshr <2 x i16> %x, <i16 8, i16 4>
+  %hi = trunc <2 x i16> %shift to <2 x i8>
+  %skip = icmp eq <2 x i8> %lo, zeroinitializer
+  %word = select <2 x i1> %skip, <2 x i8> %hi, <2 x i8> %lo
+  %count = call <2 x i8> @llvm.cttz.v2i8(<2 x i8> %word, i1 true)
+  %offset = select <2 x i1> %skip, <2 x i8> splat (i8 8), <2 x i8> zeroinitializer
+  %result = add <2 x i8> %count, %offset
+  ret <2 x i8> %result
+}
+
+; Multi-use: extra use on count (still folds since offset is one-use)
+define i8 @cttz_split_i16_extra_use_count(i16 %x) {
+; CHECK-LABEL: @cttz_split_i16_extra_use_count(
+; CHECK-NEXT:    [[LO:%.*]] = trunc i16 [[X:%.*]] to i8
+; CHECK-NEXT:    [[SHIFT:%.*]] = lshr i16 [[X]], 8
+; CHECK-NEXT:    [[HI:%.*]] = trunc nuw i16 [[SHIFT]] to i8
+; CHECK-NEXT:    [[SKIP:%.*]] = icmp eq i8 [[LO]], 0
+; CHECK-NEXT:    [[WORD:%.*]] = select i1 [[SKIP]], i8 [[HI]], i8 [[LO]]
+; CHECK-NEXT:    [[COUNT:%.*]] = call range(i8 0, 9) i8 @llvm.cttz.i8(i8 [[WORD]], i1 true)
+; CHECK-NEXT:    call void @use_i8(i8 [[COUNT]])
+; CHECK-NEXT:    [[TMP1:%.*]] = call range(i16 0, 17) i16 @llvm.cttz.i16(i16 [[X]], i1 true)
+; CHECK-NEXT:    [[RESULT:%.*]] = trunc nuw nsw i16 [[TMP1]] to i8
+; CHECK-NEXT:    ret i8 [[RESULT]]
+;
+  %lo = trunc i16 %x to i8
+  %shift = lshr i16 %x, 8
+  %hi = trunc i16 %shift to i8
+  %skip = icmp eq i8 %lo, 0
+  %word = select i1 %skip, i8 %hi, i8 %lo
+  %count = call i8 @llvm.cttz.i8(i8 %word, i1 true)
+  call void @use_i8(i8 %count)
+  %offset = select i1 %skip, i8 8, i8 0
+  %result = add i8 %count, %offset
+  ret i8 %result
+}
+
+; Multi-use: extra use on offset (still folds since count is one-use)
+define i8 @cttz_split_i16_extra_use_offset(i16 %x) {
+; CHECK-LABEL: @cttz_split_i16_extra_use_offset(
+; CHECK-NEXT:    [[LO:%.*]] = trunc i16 [[X:%.*]] to i8
+; CHECK-NEXT:    [[SKIP:%.*]] = icmp eq i8 [[LO]], 0
+; CHECK-NEXT:    [[OFFSET:%.*]] = select i1 [[SKIP]], i8 8, i8 0
+; CHECK-NEXT:    call void @use_i8(i8 [[OFFSET]])
+; CHECK-NEXT:    [[TMP1:%.*]] = call range(i16 0, 17) i16 @llvm.cttz.i16(i16 [[X]], i1 true)
+; CHECK-NEXT:    [[RESULT:%.*]] = trunc nuw nsw i16 [[TMP1]] to i8
+; CHECK-NEXT:    ret i8 [[RESULT]]
+;
+  %lo = trunc i16 %x to i8
+  %shift = lshr i16 %x, 8
+  %hi = trunc i16 %shift to i8
+  %skip = icmp eq i8 %lo, 0
+  %word = select i1 %skip, i8 %hi, i8 %lo
+  %count = call i8 @llvm.cttz.i8(i8 %word, i1 true)
+  %offset = select i1 %skip, i8 8, i8 0
+  call void @use_i8(i8 %offset)
+  %result = add i8 %count, %offset
+  ret i8 %result
+}
+
+; Multi-use: extra use on both count and offset (negative)
+define i8 @cttz_split_i16_extra_use_both(i16 %x) {
+; CHECK-LABEL: @cttz_split_i16_extra_use_both(
+; CHECK-NEXT:    [[LO:%.*]] = trunc i16 [[X:%.*]] to i8
+; CHECK-NEXT:    [[SHIFT:%.*]] = lshr i16 [[X]], 8
+; CHECK-NEXT:    [[HI:%.*]] = trunc nuw i16 [[SHIFT]] to i8
+; CHECK-NEXT:    [[SKIP:%.*]] = icmp eq i8 [[LO]], 0
+; CHECK-NEXT:    [[WORD:%.*]] = select i1 [[SKIP]], i8 [[HI]], i8 [[LO]]
+; CHECK-NEXT:    [[COUNT:%.*]] = call range(i8 0, 9) i8 @llvm.cttz.i8(i8 [[WORD]], i1 true)
+; CHECK-NEXT:    call void @use_i8(i8 [[COUNT]])
+; CHECK-NEXT:    [[OFFSET:%.*]] = select i1 [[SKIP]], i8 8, i8 0
+; CHECK-NEXT:    call void @use_i8(i8 [[OFFSET]])
+; CHECK-NEXT:    [[RESULT:%.*]] = or disjoint i8 [[COUNT]], [[OFFSET]]
+; CHECK-NEXT:    ret i8 [[RESULT]]
+;
+  %lo = trunc i16 %x to i8
+  %shift = lshr i16 %x, 8
+  %hi = trunc i16 %shift to i8
+  %skip = icmp eq i8 %lo, 0
+  %word = select i1 %skip, i8 %hi, i8 %lo
+  %count = call i8 @llvm.cttz.i8(i8 %word, i1 true)
+  call void @use_i8(i8 %count)
+  %offset = select i1 %skip, i8 8, i8 0
+  call void @use_i8(i8 %offset)
+  %result = add i8 %count, %offset
+  ret i8 %result
+}
+
+; Negative: wrong shift amount
+define i8 @cttz_split_i16_wrong_shift(i16 %x) {
+; CHECK-LABEL: @cttz_split_i16_wrong_shift(
+; CHECK-NEXT:    [[LO:%.*]] = trunc i16 [[X:%.*]] to i8
+; CHECK-NEXT:    [[SHIFT:%.*]] = lshr i16 [[X]], 7
+; CHECK-NEXT:    [[HI:%.*]] = trunc i16 [[SHIFT]] to i8
+; CHECK-NEXT:    [[SKIP:%.*]] = icmp eq i8 [[LO]], 0
+; CHECK-NEXT:    [[WORD:%.*]] = select i1 [[SKIP]], i8 [[HI]], i8 [[LO]]
+; CHECK-NEXT:    [[COUNT:%.*]] = call range(i8 0, 9) i8 @llvm.cttz.i8(i8 [[WORD]], i1 true)
+; CHECK-NEXT:    [[OFFSET:%.*]] = select i1 [[SKIP]], i8 8, i8 0
+; CHECK-NEXT:    [[RESULT:%.*]] = or disjoint i8 [[COUNT]], [[OFFSET]]
+; CHECK-NEXT:    ret i8 [[RESULT]]
+;
+  %lo = trunc i16 %x to i8
+  %shift = lshr i16 %x, 7
+  %hi = trunc i16 %shift to i8
+  %skip = icmp eq i8 %lo, 0
+  %word = select i1 %skip, i8 %hi, i8 %lo
+  %count = call i8 @llvm.cttz.i8(i8 %word, i1 true)
+  %offset = select i1 %skip, i8 8, i8 0
+  %result = add i8 %count, %offset
+  ret i8 %result
+}
+
+; Negative: wrong offset constant
+define i8 @cttz_split_i16_wrong_offset(i16 %x) {
+; CHECK-LABEL: @cttz_split_i16_wrong_offset(
+; CHECK-NEXT:    [[LO:%.*]] = trunc i16 [[X:%.*]] to i8
+; CHECK-NEXT:    [[SHIFT:%.*]] = lshr i16 [[X]], 8
+; CHECK-NEXT:    [[HI:%.*]] = trunc nuw i16 [[SHIFT]] to i8
+; CHECK-NEXT:    [[SKIP:%.*]] = icmp eq i8 [[LO]], 0
+; CHECK-NEXT:    [[WORD:%.*]] = select i1 [[SKIP]], i8 [[HI]], i8 [[LO]]
+; CHECK-NEXT:    [[COUNT:%.*]] = call range(i8 0, 9) i8 @llvm.cttz.i8(i8 [[WORD]], i1 true)
+; CHECK-NEXT:    [[OFFSET:%.*]] = select i1 [[SKIP]], i8 7, i8 0
+; CHECK-NEXT:    [[RESULT:%.*]] = add nuw nsw i8 [[COUNT]], [[OFFSET]]
+; CHECK-NEXT:    ret i8 [[RESULT]]
+;
+  %lo = trunc i16 %x to i8
+  %shift = lshr i16 %x, 8
+  %hi = trunc i16 %shift to i8
+  %skip = icmp eq i8 %lo, 0
+  %word = select i1 %skip, i8 %hi, i8 %lo
+  %count = call i8 @llvm.cttz.i8(i8 %word, i1 true)
+  %offset = select i1 %skip, i8 7, i8 0
+  %result = add i8 %count, %offset
+  ret i8 %result
+}
+
+; Negative: non-zero false arm in offset
+define i8 @cttz_split_i16_nonzero_false_offset(i16 %x) {
+; CHECK-LABEL: @cttz_split_i16_nonzero_false_offset(
+; CHECK-NEXT:    [[LO:%.*]] = trunc i16 [[X:%.*]] to i8
+; CHECK-NEXT:    [[SHIFT:%.*]] = lshr i16 [[X]], 8
+; CHECK-NEXT:    [[HI:%.*]] = trunc nuw i16 [[SHIFT]] to i8
+; CHECK-NEXT:    [[SKIP:%.*]] = icmp eq i8 [[LO]], 0
+; CHECK-NEXT:    [[WORD:%.*]] = select i1 [[SKIP]], i8 [[HI]], i8 [[LO]]
+; CHECK-NEXT:    [[COUNT:%.*]] = call range(i8 0, 9) i8 @llvm.cttz.i8(i8 [[WORD]], i1 true)
+; CHECK-NEXT:    [[OFFSET:%.*]] = select i1 [[SKIP]], i8 8, i8 1
+; CHECK-NEXT:    [[RESULT:%.*]] = add nuw nsw i8 [[COUNT]], [[OFFSET]]
+; CHECK-NEXT:    ret i8 [[RESULT]]
+;
+  %lo = trunc i16 %x to i8
+  %shift = lshr i16 %x, 8
+  %hi = trunc i16 %shift to i8
+  %skip = icmp eq i8 %lo, 0
+  %word = select i1 %skip, i8 %hi, i8 %lo
+  %count = call i8 @llvm.cttz.i8(i8 %word, i1 true)
+  %offset = select i1 %skip, i8 8, i8 1
+  %result = add i8 %count, %offset
+  ret i8 %result
+}
+
+; Negative: swapped word select arms without swapping offset
+define i8 @cttz_split_i16_mismatched_select_arms(i16 %x) {
+; CHECK-LABEL: @cttz_split_i16_mismatched_select_arms(
+; CHECK-NEXT:    [[LO:%.*]] = trunc i16 [[X:%.*]] to i8
+; CHECK-NEXT:    [[SHIFT:%.*]] = lshr i16 [[X]], 8
+; CHECK-NEXT:    [[HI:%.*]] = trunc nuw i16 [[SHIFT]] to i8
+; CHECK-NEXT:    [[SKIP:%.*]] = icmp eq i8 [[LO]], 0
+; CHECK-NEXT:    [[TMP1:%.*]] = call range(i8 0, 9) i8 @llvm.cttz.i8(i8 [[HI]], i1 true)
+; CHECK-NEXT:    [[OFFSET:%.*]] = select i1 [[SKIP]], i8 8, i8 0
+; CHECK-NEXT:    [[RESULT:%.*]] = or disjoint i8 [[TMP1]], [[OFFSET]]
+; CHECK-NEXT:    ret i8 [[RESULT]]
+;
+  %lo = trunc i16 %x to i8
+  %shift = lshr i16 %x, 8
+  %hi = trunc i16 %shift to i8
+  %skip = icmp eq i8 %lo, 0
+  %word = select i1 %skip, i8 %lo, i8 %hi
+  %count = call i8 @llvm.cttz.i8(i8 %word, i1 true)
+  %offset = select i1 %skip, i8 8, i8 0
+  %result = add i8 %count, %offset
+  ret i8 %result
+}
+
+; Negative: source bitwidth != 2 * half bitwidth
+define i8 @cttz_split_i24_wrong_width(i24 %x) {
+; CHECK-LABEL: @cttz_split_i24_wrong_width(
+; CHECK-NEXT:    [[LO:%.*]] = trunc i24 [[X:%.*]] to i8
+; CHECK-NEXT:    [[SHIFT:%.*]] = lshr i24 [[X]], 8
+; CHECK-NEXT:    [[HI:%.*]] = trunc i24 [[SHIFT]] to i8
+; CHECK-NEXT:    [[SKIP:%.*]] = icmp eq i8 [[LO]], 0
+; CHECK-NEXT:    [[WORD:%.*]] = select i1 [[SKIP]], i8 [[HI]], i8 [[LO]]
+; CHECK-NEXT:    [[COUNT:%.*]] = call range(i8 0, 9) i8 @llvm.cttz.i8(i8 [[WORD]], i1 true)
+; CHECK-NEXT:    [[OFFSET:%.*]] = select i1 [[SKIP]], i8 8, i8 0
+; CHECK-NEXT:    [[RESULT:%.*]] = or disjoint i8 [[COUNT]], [[OFFSET]]
+; CHECK-NEXT:    ret i8 [[RESULT]]
+;
+  %lo = trunc i24 %x to i8
+  %shift = lshr i24 %x, 8
+  %hi = trunc i24 %shift to i8
+  %skip = icmp eq i8 %lo, 0
+  %word = select i1 %skip, i8 %hi, i8 %lo
+  %count = call i8 @llvm.cttz.i8(i8 %word, i1 true)
+  %offset = select i1 %skip, i8 8, i8 0
+  %result = add i8 %count, %offset
+  ret i8 %result
+}
+
+; Negative: or without disjoint
+define i8 @cttz_split_i16_or_non_disjoint(i16 %x) {
+; CHECK-LABEL: @cttz_split_i16_or_non_disjoint(
+; CHECK-NEXT:    [[LO:%.*]] = trunc i16 [[X:%.*]] to i8
+; CHECK-NEXT:    [[SHIFT:%.*]] = lshr i16 [[X]], 8
+; CHECK-NEXT:    [[HI:%.*]] = trunc nuw i16 [[SHIFT]] to i8
+; CHECK-NEXT:    [[SKIP:%.*]] = icmp eq i8 [[LO]], 0
+; CHECK-NEXT:    [[WORD:%.*]] = select i1 [[SKIP]], i8 [[HI]], i8 [[LO]]
+; CHECK-NEXT:    [[COUNT:%.*]] = call range(i8 0, 9) i8 @llvm.cttz.i8(i8 [[WORD]], i1 false)
+; CHECK-NEXT:    [[OFFSET:%.*]] = select i1 [[SKIP]], i8 8, i8 0
+; CHECK-NEXT:    [[RESULT:%.*]] = or i8 [[COUNT]], [[OFFSET]]
+; CHECK-NEXT:    ret i8 [[RESULT]]
+;
+  %lo = trunc i16 %x to i8
+  %shift = lshr i16 %x, 8
+  %hi = trunc i16 %shift to i8
+  %skip = icmp eq i8 %lo, 0
+  %word = select i1 %skip, i8 %hi, i8 %lo
+  %count = call i8 @llvm.cttz.i8(i8 %word, i1 false)
+  %offset = select i1 %skip, i8 8, i8 0
+  %result = or i8 %count, %offset
+  ret i8 %result
 }
 ;.
 ; CHECK: [[PROF0]] = !{!"branch_weights", i32 1, i32 2}
