@@ -58,7 +58,8 @@ define void @sext_halfword_store(ptr %indices, ptr %base) nounwind {
 ; AVX2-NEXT:    vpmovsxdq 16(%rdi), %ymm0
 ; AVX2-NEXT:    vextracti128 $1, %ymm0, %xmm0
 ; AVX2-NEXT:    vpextrq $1, %xmm0, %rax
-; AVX2-NEXT:    movw $0, (%rsi,%rax,2)
+; AVX2-NEXT:    xorl %ecx, %ecx
+; AVX2-NEXT:    movw %cx, (%rsi,%rax,2)
 ; AVX2-NEXT:    vzeroupper
 ; AVX2-NEXT:    retq
 ;
@@ -67,7 +68,8 @@ define void @sext_halfword_store(ptr %indices, ptr %base) nounwind {
 ; AVX512-NEXT:    vpmovsxdq (%rdi), %zmm0
 ; AVX512-NEXT:    vextracti32x4 $3, %zmm0, %xmm0
 ; AVX512-NEXT:    vpextrq $1, %xmm0, %rax
-; AVX512-NEXT:    movw $0, (%rsi,%rax,2)
+; AVX512-NEXT:    xorl %ecx, %ecx
+; AVX512-NEXT:    movw %cx, (%rsi,%rax,2)
 ; AVX512-NEXT:    vzeroupper
 ; AVX512-NEXT:    retq
 ;
@@ -78,7 +80,8 @@ define void @sext_halfword_store(ptr %indices, ptr %base) nounwind {
 ; X86-AVX2-NEXT:    vpmovzxdq 16(%ecx), %ymm0 # ymm0 = mem[0],zero,mem[1],zero,mem[2],zero,mem[3],zero
 ; X86-AVX2-NEXT:    vextracti128 $1, %ymm0, %xmm0
 ; X86-AVX2-NEXT:    vpextrd $2, %xmm0, %ecx
-; X86-AVX2-NEXT:    movw $0, (%eax,%ecx,2)
+; X86-AVX2-NEXT:    xorl %edx, %edx
+; X86-AVX2-NEXT:    movw %dx, (%eax,%ecx,2)
 ; X86-AVX2-NEXT:    vzeroupper
 ; X86-AVX2-NEXT:    retl
   %idx = load <8 x i32>, ptr %indices, align 4

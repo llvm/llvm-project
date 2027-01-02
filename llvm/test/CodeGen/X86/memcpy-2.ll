@@ -205,7 +205,8 @@ define void @t4() nounwind {
 ; SSE2-Darwin-LABEL: t4:
 ; SSE2-Darwin:       ## %bb.0: ## %entry
 ; SSE2-Darwin-NEXT:    subl $32, %esp
-; SSE2-Darwin-NEXT:    movw $120, {{[0-9]+}}(%esp)
+; SSE2-Darwin-NEXT:    movl $120, %eax
+; SSE2-Darwin-NEXT:    movw %ax, {{[0-9]+}}(%esp)
 ; SSE2-Darwin-NEXT:    movl $2021161080, {{[0-9]+}}(%esp) ## imm = 0x78787878
 ; SSE2-Darwin-NEXT:    movl $2021161080, {{[0-9]+}}(%esp) ## imm = 0x78787878
 ; SSE2-Darwin-NEXT:    movl $2021161080, {{[0-9]+}}(%esp) ## imm = 0x78787878
@@ -218,7 +219,8 @@ define void @t4() nounwind {
 ; SSE2-Mingw32-LABEL: t4:
 ; SSE2-Mingw32:       # %bb.0: # %entry
 ; SSE2-Mingw32-NEXT:    subl $32, %esp
-; SSE2-Mingw32-NEXT:    movw $120, {{[0-9]+}}(%esp)
+; SSE2-Mingw32-NEXT:    movl $120, %eax
+; SSE2-Mingw32-NEXT:    movw %ax, {{[0-9]+}}(%esp)
 ; SSE2-Mingw32-NEXT:    movl $2021161080, {{[0-9]+}}(%esp) # imm = 0x78787878
 ; SSE2-Mingw32-NEXT:    movl $2021161080, {{[0-9]+}}(%esp) # imm = 0x78787878
 ; SSE2-Mingw32-NEXT:    movl $2021161080, {{[0-9]+}}(%esp) # imm = 0x78787878
@@ -230,7 +232,8 @@ define void @t4() nounwind {
 ; SSE1-LABEL: t4:
 ; SSE1:       ## %bb.0: ## %entry
 ; SSE1-NEXT:    subl $32, %esp
-; SSE1-NEXT:    movw $120, {{[0-9]+}}(%esp)
+; SSE1-NEXT:    movl $120, %eax
+; SSE1-NEXT:    movw %ax, {{[0-9]+}}(%esp)
 ; SSE1-NEXT:    movl $2021161080, {{[0-9]+}}(%esp) ## imm = 0x78787878
 ; SSE1-NEXT:    movl $2021161080, {{[0-9]+}}(%esp) ## imm = 0x78787878
 ; SSE1-NEXT:    movl $2021161080, {{[0-9]+}}(%esp) ## imm = 0x78787878
@@ -243,7 +246,8 @@ define void @t4() nounwind {
 ; NOSSE-LABEL: t4:
 ; NOSSE:       ## %bb.0: ## %entry
 ; NOSSE-NEXT:    subl $32, %esp
-; NOSSE-NEXT:    movw $120, {{[0-9]+}}(%esp)
+; NOSSE-NEXT:    movl $120, %eax
+; NOSSE-NEXT:    movw %ax, {{[0-9]+}}(%esp)
 ; NOSSE-NEXT:    movl $2021161080, {{[0-9]+}}(%esp) ## imm = 0x78787878
 ; NOSSE-NEXT:    movl $2021161080, {{[0-9]+}}(%esp) ## imm = 0x78787878
 ; NOSSE-NEXT:    movl $2021161080, {{[0-9]+}}(%esp) ## imm = 0x78787878

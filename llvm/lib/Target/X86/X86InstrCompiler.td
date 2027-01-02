@@ -1184,6 +1184,17 @@ defm : RELEASE_UNOP<"NOT",
     (not (i32 (atomic_load_nonext_32 addr:$dst))),
     (not (i64 (atomic_load_nonext_64 addr:$dst)))>;
 
+// Load a 16-bit immediate into a register before the store, to avoid the decode
+// stall that the length changing prefix of MOV16mi causes.
+let Predicates = [SlowImm16], AddedComplexity = 10 in {
+def : Pat<(store (i16 0), addr:$dst),
+          (MOV16mr addr:$dst, (EXTRACT_SUBREG (MOV32r0), sub_16bit))>;
+def : Pat<(store (i16 imm:$src), addr:$dst),
+          (MOV16mr addr:$dst,
+                   (EXTRACT_SUBREG (MOV32ri (GetLo32XForm imm:$src)),
+                                   sub_16bit))>;
+}
+
 def : Pat<(atomic_store_8 (i8 imm:$src), addr:$dst),
           (MOV8mi addr:$dst, imm:$src)>;
 def : Pat<(atomic_store_16 (i16 imm:$src), addr:$dst),

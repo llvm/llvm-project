@@ -11,14 +11,16 @@ define void @PR235315(ptr %p, i8 %x) {
 ; X86-MERGE-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
 ; X86-MERGE-NEXT:    incb %cl
 ; X86-MERGE-NEXT:    movsbl %cl, %ecx
-; X86-MERGE-NEXT:    movw $513, (%eax,%ecx) # imm = 0x201
+; X86-MERGE-NEXT:    movl $513, %edx # imm = 0x201
+; X86-MERGE-NEXT:    movw %dx, (%eax,%ecx)
 ; X86-MERGE-NEXT:    retl
 ;
 ; X64-MERGE-LABEL: PR235315:
 ; X64-MERGE:       # %bb.0:
 ; X64-MERGE-NEXT:    incb %sil
 ; X64-MERGE-NEXT:    movsbq %sil, %rax
-; X64-MERGE-NEXT:    movw $513, (%rdi,%rax) # imm = 0x201
+; X64-MERGE-NEXT:    movl $513, %ecx # imm = 0x201
+; X64-MERGE-NEXT:    movw %cx, (%rdi,%rax)
 ; X64-MERGE-NEXT:    retq
 ;
 ; X86-NOMERGE-LABEL: PR235315:

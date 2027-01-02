@@ -8,8 +8,10 @@
 define void @PR63975() {
 ; CHECK-LABEL: PR63975:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    movw $4, g(%rip)
-; CHECK-NEXT:    movw $0, l(%rip)
+; CHECK-NEXT:    movl $4, %eax
+; CHECK-NEXT:    movw %ax, g(%rip)
+; CHECK-NEXT:    xorl %eax, %eax
+; CHECK-NEXT:    movw %ax, l(%rip)
 ; CHECK-NEXT:    retq
 entry:
   store i16 4, ptr @g, align 2

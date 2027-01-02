@@ -78,8 +78,9 @@ define <8 x i16> @foo6(<8 x i16> %arg1, i32 %n) #0 {
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    # kill: def $edi killed $edi def $rdi
 ; CHECK-NEXT:    vmovaps %xmm0, -{{[0-9]+}}(%rsp)
+; CHECK-NEXT:    movl $42, %eax
 ; CHECK-NEXT:    andl $7, %edi
-; CHECK-NEXT:    movw $42, -24(%rsp,%rdi,2)
+; CHECK-NEXT:    movw %ax, -24(%rsp,%rdi,2)
 ; CHECK-NEXT:    vmovaps -{{[0-9]+}}(%rsp), %xmm0
 ; CHECK-NEXT:    retq
 entry:

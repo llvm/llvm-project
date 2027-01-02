@@ -16,9 +16,12 @@
 define i16 @main() {
 ; CHECK-LABEL: main:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    movw $1, foo
-; CHECK-NEXT:    movw $2, bar
-; CHECK-NEXT:    movw $4, aliasFoo
+; CHECK-NEXT:    movl $1, %eax
+; CHECK-NEXT:    movw %ax, foo
+; CHECK-NEXT:    movl $2, %eax
+; CHECK-NEXT:    movw %ax, bar
+; CHECK-NEXT:    movl $4, %eax
+; CHECK-NEXT:    movw %ax, aliasFoo
 ; CHECK-NEXT:    movzwl foo, %eax
 ; CHECK-NEXT:    addw bar, %ax
 ; CHECK-NEXT:    retl

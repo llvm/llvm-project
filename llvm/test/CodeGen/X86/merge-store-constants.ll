@@ -101,7 +101,8 @@ define void @big_nonzero_63_bytes(ptr nocapture %a) {
 ; X32-NEXT:    movl $0, 52(%eax)
 ; X32-NEXT:    movl $7, 48(%eax)
 ; X32-NEXT:    movl $8, 56(%eax)
-; X32-NEXT:    movw $9, 60(%eax)
+; X32-NEXT:    movl $9, %ecx
+; X32-NEXT:    movw %cx, 60(%eax)
 ; X32-NEXT:    movb $10, 62(%eax)
 ; X32-NEXT:    vzeroupper
 ; X32-NEXT:    retl
@@ -114,7 +115,8 @@ define void @big_nonzero_63_bytes(ptr nocapture %a) {
 ; X64-NEXT:    movq $6, 40(%rdi)
 ; X64-NEXT:    movq $7, 48(%rdi)
 ; X64-NEXT:    movl $8, 56(%rdi)
-; X64-NEXT:    movw $9, 60(%rdi)
+; X64-NEXT:    movl $9, %eax
+; X64-NEXT:    movw %ax, 60(%rdi)
 ; X64-NEXT:    movb $10, 62(%rdi)
 ; X64-NEXT:    vzeroupper
 ; X64-NEXT:    retq

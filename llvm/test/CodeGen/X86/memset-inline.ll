@@ -319,7 +319,8 @@ define void @bzero_1(ptr %a) nounwind {
 define void @bzero_2(ptr %a) nounwind {
 ; GPR-LABEL: bzero_2:
 ; GPR:       # %bb.0:
-; GPR-NEXT:    movw $0, (%rdi)
+; GPR-NEXT:    xorl %eax, %eax
+; GPR-NEXT:    movw %ax, (%rdi)
 ; GPR-NEXT:    retq
   tail call void @llvm.memset.inline.p0.i64(ptr %a, i8 0, i64 2, i1 0)
   ret void

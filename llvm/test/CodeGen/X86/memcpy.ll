@@ -428,25 +428,29 @@ entry:
 define void @test6() nounwind uwtable {
 ; DARWIN-LABEL: test6:
 ; DARWIN:       ## %bb.0: ## %entry
-; DARWIN-NEXT:    movw $0, 8
+; DARWIN-NEXT:    xorl %eax, %eax
+; DARWIN-NEXT:    movw %ax, 8
 ; DARWIN-NEXT:    movq $120, 0
 ; DARWIN-NEXT:    retq
 ;
 ; LINUX-LABEL: test6:
 ; LINUX:       # %bb.0: # %entry
-; LINUX-NEXT:    movw $0, 8
+; LINUX-NEXT:    xorl %eax, %eax
+; LINUX-NEXT:    movw %ax, 8
 ; LINUX-NEXT:    movq $120, 0
 ; LINUX-NEXT:    retq
 ;
 ; LINUX-SKL-LABEL: test6:
 ; LINUX-SKL:       # %bb.0: # %entry
-; LINUX-SKL-NEXT:    movw $0, 8
+; LINUX-SKL-NEXT:    xorl %eax, %eax
+; LINUX-SKL-NEXT:    movw %ax, 8
 ; LINUX-SKL-NEXT:    movq $120, 0
 ; LINUX-SKL-NEXT:    retq
 ;
 ; LINUX-SKX-LABEL: test6:
 ; LINUX-SKX:       # %bb.0: # %entry
-; LINUX-SKX-NEXT:    movw $0, 8
+; LINUX-SKX-NEXT:    xorl %eax, %eax
+; LINUX-SKX-NEXT:    movw %ax, 8
 ; LINUX-SKX-NEXT:    movq $120, 0
 ; LINUX-SKX-NEXT:    retq
 ;
@@ -458,7 +462,8 @@ define void @test6() nounwind uwtable {
 ;
 ; LINUX-AVX512BW-LABEL: test6:
 ; LINUX-AVX512BW:       # %bb.0: # %entry
-; LINUX-AVX512BW-NEXT:    movw $0, 8
+; LINUX-AVX512BW-NEXT:    xorl %eax, %eax
+; LINUX-AVX512BW-NEXT:    movw %ax, 8
 ; LINUX-AVX512BW-NEXT:    movq $120, 0
 ; LINUX-AVX512BW-NEXT:    retq
 entry:

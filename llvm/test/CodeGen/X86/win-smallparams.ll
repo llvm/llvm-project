@@ -13,7 +13,8 @@ define void @call() {
 ; WIN64-NEXT:    subq $56, %rsp
 ; WIN64-NEXT:    .seh_stackalloc 56
 ; WIN64-NEXT:    .seh_endprologue
-; WIN64-NEXT:    movw $6, {{[0-9]+}}(%rsp)
+; WIN64-NEXT:    movl $6, %eax
+; WIN64-NEXT:    movw %ax, {{[0-9]+}}(%rsp)
 ; WIN64-NEXT:    movb $5, {{[0-9]+}}(%rsp)
 ; WIN64-NEXT:    movb $1, %cl
 ; WIN64-NEXT:    movw $2, %dx

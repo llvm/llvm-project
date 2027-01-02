@@ -11,8 +11,9 @@
 define dso_local i32 @main() nounwind {
 ; CHECK-LABEL: main:
 ; CHECK:       # %bb.0: # %entry
-; CHECK-NEXT:    movq e@GOTPCREL(%rip), %rax
-; CHECK-NEXT:    movw $1, (%rax)
+; CHECK-NEXT:    movl $1, %eax
+; CHECK-NEXT:    movq e@GOTPCREL(%rip), %rcx
+; CHECK-NEXT:    movw %ax, (%rcx)
 ; CHECK-NEXT:    movq b@GOTPCREL(%rip), %rax
 ; CHECK-NEXT:    movq $1, (%rax)
 ; CHECK-NEXT:    movq a@GOTPCREL(%rip), %rax

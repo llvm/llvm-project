@@ -19,7 +19,8 @@ define void @pr34127() {
 ; CHECK-NEXT:    sete %dl
 ; CHECK-NEXT:    andl %edx, %ecx
 ; CHECK-NEXT:    movq %rcx, var_212(%rip)
-; CHECK-NEXT:    movw $0, (%rax)
+; CHECK-NEXT:    xorl %eax, %eax
+; CHECK-NEXT:    movw %ax, (%rax)
 ; CHECK-NEXT:    retq
 entry:
   %a = alloca i32, align 4

@@ -7,8 +7,9 @@ define void @reassociation_gt64bit(i32 %x, i32 %y, ptr %s) {
 ; CHECK-NEXT:    movl %edi, %eax
 ; CHECK-NEXT:    movl %esi, %ecx
 ; CHECK-NEXT:    addq %rax, %rcx
+; CHECK-NEXT:    movl $64, %eax
+; CHECK-NEXT:    movw %ax, 8(%rdx)
 ; CHECK-NEXT:    movq %rcx, (%rdx)
-; CHECK-NEXT:    movw $64, 8(%rdx)
 ; CHECK-NEXT:    retq
   %zextx = zext i32 %x to i80
   %zexty = zext i32 %y to i80

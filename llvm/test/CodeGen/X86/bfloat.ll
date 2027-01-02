@@ -704,17 +704,20 @@ define void @store_constant(ptr %pc) nounwind {
 ; X86-LABEL: store_constant:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    movw $16256, (%eax) # imm = 0x3F80
+; X86-NEXT:    movl $16256, %ecx # imm = 0x3F80
+; X86-NEXT:    movw %cx, (%eax)
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: store_constant:
 ; X64:       # %bb.0:
-; X64-NEXT:    movw $16256, (%rdi) # imm = 0x3F80
+; X64-NEXT:    movl $16256, %eax # imm = 0x3F80
+; X64-NEXT:    movw %ax, (%rdi)
 ; X64-NEXT:    retq
 ;
 ; AVX512BW-LABEL: store_constant:
 ; AVX512BW:       # %bb.0:
-; AVX512BW-NEXT:    movw $16256, (%rdi) # imm = 0x3F80
+; AVX512BW-NEXT:    movl $16256, %eax # imm = 0x3F80
+; AVX512BW-NEXT:    movw %ax, (%rdi)
 ; AVX512BW-NEXT:    retq
   store bfloat 1.0, ptr %pc
   ret void

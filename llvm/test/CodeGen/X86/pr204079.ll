@@ -32,9 +32,10 @@ define void @f12(i64 %a1, ptr %p) {
 ; LIST-NEXT:    movb $0, c1(%rip)
 ; LIST-NEXT:    movzwl s4(%rip), %eax
 ; LIST-NEXT:    movw %ax, s3(%rip)
-; LIST-NEXT:    movw $0, s2(%rip)
+; LIST-NEXT:    xorl %eax, %eax
+; LIST-NEXT:    movw %ax, s2(%rip)
 ; LIST-NEXT:    movb $0, c0(%rip)
-; LIST-NEXT:    movw $0, s4(%rip)
+; LIST-NEXT:    movw %ax, s4(%rip)
 ; LIST-NEXT:    movb $0, -{{[0-9]+}}(%rsp)
 ; LIST-NEXT:    movl val(%rip), %eax
 ; LIST-NEXT:    cmpl $0, val(%rip)
@@ -51,14 +52,15 @@ define void @f12(i64 %a1, ptr %p) {
 ; FAST:       # %bb.0: # %entry
 ; FAST-NEXT:    movzbl (%rsi), %eax
 ; FAST-NEXT:    movb $0, -{{[0-9]+}}(%rsp)
-; FAST-NEXT:    movzwl s4(%rip), %ecx
-; FAST-NEXT:    movw $0, s4(%rip)
-; FAST-NEXT:    movzwl s3(%rip), %edx
-; FAST-NEXT:    movzwl s2(%rip), %esi
-; FAST-NEXT:    addl %edx, %esi
-; FAST-NEXT:    movw %si, s1(%rip)
-; FAST-NEXT:    movw %cx, s3(%rip)
-; FAST-NEXT:    movw $0, s2(%rip)
+; FAST-NEXT:    xorl %ecx, %ecx
+; FAST-NEXT:    movzwl s4(%rip), %edx
+; FAST-NEXT:    movw %cx, s4(%rip)
+; FAST-NEXT:    movzwl s3(%rip), %esi
+; FAST-NEXT:    movzwl s2(%rip), %r8d
+; FAST-NEXT:    addl %esi, %r8d
+; FAST-NEXT:    movw %r8w, s1(%rip)
+; FAST-NEXT:    movw %dx, s3(%rip)
+; FAST-NEXT:    movw %cx, s2(%rip)
 ; FAST-NEXT:    movb $0, c1(%rip)
 ; FAST-NEXT:    movw %ax, s0(%rip)
 ; FAST-NEXT:    movb $0, c0(%rip)

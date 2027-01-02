@@ -313,15 +313,19 @@ define void @subextract_broadcast_load_constant(ptr nocapture %0, ptr nocapture 
 ; X86-SSE2-NEXT:    movl {{[0-9]+}}(%esp), %ecx
 ; X86-SSE2-NEXT:    movl {{[0-9]+}}(%esp), %edx
 ; X86-SSE2-NEXT:    movl $-1583308898, (%edx) # imm = 0xA1A09F9E
-; X86-SSE2-NEXT:    movw $-24674, (%ecx) # imm = 0x9F9E
-; X86-SSE2-NEXT:    movw $-24160, (%eax) # imm = 0xA1A0
+; X86-SSE2-NEXT:    movl $40862, %edx # imm = 0x9F9E
+; X86-SSE2-NEXT:    movw %dx, (%ecx)
+; X86-SSE2-NEXT:    movl $41376, %ecx # imm = 0xA1A0
+; X86-SSE2-NEXT:    movw %cx, (%eax)
 ; X86-SSE2-NEXT:    retl
 ;
 ; X64-LABEL: subextract_broadcast_load_constant:
 ; X64:       # %bb.0:
 ; X64-NEXT:    movl $-1583308898, (%rdi) # imm = 0xA1A09F9E
-; X64-NEXT:    movw $-24674, (%rsi) # imm = 0x9F9E
-; X64-NEXT:    movw $-24160, (%rdx) # imm = 0xA1A0
+; X64-NEXT:    movl $40862, %eax # imm = 0x9F9E
+; X64-NEXT:    movw %ax, (%rsi)
+; X64-NEXT:    movl $41376, %eax # imm = 0xA1A0
+; X64-NEXT:    movw %ax, (%rdx)
 ; X64-NEXT:    retq
   store i8 -98, ptr %0, align 1
   %4 = getelementptr inbounds i8, ptr %0, i64 1
