@@ -134,6 +134,11 @@ void MultiAffineFunction::removeOutputs(unsigned start, unsigned end) {
   output.removeRows(start, end - start);
 }
 
+void MultiAffineFunction::negateOutputs() {
+  for (unsigned i = 0, e = output.getNumRows(); i < e; ++i)
+    output.negateRow(i);
+}
+
 void MultiAffineFunction::mergeDivs(MultiAffineFunction &other) {
   assert(space.isCompatible(other.space) && "Functions should be compatible");
 
