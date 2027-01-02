@@ -10053,6 +10053,15 @@ LegalizerHelper::lowerShuffleVector(MachineInstr &MI) {
   SmallVector<Register, 32> BuildVec;
   LLT EltTy = DstTy.getScalarType();
 
+  // A widening bitcast for an extract can spread poison from an unselected
+  // lane to a selected one. Freeze each used input before its lanes are packed
+  // and share the frozen value across extracts from that input.
+  LLT IdxTy = TLI.getVectorIdxLLT(MIRBuilder.getDataLayout());
+  auto Step = LI.getAction(
+      {TargetOpcode::G_EXTRACT_VECTOR_ELT, {EltTy, Src0Ty, IdxTy}});
+  bool PacksLanes = Step.Action == Bitcast && Step.TypeIdx == 1 &&
+                    Step.NewType.getScalarSizeInBits() > EltTy.getSizeInBits();
+
   DenseMap<unsigned, Register> CachedExtract;
 
   for (int Idx : Mask) {
@@ -10066,10 +10075,12 @@ LegalizerHelper::lowerShuffleVector(MachineInstr &MI) {
     assert(!Src0Ty.isScalar() && "Unexpected scalar G_SHUFFLE_VECTOR");
 
     int NumElts = Src0Ty.getNumElements();
-    Register SrcVec = Idx < NumElts ? Src0Reg : Src1Reg;
+    Register &SrcVec = Idx < NumElts ? Src0Reg : Src1Reg;
     int ExtractIdx = Idx < NumElts ? Idx : Idx - NumElts;
     auto [It, Inserted] = CachedExtract.try_emplace(Idx);
     if (Inserted) {
+      if (PacksLanes && !isGuaranteedNotToBePoison(SrcVec, MRI))
+        SrcVec = MIRBuilder.buildFreeze(Src0Ty, SrcVec).getReg(0);
       It->second =
           MIRBuilder
               .buildExtractVectorElementConstant(EltTy, SrcVec, ExtractIdx)
