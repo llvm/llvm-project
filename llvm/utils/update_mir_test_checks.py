@@ -118,6 +118,7 @@ def update_test_file(ti):
             func_dict,
             args.verbose,
             filters=args.filters,
+            print_fixed_stack=args.print_fixed_stack,
         )
 
     prefix_set = set([prefix for run in run_list for prefix in run[0]])
