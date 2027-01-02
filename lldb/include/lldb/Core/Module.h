@@ -892,7 +892,9 @@ public:
   /// indexing tasks run.  That works because those tasks use the symbol table
   /// only to relocate a relocatable file's sections (see
   /// ObjectFileELF::RelocateSection()), and such a file's symbols are never
-  /// deferred.  Don't add tasks that use it otherwise.
+  /// deferred.  Don't add tasks that use it otherwise.  A thread pool worker
+  /// that waits a long time for this mutex to load deferred symbols reports a
+  /// probable deadlock, see LockModuleForDeferredLoad() in Symtab.cpp.
   std::recursive_mutex &GetMutex() const { return m_mutex; }
 
   PathMappingList &GetSourceMappingList() { return m_source_mappings; }
