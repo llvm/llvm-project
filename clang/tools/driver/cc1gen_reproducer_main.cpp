@@ -119,7 +119,9 @@ generateReproducerForInvocationArguments(
   auto BypassSandbox = llvm::sys::sandbox::scopedDisable();
 
   using namespace driver;
-  auto TargetAndMode = ToolChain::getTargetAndModeFromProgramName(Argv[0]);
+  const char *ProgName =
+      ToolContext.NeedsPrependArg ? ToolContext.PrependArg : ToolContext.Path;
+  auto TargetAndMode = ToolChain::getTargetAndModeFromProgramName(ProgName);
 
   DiagnosticOptions DiagOpts;
 
