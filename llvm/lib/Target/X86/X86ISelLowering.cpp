@@ -4372,11 +4372,18 @@ static SDValue getConstVector(ArrayRef<APInt> Bits, const APInt &Undefs,
 
   MVT ConstVecVT = VT;
   unsigned NumElts = VT.getVectorNumElements();
-  bool In64BitMode = DAG.getTargetLoweringInfo().isTypeLegal(MVT::i64);
+  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+  bool In64BitMode = TLI.isTypeLegal(MVT::i64);
   if (!In64BitMode && VT.getVectorElementType() == MVT::i64) {
     ConstVecVT = MVT::getVectorVT(MVT::i32, NumElts * 2);
     Split = true;
   }
+
+  // Avoid creating illegal scalar FP elements (e.g. bf16) after legalization.
+  // Build an integer vector and bitcast it instead.
+  if (ConstVecVT.isFloatingPoint() &&
+      !TLI.isTypeLegal(ConstVecVT.getVectorElementType()))
+    ConstVecVT = ConstVecVT.changeVectorElementTypeToInteger();
 
   MVT EltVT = ConstVecVT.getVectorElementType();
   MVT EltIntVT = EltVT.changeTypeToInteger();
