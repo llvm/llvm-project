@@ -2769,10 +2769,13 @@ static Value *insertVector(IRBuilderTy &IRB, Value *Old, Value *V,
 /// This function takes two vector values and combines them into a single vector
 /// by concatenating their elements. The function handles:
 ///
-/// 1. Element type mismatch: If either vector's element type differs from
-///    NewAIEltType, the function bitcasts the vector to use NewAIEltType while
+/// 1. Element type mismatch: Both vectors are bitcast to one element type,
 ///    preserving the total bit width (adjusting the number of elements
-///    accordingly).
+///    accordingly). A bitcast must only split lanes, never mix them, or a
+///    poison lane would poison its neighbours. So the element type is
+///    NewAIEltTy if its size divides both input element sizes, otherwise the
+///    narrower input element type if its size divides the other one, and i8
+///    otherwise.
 ///
 /// 2. Size mismatch: After transforming the vectors to have the desired element
 ///    type, if the two vectors have different numbers of elements, the smaller
@@ -2785,10 +2788,11 @@ static Value *insertVector(IRBuilderTy &IRB, Value *Old, Value *V,
 /// \param V0 The first vector to merge (must be a vector type)
 /// \param V1 The second vector to merge (must be a vector type)
 /// \param DL The data layout for size calculations
-/// \param NewAIEltTy The desired element type for the result vector
+/// \param NewAIEltTy The preferred element type for the result vector, used
+/// when its size divides both input element sizes
 /// \param Builder IRBuilder for creating new instructions
 /// \return A new vector containing all elements from V0 followed by all
-/// elements from V1
+/// elements from V1. Its element type can differ from NewAIEltTy.
 static Value *mergeTwoVectors(Value *V0, Value *V1, const DataLayout &DL,
                               Type *NewAIEltTy, IRBuilder<> &Builder) {
   // V0 and V1 are vectors
@@ -2797,18 +2801,33 @@ static Value *mergeTwoVectors(Value *V0, Value *V1, const DataLayout &DL,
   auto *VecType0 = cast<FixedVectorType>(V0->getType());
   auto *VecType1 = cast<FixedVectorType>(V1->getType());
 
-  // If V0/V1 element types are different from NewAllocaElementType,
+  // Pick an element type whose size divides both input element sizes, so the
+  // bitcasts below only split lanes. Mixing lanes would let a poison lane
+  // poison its neighbours.
+  Type *MergeEltTy = NewAIEltTy;
+  Type *EltTy0 = VecType0->getElementType();
+  Type *EltTy1 = VecType1->getElementType();
+  unsigned Bits0 = DL.getTypeSizeInBits(EltTy0);
+  unsigned Bits1 = DL.getTypeSizeInBits(EltTy1);
+  unsigned AllocBits = DL.getTypeSizeInBits(NewAIEltTy);
+  if (Bits0 % AllocBits != 0 || Bits1 % AllocBits != 0) {
+    MergeEltTy = Bits0 <= Bits1 ? EltTy0 : EltTy1;
+    if (std::max(Bits0, Bits1) % std::min(Bits0, Bits1) != 0)
+      MergeEltTy = Builder.getInt8Ty();
+  }
+
+  // If V0/V1 element types are different from MergeEltTy,
   // we need to introduce bitcasts before merging them
   auto BitcastIfNeeded = [&](Value *&V, FixedVectorType *&VecType,
                              const char *DebugName) {
     Type *EltType = VecType->getElementType();
-    if (EltType != NewAIEltTy) {
+    if (EltType != MergeEltTy) {
       // Calculate new number of elements to maintain same bit width
       unsigned TotalBits =
           VecType->getNumElements() * DL.getTypeSizeInBits(EltType);
-      unsigned NewNumElts = TotalBits / DL.getTypeSizeInBits(NewAIEltTy);
+      unsigned NewNumElts = TotalBits / DL.getTypeSizeInBits(MergeEltTy);
 
-      auto *NewVecType = FixedVectorType::get(NewAIEltTy, NewNumElts);
+      auto *NewVecType = FixedVectorType::get(MergeEltTy, NewNumElts);
       V = Builder.CreateBitCast(V, NewVecType);
       VecType = NewVecType;
       LLVM_DEBUG(dbgs() << "    bitcast " << DebugName << ": " << *V << "\n");
@@ -3123,8 +3142,8 @@ public:
         //      stores (which carry memory-ordering semantics) are unsound
         //      to replace with SSA bookkeeping.
         //   3. The total store size is not a multiple of the allocated
-        //      element type size (required so the tree merge can produce a
-        //      vector whose element type matches the alloca).
+        //      element type size (required so every slice covers whole
+        //      alloca elements).
         if (!SI->isSimple() || !IsTypeValidForTreeStructuredMerge(
                                    SI->getValueOperand()->getType()))
           return std::nullopt;
@@ -3368,17 +3387,35 @@ public:
 
     // Initialize SliceValues: one SSA value per slice range, tracking
     // the value the alloca currently holds at that range. Each entry
-    // starts at the corresponding piece of the init store, obtained by
-    // bitcasting the init value to the alloca's vector type (if needed)
-    // and extracting the slice's sub-range.
+    // starts at the corresponding piece of the init store. The init value is
+    // bitcast to the alloca's vector type only if the alloca element size
+    // divides the init element size, so the bitcast only splits lanes.
+    // Otherwise the pieces are extracted in the init element type if its size
+    // divides the alloca element size, or as bytes. Mixing lanes would let a
+    // poison lane poison a whole alloca element.
     IRB.SetInsertPoint(InitStore->getNextNode());
     Value *InitVec = InitStore->getValueOperand();
-    if (InitVec->getType() != NewAllocaTy)
+    unsigned InitEltBits = DL.getTypeSizeInBits(
+        cast<FixedVectorType>(InitVec->getType())->getElementType());
+    bool KeepInitElts = InitEltBits % AllocatedEltTySize != 0;
+    if (KeepInitElts && AllocatedEltTySize % InitEltBits != 0) {
+      unsigned InitBytes = DL.getTypeSizeInBits(InitVec->getType()) / 8;
+      InitVec = IRB.CreateBitCast(
+          InitVec, FixedVectorType::get(IRB.getInt8Ty(), InitBytes),
+          "init.cast");
+      InitEltBits = 8;
+    }
+    if (!KeepInitElts && InitVec->getType() != NewAllocaTy)
       InitVec = IRB.CreateBitCast(InitVec, NewAllocaTy, "init.cast");
+    auto GetInitIndex = [&](uint64_t Offset) -> unsigned {
+      if (!KeepInitElts)
+        return getIndex(Offset);
+      return (Offset - NewAllocaBeginOffset) * 8 / InitEltBits;
+    };
     DenseMap<SliceRange, Value *> SliceValues;
     for (auto &Range : SortedRanges) {
-      unsigned BeginIdx = getIndex(Range.first);
-      unsigned EndIdx = getIndex(Range.second);
+      unsigned BeginIdx = GetInitIndex(Range.first);
+      unsigned EndIdx = GetInitIndex(Range.second);
       SliceValues[Range] = IRB.CreateShuffleVector(
           InitVec, createSequentialMask(BeginIdx, EndIdx - BeginIdx, 0),
           "init.extract");
