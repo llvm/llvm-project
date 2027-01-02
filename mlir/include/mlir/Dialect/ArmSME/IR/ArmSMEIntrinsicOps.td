@@ -179,6 +179,8 @@ class LLVM_aarch64_sme_write<string direction>
                      Arg<SVEPredicate, "Vector predicate">:$predicate,
                      Arg<SVEVector, "Vector operand">:$vector)>;
 
+def ArmSME_ZAResource : Resource<"::mlir::arm_sme::ZAResource">;
+
 // Tile slice to vector
 class LLVM_aarch64_sme_read<string direction>
     : ArmSME_IntrOp<"read." # direction,
@@ -186,7 +188,8 @@ class LLVM_aarch64_sme_read<string direction>
                     /*immArgAttrNames=*/["tile_id"],
                     /*overloadedOperands=*/[],
                     [AllShapesMatch<["vector", "predicate", "res"]>,
-                     AllElementTypesMatch<["vector", "res"]>],
+                     AllElementTypesMatch<["vector", "res"]>,
+                     MemoryEffects<[MemRead<ArmSME_ZAResource>]>],
                     /*numResults=*/1, /*overloadedResults=*/[0]>,
       Arguments<(ins Arg<SVEVector, "Vector operand">:$vector,
                      Arg<SVEPredicate, "Vector predicate">:$predicate,

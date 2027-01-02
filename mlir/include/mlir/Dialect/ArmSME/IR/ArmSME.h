@@ -15,6 +15,7 @@
 
 #include "mlir/Dialect/ArmSME/IR/ArmSMEEnums.h"
 #include "mlir/Dialect/ArmSME/IR/ArmSMEOpInterfaces.h"
+#include "mlir/Dialect/ArmSME/IR/ArmSMEResources.h"
 #include "mlir/Dialect/ArmSME/Utils/Utils.h"
 #include "mlir/Dialect/LLVMIR/LLVMTypes.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
