@@ -32,21 +32,32 @@ enum class EvaluationOrder {
   ///! Language semantics require left-to-right evaluation.
   ForceLeftToRight,
   ///! Language semantics require right-to-left evaluation.
-  ForceRightToLeft
+  ForceRightToLeft,
+  ///! Language semantics require the first argument to be sequenced before
+  ///! every other argument, with no constraint among the remaining ones.
+  ForceFirstBeforeRest
 };
 
 /// Returns the argument evaluation order the language requires for the given
 /// call. C++17 requires that arguments to a call using assignment syntax be
 /// evaluated right-to-left, and that arguments to certain other operators be
-/// evaluated left-to-right.
+/// evaluated left-to-right. An overloaded call operator sequences its
+/// postfix-expression before every argument, but does NOT constrain the
+/// arguments with respect to each other.
 EvaluationOrder getCallArgEvaluationOrder(const CallExpr *E);
 
-/// Returns true if call arguments should be emitted left-to-right, given the
+/// Returns true if call arguments MUST be emitted left-to-right, given the
 /// order the language requires and the C++ ABI's default. The MS C++ ABI
 /// evaluates right-to-left because arguments are destroyed left-to-right in
-/// the callee; a language-required order overrides that.
+/// the callee; a language-required order overrides that. This does NOT apply
+/// to \p ForceFirstBeforeRest, which only constrains the first argument; see
+/// shouldEmitFirstArgFirst.
 bool shouldEvaluateArgsLeftToRight(EvaluationOrder Order,
                                    const TargetCXXABI &ABI);
+
+/// Returns true if a call argument list evaluated with \p Order MUST emit its
+/// first argument before the remaining arguments.
+bool shouldEmitFirstArgFirst(EvaluationOrder Order);
 
 /// Returns the canonical formal type of the given C++ method.
 CanQual<FunctionProtoType> getFormalType(const CXXMethodDecl *MD);
