@@ -6718,6 +6718,13 @@ auto testCases() {
       // Input: Exactly INT64_MIN (-2^63)
       TestCase{{-P63, 0.0}, 64, true}.withAll("-9223372036854775808", OK),
 
+      // Input: INT64_MIN + 1. Represented as (-2^63, 1.0), whose sum takes its
+      // sign bit from Hi.
+      TestCase{{-P63, 1.0}, 64, true}.withAll("-9223372036854775807", OK),
+
+      // Input: INT64_MIN - 1. Represented as (-2^63, -1.0).
+      TestCase{{-P63, -1.0}, 64, true}.withAll("-9223372036854775808", Invalid),
+
       // Input: INT64_MIN - 0.5 (Tie at the lower boundary)
       // Target integers are -2^63-1 (odd) and MIN (even).
       TestCase{{-P63, -0.5}, 64, true}
@@ -6736,6 +6743,12 @@ auto testCases() {
       // Input: Exactly UINT64_MAX. (2^64 - 1)
       // Represented precisely as (2^64, -1.0)
       TestCase{{P64, -1.0}, 64, false}.withAll("18446744073709551615", OK),
+
+      // Input: 2^54 - 1. Represented as (2^54, -1.0), whose Lo is negative.
+      TestCase{{0x1p+54, -1.0}, 64, false}.withAll("18014398509481983", OK),
+
+      // Input: 2^64 + 1. Represented as (2^64, 1.0).
+      TestCase{{P64, 1.0}, 64, false}.withAll("18446744073709551615", Invalid),
 
       // Input: UINT64_MAX + 0.5 (Tie at the boundary)
       // Represented as (2^64, -0.5)
@@ -6860,6 +6873,18 @@ TEST_P(PPCDoubleDoubleConvertToIntegerValueTest,
     EXPECT_EQ(ActualIsExact, ExpectedIsExact);
     EXPECT_EQ(ActualInteger, ExpectedInteger);
   }
+}
+
+TEST(APFloatTest, PPCDoubleDoubleConvertToIntegerSpareParts) {
+  // Parts that the result does not need are left alone.
+  APFloat::integerPart Parts[] = {0, 0, 42};
+  bool IsExact;
+  makeDoubleAPFloat({0x1p+54, -1.0})
+      .convertToInteger(Parts, 128, /*IsSigned=*/true, APFloat::rmTowardZero,
+                        &IsExact);
+  EXPECT_EQ(Parts[0], (1ULL << 54) - 1);
+  EXPECT_EQ(Parts[1], 0u);
+  EXPECT_EQ(Parts[2], 42u);
 }
 
 TEST(APFloatTest, PPCDoubleDoubleCompare) {
