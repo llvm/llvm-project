@@ -22839,10 +22839,10 @@ InstructionCost BoUpSLP::getTreeCost(InstructionCost TreeCost,
           Opcode = It->second.second ? Instruction::SExt : Instruction::ZExt;
       }
       if (Opcode != Instruction::BitCast) {
-        auto *SrcVecTy =
-            getWidenedType(Builder.getIntNTy(SrcSize), E.getVectorFactor());
-        auto *DstVecTy =
-            getWidenedType(Builder.getIntNTy(DstSize), E.getVectorFactor());
+        const unsigned NumElts =
+            E.getVectorFactor() * getNumElements(E.Scalars.front()->getType());
+        auto *SrcVecTy = getWidenedType(Builder.getIntNTy(SrcSize), NumElts);
+        auto *DstVecTy = getWidenedType(Builder.getIntNTy(DstSize), NumElts);
         TTI::CastContextHint CCH = getCastContextHint(E);
         switch (E.getOpcode()) {
         case Instruction::SExt:
@@ -32428,12 +32428,37 @@ void BoUpSLP::computeMinimumValueSizes() {
         return false;
       };
 
+  // The bitwise and min/max reductions of the vector values do not need more
+  // bits than the tree, unless they mix signed and unsigned single bit values,
+  // which take different extensions.
+  auto IsTreeWidthEnough = [&]() {
+    bool HasNonNegative = false, HasNegative = false;
+    for (Instruction *I :
+         make_isa_range<Instruction>(Candidate.UserIgnoreSet)) {
+      RecurKind Kind = getRdxKind(I);
+      if (Kind == RecurKind::Add || Kind == RecurKind::Mul)
+        return false;
+      for (Value *Op : I->operands()) {
+        if (Op->getType() != I->getType() ||
+            Candidate.UserIgnoreSet.contains(Op) ||
+            computeNumSignBits(Op, SimplifyQuery(*DL, DT, AC)) + 1 <
+                Op->getType()->getScalarSizeInBits())
+          continue;
+        (isKnownNonNegative(Op, SimplifyQuery(*DL)) ? HasNonNegative
+                                                    : HasNegative) = true;
+      }
+    }
+    return !HasNonNegative || !HasNegative;
+  };
+
   // If we can truncate the root, we must collect additional values that might
   // be demoted as a result. That is, those seeded by truncations we will
   // modify.
   // Add reduction ops sizes, if any.
+  Type *RootTy = Candidate.getRootNodeScalars().front()->getType();
   if (Candidate.isReductionTree() &&
-      isa<IntegerType>(Candidate.getRootNodeScalars().front()->getType())) {
+      (RootTy->isIntegerTy() ||
+       (RootTy->isIntOrIntVectorTy() && !IsTreeWidthEnough()))) {
     const TreeEntry &Root = Candidate.getRootNode();
     bool IsI1ExtAddReduction =
         Root.State == TreeEntry::Vectorize &&
@@ -32458,7 +32483,7 @@ void BoUpSLP::computeMinimumValueSizes() {
            })) {
         unsigned NumSignBits =
             computeNumSignBits(V, SimplifyQuery(*DL, DT, AC));
-        TypeSize NumTypeBits = DL->getTypeSizeInBits(V->getType());
+        unsigned NumTypeBits = V->getType()->getScalarSizeInBits();
         unsigned BitWidth1 = NumTypeBits - NumSignBits;
         if (!isKnownNonNegative(V, SimplifyQuery(*DL)))
           ++BitWidth1;
@@ -32498,8 +32523,7 @@ void BoUpSLP::computeMinimumValueSizes() {
     ArrayRef<Value *> TreeRoot = Candidate.VectorizableTree[NodeIdx]->Scalars;
     unsigned Limit = 2;
     if (IsTopRoot && Candidate.ReductionBitWidth ==
-                         DL->getTypeSizeInBits(
-                             Candidate.getRootNodeScalars().front()->getType()))
+                         DL->getTypeSizeInBits(RootTy->getScalarType()))
       Limit = 3;
     unsigned MaxBitWidth = ComputeMaxBitWidth(
         *Candidate.VectorizableTree[NodeIdx], IsTopRoot,
