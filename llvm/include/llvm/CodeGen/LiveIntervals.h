@@ -503,6 +503,10 @@ public:
       removeRegUnit(Unit);
   }
 
+  /// Recompute live ranges and block live-ins for newly unreserved units.
+  /// The caller must first refresh the reserved-register set.
+  LLVM_ABI void recomputeUnreservedRegUnitRanges(MCRegister Reg);
+
   /// Remove value numbers and related live segments starting at position
   /// \p Pos that are part of any liverange of physical register \p Reg or one
   /// of its subregisters.
@@ -556,7 +560,8 @@ private:
   void dumpInstrs() const;
 
   void computeLiveInRegUnits();
-  LLVM_ABI void computeRegUnitRange(LiveRange &, MCRegUnit Unit);
+  LLVM_ABI void computeRegUnitRange(LiveRange &, MCRegUnit Unit,
+                                    bool UpdatePhysRegLiveIns = false);
   LLVM_ABI bool computeVirtRegInterval(LiveInterval &);
 
   using ShrinkToUsesWorkList = SmallVector<std::pair<SlotIndex, VNInfo *>, 16>;

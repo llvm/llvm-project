@@ -1,0 +1,33 @@
+# RUN: llc -mtriple=amdgpu12.50-amd-amdhsa -start-before=machine-scheduler -verify-machineinstrs -filetype=null %s
+
+# Removing the dead move in bb.2 invalidates the cached register-unit range.
+# Releasing the EXEC-copy reservation must recover the entry definition and
+# propagate it to the surviving use in bb.1.
+
+--- |
+  define amdgpu_kernel void @invalidated_cache() #0 { ret void }
+  attributes #0 = { "amdgpu-num-sgpr"="16" }
+...
+---
+name: invalidated_cache
+tracksRegLiveness: true
+stack:
+  - { id: 0, size: 4, alignment: 4 }
+machineFunctionInfo:
+  isEntryFunction: true
+  sgprForEXECCopy: '$sgpr13'
+body: |
+  bb.0:
+    liveins: $sgpr13
+    S_CBRANCH_SCC1 %bb.2, implicit undef $scc
+    S_BRANCH %bb.1
+
+  bb.1:
+    %0:sgpr_32 = S_MOV_B32 1
+    S_TRAP 0, implicit %0, implicit $sgpr13
+    S_ENDPGM 0
+
+  bb.2:
+    dead $sgpr1 = S_MOV_B32 $sgpr13
+    S_ENDPGM 0
+...

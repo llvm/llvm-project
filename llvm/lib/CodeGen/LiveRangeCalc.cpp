@@ -44,10 +44,10 @@ void LiveRangeCalc::resetLiveOutMap() {
   Map.resize(NumBlocks);
 }
 
-void LiveRangeCalc::reset(const MachineFunction *mf,
-                          SlotIndexes *SI,
-                          MachineDominatorTree *MDT,
-                          VNInfo::Allocator *VNIA) {
+void LiveRangeCalc::reset(const MachineFunction *mf, SlotIndexes *SI,
+                          MachineDominatorTree *MDT, VNInfo::Allocator *VNIA,
+                          std::optional<MCRegUnit> RepairLiveInUnit) {
+  this->RepairLiveInUnit = RepairLiveInUnit;
   MF = mf;
   MRI = &MF->getRegInfo();
   Indexes = SI;
@@ -186,6 +186,19 @@ bool LiveRangeCalc::isDefOnEntry(LiveRange &LR, ArrayRef<SlotIndex> Undefs,
   return false;
 }
 
+static LaneBitmask getRegUnitLaneMask(const TargetRegisterInfo *TRI,
+                                      MCRegister Reg, MCRegUnit Unit) {
+  if (llvm::hasSingleElement(TRI->regunits(Reg)))
+    return *TRI->regunits(Reg).begin() == Unit ? LaneBitmask::getAll()
+                                               : LaneBitmask::getNone();
+  for (MCRegUnitMaskIterator I(Reg, TRI); I.isValid(); ++I) {
+    auto [RegUnit, Mask] = *I;
+    if (RegUnit == Unit)
+      return Mask;
+  }
+  return LaneBitmask::getNone();
+}
+
 bool LiveRangeCalc::findReachingDefs(LiveRange &LR, MachineBasicBlock &UseMBB,
                                      SlotIndex Use, Register PhysReg,
                                      ArrayRef<SlotIndex> Undefs) {
@@ -208,6 +221,18 @@ bool LiveRangeCalc::findReachingDefs(LiveRange &LR, MachineBasicBlock &UseMBB,
     bool Unreachable = !DomTree->isReachableFromEntry(MBB);
     FoundUnreachable |= Unreachable;
 
+    if (RepairLiveInUnit && PhysReg.isPhysical() && !Unreachable &&
+        !MBB->pred_empty()) {
+      const auto *TRI = MRI->getTargetRegisterInfo();
+      const MCRegUnit Unit = *RepairLiveInUnit;
+      if (!MBB->isLiveInRegUnit(Unit, *TRI)) {
+        LaneBitmask Mask = getRegUnitLaneMask(TRI, PhysReg, Unit);
+        assert(Mask.any() && "Physical operand does not cover the unit");
+        MBB->addLiveIn(PhysReg, Mask);
+        MBB->sortUniqueLiveIns();
+      }
+    }
+
 #ifndef NDEBUG
     if (!Unreachable && MBB->pred_empty()) {
       MBB->getParent()->verify(nullptr, nullptr, &errs());
@@ -219,7 +244,7 @@ bool LiveRangeCalc::findReachingDefs(LiveRange &LR, MachineBasicBlock &UseMBB,
       report_fatal_error("Use not jointly dominated by defs.");
     }
 
-    if (PhysReg.isPhysical()) {
+    if (PhysReg.isPhysical() && !(RepairLiveInUnit && Unreachable)) {
       const TargetRegisterInfo *TRI = MRI->getTargetRegisterInfo();
       bool IsLiveIn = MBB->isLiveIn(PhysReg);
       for (MCRegAliasIterator Alias(PhysReg, TRI, false); !IsLiveIn && Alias.isValid(); ++Alias)

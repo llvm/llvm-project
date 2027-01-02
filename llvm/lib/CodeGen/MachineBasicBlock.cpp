@@ -668,6 +668,20 @@ bool MachineBasicBlock::isLiveIn(MCRegister Reg, LaneBitmask LaneMask) const {
   return I != livein_end() && (I->LaneMask & LaneMask).any();
 }
 
+bool MachineBasicBlock::isLiveInRegUnit(MCRegUnit Unit,
+                                        const TargetRegisterInfo &TRI) const {
+  return any_of(LiveIns, [&](const RegisterMaskPair &LI) {
+    if (LI.LaneMask.all())
+      return TRI.hasRegUnit(LI.PhysReg, Unit);
+    for (MCRegUnitMaskIterator I(LI.PhysReg, &TRI); I.isValid(); ++I) {
+      auto [LiveInUnit, UnitMask] = *I;
+      if (LiveInUnit == Unit)
+        return (LI.LaneMask & UnitMask).any();
+    }
+    return false;
+  });
+}
+
 bool MachineBasicBlock::isLiveInOverlappedWith(
     MCRegister Reg, const TargetRegisterInfo &TRI) const {
   return any_of(LiveIns, [&](const RegisterMaskPair &LI) {

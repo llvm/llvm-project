@@ -372,10 +372,8 @@ void LiveIntervals::insertMBBInMapsImpl(
 /// Compute the live range of a register unit, based on the uses and defs of
 /// aliasing registers.  The range should be empty, or contain only dead
 /// phi-defs from ABI blocks.
-void LiveIntervals::computeRegUnitRange(LiveRange &LR, MCRegUnit Unit) {
-  assert(LICalc && "LICalc not initialized.");
-  LICalc->reset(MF, getSlotIndexes(), DomTree, &getVNInfoAllocator());
-
+void LiveIntervals::computeRegUnitRange(LiveRange &LR, MCRegUnit Unit,
+                                        bool UpdatePhysRegLiveIns) {
   // The physregs aliasing Unit are the roots and their super-registers.
   // Create all values as dead defs before extending to uses. Note that roots
   // may share super-registers. That's OK because createDeadDef() is
@@ -403,15 +401,36 @@ void LiveIntervals::computeRegUnitRange(LiveRange &LR, MCRegUnit Unit) {
   for (SlotIndex DefIdx : DefIdxs)
     LR.createDeadDef(DefIdx, VNInfoAllocator);
 
-  // Now extend LR to reach all uses.
-  // Ignore uses of reserved registers. We only track defs of those.
-  if (!IsReserved) {
-    for (MCRegUnitRootIterator Root(Unit, TRI); Root.isValid(); ++Root) {
-      for (MCPhysReg Reg : TRI->superregs_inclusive(*Root)) {
-        if (!MRI->reg_empty(Reg))
-          LICalc->extendToUses(LR, Reg);
-      }
+  // For reserved registers, only track defs.
+  if (IsReserved)
+    return;
+
+  assert(LICalc && "LICalc not initialized.");
+  LICalc->reset(MF, getSlotIndexes(), DomTree, &VNInfoAllocator,
+                UpdatePhysRegLiveIns ? std::optional(Unit) : std::nullopt);
+  for (MCRegUnitRootIterator Root(Unit, TRI); Root.isValid(); ++Root)
+    for (MCPhysReg Reg : TRI->superregs_inclusive(*Root))
+      if (!MRI->reg_empty(Reg))
+        LICalc->extendToUses(LR, Reg);
+}
+
+void LiveIntervals::recomputeUnreservedRegUnitRanges(MCRegister Reg) {
+  for (MCRegUnit Unit : TRI->regunits(Reg)) {
+    if (MRI->isReservedRegUnit(Unit))
+      continue;
+
+    removeRegUnit(Unit);
+    LiveRange *LR = createRegUnitRange();
+    RegUnitRanges[static_cast<unsigned>(Unit)] = LR;
+    // The old range can already have been invalidated. Recreate the synthetic
+    // definitions for ABI live-ins before extending the range to uses.
+    for (const MachineBasicBlock &MBB : *MF) {
+      if (&MBB != &MF->front() && !MBB.isEHPad())
+        continue;
+      if (MBB.isLiveInRegUnit(Unit, *TRI))
+        LR->createDeadDef(Indexes->getMBBStartIdx(&MBB), VNInfoAllocator);
     }
+    computeRegUnitRange(*LR, Unit, /*UpdatePhysRegLiveIns=*/true);
   }
 }
 
