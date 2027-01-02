@@ -882,6 +882,31 @@ public:
         }
       }
     }
+
+    SmallVector<GlobalVariable *> DynamicLDS;
+    for (GlobalVariable &GV : M.globals()) {
+      if (GV.getAddressSpace() != AMDGPUAS::LOCAL_ADDRESS)
+        continue;
+      if (!isLDSVariableToLower(GV))
+        return KernelToCreatedDynamicLDS;
+      if (isDynamicLDS(GV) && !GV.isAbsoluteSymbolRef())
+        DynamicLDS.push_back(&GV);
+    }
+
+    for (GlobalVariable *GV : DynamicLDS) {
+      for (Use &U : make_early_inc_range(GV->uses())) {
+        auto *I = dyn_cast<Instruction>(U.getUser());
+        if (!I)
+          continue;
+        Function *F = I->getFunction();
+        if (!F->hasName() || !LDSUsesInfo.DirectAccess[F].contains(GV))
+          continue;
+        GlobalVariable *&N = KernelToCreatedDynamicLDS[F];
+        if (!N)
+          N = buildRepresentativeDynamicLDSInstance(M, LDSUsesInfo, F);
+        U.set(N);
+      }
+    }
     return KernelToCreatedDynamicLDS;
   }
 
