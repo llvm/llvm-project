@@ -13,6 +13,7 @@
 
 #include "llvm/CodeGen/MIR2Vec.h"
 #include "llvm/ADT/DepthFirstIterator.h"
+#include "llvm/ADT/Sequence.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/CodeGen/MachinePassManager.h"
@@ -94,10 +95,24 @@ MIRVocabulary::MIRVocabulary(VocabMap &&OpcodeMap, VocabMap &&CommonOperandMap,
   // We expect same classes for physical and virtual registers
   Layout.PhyRegBase = Layout.CommonOperandBase + std::size(CommonOperands);
   Layout.VirtRegBase = Layout.PhyRegBase + RegisterOperandNames.size();
+  Layout.PredicateBase = Layout.VirtRegBase + RegisterOperandNames.size();
+  Layout.IntrinsicBase =
+      Layout.PredicateBase + ir2vec::Vocabulary::MaxPredicateKinds;
+  Layout.TotalEntries =
+      Layout.IntrinsicBase + ir2vec::Vocabulary::MaxIntrinsics;
+
+  // Scale the vocabulary sections based on the provided weights
+  auto scaleVocabSection = [](VocabMap &Vocab, double Weight) {
+    for (auto &Entry : Vocab)
+      Entry.second *= Weight;
+  };
+  scaleVocabSection(OpcodeMap, OpcWeight);
+  scaleVocabSection(CommonOperandMap, CommonOperandWeight);
+  scaleVocabSection(PhysicalRegisterMap, RegOperandWeight);
+  scaleVocabSection(VirtualRegisterMap, RegOperandWeight);
 
   generateStorage(OpcodeMap, CommonOperandMap, PhysicalRegisterMap,
                   VirtualRegisterMap);
-  Layout.TotalEntries = Storage.size();
 }
 
 Expected<MIRVocabulary> MIRVocabulary::create(VocabMap &&OpcodeMap,
@@ -181,6 +196,15 @@ MIRVocabulary::getCanonicalIndexForRegisterClass(StringRef RegName,
   return (IsPhysical ? Layout.PhyRegBase : Layout.VirtRegBase) + LocalIndex;
 }
 
+unsigned MIRVocabulary::getEntityID(const const_iterator &It) const {
+  const size_t SectionBases[] = {Layout.OpcodeBase,    Layout.CommonOperandBase,
+                                 Layout.PhyRegBase,    Layout.VirtRegBase,
+                                 Layout.PredicateBase, Layout.IntrinsicBase};
+  static_assert(std::size(SectionBases) ==
+                static_cast<unsigned>(Section::MaxSections));
+  return SectionBases[It.getSectionId()] + It.getLocalIndex();
+}
+
 std::string MIRVocabulary::getStringKey(unsigned Pos) const {
   assert(Pos < Layout.TotalEntries && "Position out of bounds in vocabulary");
 
@@ -216,10 +240,19 @@ std::string MIRVocabulary::getStringKey(unsigned Pos) const {
   }
 
   // Handle virtual registers section
-  unsigned LocalIndex =
-      getLocalIndex(Pos, Layout.VirtRegBase, RegisterOperandNames.size(),
-                    "Local index out of bounds in virtual registers");
-  return "VirtReg_" + RegisterOperandNames[LocalIndex];
+  if (Pos < Layout.PredicateBase) {
+    unsigned LocalIndex =
+        getLocalIndex(Pos, Layout.VirtRegBase, RegisterOperandNames.size(),
+                      "Local index out of bounds in virtual registers");
+    return "VirtReg_" + RegisterOperandNames[LocalIndex];
+  }
+
+  if (Pos < Layout.IntrinsicBase)
+    return ir2vec::Vocabulary::getVocabKeyForPredicate(
+               ir2vec::Vocabulary::getPredicate(Pos - Layout.PredicateBase))
+        .str();
+
+  return Intrinsic::getBaseName(Pos - Layout.IntrinsicBase + 1).str();
 }
 
 void MIRVocabulary::generateStorage(const VocabMap &OpcodeMap,
@@ -288,19 +321,20 @@ void MIRVocabulary::generateStorage(const VocabMap &OpcodeMap,
   std::vector<Embedding> VirtRegEmbeddings =
       createRegisterEmbeddings(VirtRegMap);
 
-  // Scale the vocabulary sections based on the provided weights
-  auto scaleVocabSection = [](std::vector<Embedding> &Embeddings,
-                              double Weight) {
-    for (auto &Embedding : Embeddings)
-      Embedding *= Weight;
-  };
-  scaleVocabSection(OpcodeEmbeddings, OpcWeight);
-  scaleVocabSection(CommonOperandEmbeddings, CommonOperandWeight);
-  scaleVocabSection(PhyRegEmbeddings, RegOperandWeight);
-  scaleVocabSection(VirtRegEmbeddings, RegOperandWeight);
+  // Optional CommonOperands keys, so missing ones are not reported.
+  ir2vec::VocabStorage::SparseSection PredicateEmbeddings;
+  for (unsigned I : seq(0u, ir2vec::Vocabulary::MaxPredicateKinds)) {
+    StringRef Key = ir2vec::Vocabulary::getVocabKeyForPredicate(
+        ir2vec::Vocabulary::getPredicate(I));
+    if (auto It = CommonOperandsMap.find(Key.str());
+        It != CommonOperandsMap.end())
+      PredicateEmbeddings.try_emplace(I, It->second);
+  }
+  ir2vec::VocabStorage::SparseSection IntrinsicEmbeddings =
+      ir2vec::VocabStorage::collectIntrinsics(CommonOperandsMap);
 
   std::vector<std::vector<Embedding>> Sections(
-      static_cast<unsigned>(Section::MaxSections));
+      static_cast<unsigned>(Section::Predicates));
   Sections[static_cast<unsigned>(Section::Opcodes)] =
       std::move(OpcodeEmbeddings);
   Sections[static_cast<unsigned>(Section::CommonOperands)] =
@@ -310,7 +344,13 @@ void MIRVocabulary::generateStorage(const VocabMap &OpcodeMap,
   Sections[static_cast<unsigned>(Section::VirtRegisters)] =
       std::move(VirtRegEmbeddings);
 
-  Storage = ir2vec::VocabStorage(std::move(Sections));
+  // Sparse sections follow the dense ones, starting at Section::Predicates
+  std::vector<ir2vec::VocabStorage::SparseSection> SparseSections;
+  SparseSections.push_back(std::move(PredicateEmbeddings));
+  SparseSections.push_back(std::move(IntrinsicEmbeddings));
+
+  Storage =
+      ir2vec::VocabStorage(std::move(Sections), std::move(SparseSections));
 }
 
 void MIRVocabulary::buildCanonicalOpcodeMapping() {
@@ -660,15 +700,16 @@ INITIALIZE_PASS_END(MIR2VecVocabPrinterLegacyPass, "print-mir2vec-vocab",
 
 static void printVocabulary(const mir2vec::MIRVocabulary &MIR2VecVocab,
                             raw_ostream &OS) {
-  unsigned Pos = 0;
-  for (const auto &Entry : MIR2VecVocab) {
+  for (auto It = MIR2VecVocab.begin(), End = MIR2VecVocab.end(); It != End;
+       ++It) {
+    const Embedding &Entry = *It;
     // Skip zero embeddings to avoid printing entries not in the vocabulary.
     // This makes the output stable across changes to the opcode list.
     if (PrintAllVocabEntries || !Entry.isZero()) {
-      OS << "Key: " << MIR2VecVocab.getStringKey(Pos) << ": ";
+      OS << "Key: " << MIR2VecVocab.getStringKey(MIR2VecVocab.getEntityID(It))
+         << ": ";
       Entry.print(OS);
     }
-    ++Pos;
   }
 }
 

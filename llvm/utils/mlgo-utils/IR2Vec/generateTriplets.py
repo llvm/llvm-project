@@ -20,6 +20,7 @@ import argparse
 import logging
 import os
 import random
+import re
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -34,6 +35,15 @@ SIZE_LEVEL_FLAGS = {
     "Oz": ["-O2", "-force-attribute=minsize"],
 }
 DEFAULT_MAX_WORKERS = 100
+INTRINSIC_NAME = re.compile(r"llvm\..+")
+# Entities to drop when unused, keyed by the generic entity they fall back to
+DROPPABLE_ENTITIES = {
+    "llvm": {"Function": INTRINSIC_NAME},
+    "mir": {
+        "Predicate": re.compile(r"[FI]CMP_[a-z]+"),
+        "IntrinsicID": INTRINSIC_NAME,
+    },
+}
 
 logger = logging.getLogger(__name__)
 
@@ -293,43 +303,28 @@ class IR2VecTripletGenerator:
     def _generate_entity2id(self, output_file: Path, triplets: Set[str]) -> Set[str]:
         """Generate entity2id.txt using llvm-ir2vec and return the triplets
         renumbered to match it"""
+        cmd = [str(self.ir2vec_binary), "entities", f"--mode={self.mode}", "-o", "-"]
         if self.mode == "mir":
             # For MIR mode, we need to provide a sample MIR file to determine target
             # Use the first file from the processed list
             input_files = self._read_file_list(self.file_list_path)
             if not input_files:
                 raise ValueError("No input files available for entity generation")
+            cmd.append(str(input_files[0]))
 
-            subprocess.run(
-                [
-                    str(self.ir2vec_binary),
-                    "entities",
-                    "--mode=mir",
-                    str(input_files[0]),
-                    "-o",
-                    str(output_file),
-                ],
-                check=True,
-                capture_output=True,
-            )
-            return triplets
-
-        result = subprocess.run(
-            [str(self.ir2vec_binary), "entities", "--mode=llvm", "-o", "-"],
-            check=True,
-            capture_output=True,
-            text=True,
-        )
+        result = subprocess.run(cmd, check=True, capture_output=True, text=True)
         names = [line.split("\t")[0] for line in result.stdout.splitlines()[1:]]
 
-        # Unused intrinsics would keep random embeddings and dilute negative
-        # sampling, so keep only those the corpus references.
+        fallback = {}
+        for generic, pattern in DROPPABLE_ENTITIES[self.mode].items():
+            generic_id = names.index(generic)
+            for i, name in enumerate(names):
+                if pattern.fullmatch(name):
+                    fallback[i] = generic_id
+
+        # Unused ones would keep random embeddings and dilute negative sampling
         used = {int(e) for t in triplets for e in t.split("\t")[:2]}
-        kept = [
-            i
-            for i, name in enumerate(names)
-            if i in used or not name.startswith("llvm.")
-        ]
+        kept = [i for i in range(len(names)) if i in used or i not in fallback]
         new_ids = {old: new for new, old in enumerate(kept)}
 
         with open(output_file, "w") as f:
@@ -340,6 +335,10 @@ class IR2VecTripletGenerator:
         for t in triplets:
             head, tail, relation = t.split("\t")
             renumbered.add(f"{new_ids[int(head)]}\t{new_ids[int(tail)]}\t{relation}")
+            # No other MIR triplet trains the generic entities
+            if self.mode == "mir" and int(tail) in fallback:
+                generic_id = new_ids[fallback[int(tail)]]
+                renumbered.add(f"{new_ids[int(head)]}\t{generic_id}\t{relation}")
         return renumbered
 
     def _generate_relation2id(self, output_file: Path, max_relation: int) -> None:

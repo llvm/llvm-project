@@ -254,6 +254,9 @@ public:
   LLVM_ABI static Error parseVocabSection(StringRef Key,
                                           const json::Value &ParsedVocabValue,
                                           VocabMap &TargetVocab, unsigned &Dim);
+
+  /// Collect the intrinsic entries, indexed by intrinsic ID minus one.
+  LLVM_ABI static SparseSection collectIntrinsics(const VocabMap &Vocab);
 };
 
 /// Class for storing and accessing the IR2Vec vocabulary.
@@ -427,6 +430,16 @@ public:
   /// Function to get vocabulary key for a given predicate
   LLVM_ABI static StringRef getVocabKeyForPredicate(CmpInst::Predicate P);
 
+  LLVM_ABI static unsigned getPredicateLocalIndex(CmpInst::Predicate P);
+
+  /// Function to get the predicate enum value for a given index. Index is
+  /// relative to the predicates section of the vocabulary. E.g., Index 0
+  /// corresponds to the first predicate.
+  static CmpInst::Predicate getPredicate(unsigned Index) {
+    assert(Index < MaxPredicateKinds && "Invalid predicate index");
+    return getPredicateFromLocalIndex(Index);
+  }
+
   /// Functions to return flat index
   static unsigned getIndex(unsigned Opcode) {
     assert(Opcode >= 1 && Opcode <= MaxOpcodes && "Invalid opcode");
@@ -529,8 +542,6 @@ private:
     return F ? F->getIntrinsicID() : Intrinsic::not_intrinsic;
   }
 
-  /// Functions for predicate index calculations
-  LLVM_ABI static unsigned getPredicateLocalIndex(CmpInst::Predicate P);
   LLVM_ABI static CmpInst::Predicate
   getPredicateFromLocalIndex(unsigned LocalIndex);
 
@@ -599,14 +610,6 @@ private:
       return CanonicalTypeID::UnknownTy;
     }
     llvm_unreachable("Invalid type ID");
-  }
-
-  /// Function to get the predicate enum value for a given index. Index is
-  /// relative to the predicates section of the vocabulary. E.g., Index 0
-  /// corresponds to the first predicate.
-  LLVM_ABI static CmpInst::Predicate getPredicate(unsigned Index) {
-    assert(Index < MaxPredicateKinds && "Invalid predicate index");
-    return getPredicateFromLocalIndex(Index);
   }
 
   using VocabMap = std::map<std::string, Embedding>;

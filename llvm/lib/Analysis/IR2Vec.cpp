@@ -27,6 +27,7 @@
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/Format.h"
 #include "llvm/Support/MemoryBuffer.h"
+#include <array>
 
 using namespace llvm;
 using namespace ir2vec;
@@ -297,6 +298,23 @@ const Embedding *VocabStorage::find(unsigned SectionId,
   return &Section[It - Keys.begin()];
 }
 
+VocabStorage::SparseSection
+VocabStorage::collectIntrinsics(const VocabMap &Vocab) {
+  SparseSection Intrinsics;
+  for (const auto &[Key, Emb] : Vocab) {
+    StringRef Name = Key;
+    if (!Name.starts_with("llvm."))
+      continue;
+    Intrinsic::ID IID = Intrinsic::lookupIntrinsicID(Name);
+    if (IID != Intrinsic::not_intrinsic && Intrinsic::getBaseName(IID) == Name)
+      Intrinsics.try_emplace(IID - 1, Emb);
+    else
+      LLVM_DEBUG(errs() << Key
+                        << " is not an intrinsic base name, ignoring it\n");
+  }
+  return Intrinsics;
+}
+
 unsigned VocabStorage::const_iterator::getLocalIndex() const {
   assert(SectionId < Storage->Sections.size() && "Invalid section ID");
   unsigned NumDense = Storage->getNumDenseSections();
@@ -421,13 +439,17 @@ CmpInst::Predicate Vocabulary::getPredicateFromLocalIndex(unsigned LocalIndex) {
 }
 
 StringRef Vocabulary::getVocabKeyForPredicate(CmpInst::Predicate Pred) {
-  static SmallString<16> PredNameBuffer;
-  if (Pred < CmpInst::FIRST_ICMP_PREDICATE)
-    PredNameBuffer = "FCMP_";
-  else
-    PredNameBuffer = "ICMP_";
-  PredNameBuffer += CmpInst::getPredicateName(Pred);
-  return PredNameBuffer;
+  // Read-only once built, so safe for concurrent callers.
+  static const std::array<std::string, MaxPredicateKinds> Keys = [] {
+    std::array<std::string, MaxPredicateKinds> Result;
+    for (unsigned I : seq(0u, MaxPredicateKinds)) {
+      CmpInst::Predicate P = getPredicate(I);
+      StringRef Prefix = CmpInst::isFPPredicate(P) ? "FCMP_" : "ICMP_";
+      Result[I] = (Prefix + CmpInst::getPredicateName(P)).str();
+    }
+    return Result;
+  }();
+  return Keys[getPredicateLocalIndex(Pred)];
 }
 
 unsigned Vocabulary::getIndex(const const_iterator &It) {
@@ -625,20 +647,6 @@ VocabStorage Vocabulary::buildVocabStorage(const VocabMap &OpcVocab,
     handleMissingEntity(VocabKey.str());
   }
 
-  // Handle Intrinsics: sparse, only those present in ArgVocab by base name.
-  VocabStorage::SparseSection IntrinsicEmbeddings;
-  for (const auto &[Key, Emb] : ArgVocab) {
-    StringRef Name = Key;
-    if (!Name.starts_with("llvm."))
-      continue;
-    Intrinsic::ID IID = Intrinsic::lookupIntrinsicID(Name);
-    if (IID != Intrinsic::not_intrinsic && Intrinsic::getBaseName(IID) == Name)
-      IntrinsicEmbeddings.try_emplace(IID - 1, Emb);
-    else
-      LLVM_DEBUG(errs() << Key
-                        << " is not an intrinsic base name, ignoring it\n");
-  }
-
   // Create section-based storage instead of flat vocabulary
   // Order must match Vocabulary::Section enum
   std::vector<std::vector<Embedding>> Sections(
@@ -654,7 +662,7 @@ VocabStorage Vocabulary::buildVocabStorage(const VocabMap &OpcVocab,
 
   // Sparse sections follow the dense ones, starting at Section::Intrinsics
   std::vector<VocabStorage::SparseSection> SparseSections;
-  SparseSections.push_back(std::move(IntrinsicEmbeddings));
+  SparseSections.push_back(VocabStorage::collectIntrinsics(ArgVocab));
 
   // Create VocabStorage from organized sections
   return VocabStorage(std::move(Sections), std::move(SparseSections));

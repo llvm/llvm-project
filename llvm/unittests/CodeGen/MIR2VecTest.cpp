@@ -15,6 +15,7 @@
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
 #include "llvm/CodeGenTypes/LowLevelType.h"
 #include "llvm/IR/IRBuilder.h"
+#include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/Module.h"
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Support/TargetSelect.h"
@@ -572,7 +573,7 @@ TEST_F(MIR2VecEmbeddingTestFixture, VocabularyStringKeys) {
   auto &Vocab = *VocabOrErr;
 
   // Test that we can get string keys for all positions
-  for (size_t Pos = 0; Pos < Vocab.getCanonicalSize(); ++Pos) {
+  for (size_t Pos = 0; Pos < Vocab.getNumEntities(); ++Pos) {
     std::string Key = Vocab.getStringKey(Pos);
     EXPECT_FALSE(Key.empty()) << "Empty key at position " << Pos;
   }
@@ -782,6 +783,38 @@ TEST_F(MIR2VecEmbeddingTestFixture, ClasslessRegisterHandling) {
             "PhyReg_NoRegClass");
   EXPECT_EQ(Vocab.getStringKey(Vocab.getEntityIDForMachineOperand(VirtMO, MRI)),
             "VirtReg_NoRegClass");
+}
+
+TEST_F(MIR2VecEmbeddingTestFixture, PredicatesAndIntrinsics) {
+  auto VocabOrErr = createTestVocab({{"NOOP", 1.0f}},
+                                    {{"Predicate", 0.1f},
+                                     {"ICMP_eq", 0.2f},
+                                     {"IntrinsicID", 0.3f},
+                                     {"llvm.smax", 0.4f}},
+                                    {}, {}, 2);
+  ASSERT_TRUE(static_cast<bool>(VocabOrErr))
+      << "Failed to create vocabulary: " << toString(VocabOrErr.takeError());
+  auto &Vocab = *VocabOrErr;
+  const MachineRegisterInfo &MRI = MF->getRegInfo();
+
+  auto Check = [&](const MachineOperand &MO, float Value, StringRef Key) {
+    EXPECT_TRUE(Vocab.getOperandEmbedding(MO, MRI).approximatelyEquals(
+        Embedding(2, Value * CommonOperandWeight)))
+        << Key.str();
+    EXPECT_EQ(Vocab.getStringKey(Vocab.getEntityIDForMachineOperand(MO, MRI)),
+              Key);
+  };
+  Check(MachineOperand::CreatePredicate(CmpInst::ICMP_EQ), 0.2f, "ICMP_eq");
+  Check(MachineOperand::CreatePredicate(CmpInst::ICMP_SLT), 0.1f, "ICMP_slt");
+  Check(MachineOperand::CreatePredicate(CmpInst::FCMP_OLT), 0.1f, "FCMP_olt");
+  Check(MachineOperand::CreateIntrinsicID(Intrinsic::smax), 0.4f, "llvm.smax");
+  Check(MachineOperand::CreateIntrinsicID(Intrinsic::smin), 0.3f, "llvm.smin");
+
+  EXPECT_EQ(
+      Vocab.getEntityIDForMachineOperand(
+          MachineOperand::CreateIntrinsicID(Intrinsic::num_intrinsics - 1),
+          MRI),
+      Vocab.getNumEntities() - 1);
 }
 
 // Test precise embedding calculation with known operands

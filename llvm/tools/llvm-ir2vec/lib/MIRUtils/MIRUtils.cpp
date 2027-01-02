@@ -156,7 +156,7 @@ EntityList MIR2VecTool::collectEntityMappings() const {
     return {};
   }
 
-  const unsigned EntityCount = Vocab->getCanonicalSize();
+  const unsigned EntityCount = Vocab->getNumEntities();
   EntityList Result;
   for (unsigned EntityID = 0; EntityID < EntityCount; ++EntityID)
     Result.push_back(Vocab->getStringKey(EntityID));

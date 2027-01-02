@@ -1,0 +1,21 @@
+{
+  "Opcodes": {
+    "G_ICMP": [1.0, 1.0, 1.0],
+    "G_FCMP": [2.0, 2.0, 2.0],
+    "G_INTRINSIC": [3.0, 3.0, 3.0]
+  },
+  "CommonOperands": {
+    "Predicate": [0.1, 0.1, 0.1],
+    "ICMP_eq": [0.2, 0.2, 0.2],
+    "FCMP_olt": [0.3, 0.3, 0.3],
+    "IntrinsicID": [0.4, 0.4, 0.4],
+    "llvm.smax": [0.5, 0.5, 0.5],
+    "llvm.smax.i32": [9.0, 9.0, 9.0]
+  },
+  "PhysicalRegisters": {
+    "GR32": [0.0, 0.0, 0.0]
+  },
+  "VirtualRegisters": {
+    "GR32": [0.0, 0.0, 0.0]
+  }
+}
