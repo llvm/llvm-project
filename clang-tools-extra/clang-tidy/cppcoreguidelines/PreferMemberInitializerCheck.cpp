@@ -34,10 +34,26 @@ static bool isNoReturnCallStatement(const Stmt *S) {
   return Func->isNoReturn();
 }
 
+static const FieldDecl *getFieldOnThis(const Expr *E) {
+  if (!E)
+    return nullptr;
+  const auto *Member = dyn_cast<MemberExpr>(E->IgnoreParenImpCasts());
+  if (!Member || !isa<CXXThisExpr>(Member->getBase()->IgnoreParenImpCasts()))
+    return nullptr;
+  return dyn_cast<FieldDecl>(Member->getMemberDecl());
+}
+
 namespace {
 
 AST_MATCHER_P(FieldDecl, indexNotLessThan, unsigned, Index) {
   return Node.getFieldIndex() >= Index;
+}
+
+using FieldSet = llvm::SmallPtrSet<const FieldDecl *, 4>;
+
+AST_MATCHER_P(MemberExpr, refersToImmovableField, const FieldSet *, Fields) {
+  const auto *Field = getFieldOnThis(&Node);
+  return Field && Fields->contains(Field);
 }
 
 enum class AssignedLevel {
@@ -55,15 +71,42 @@ enum class AssignedLevel {
 
 } // namespace
 
+static void recordModifiedFields(const Stmt *S, FieldSet &ImmovableFields) {
+  const auto *E = dyn_cast<Expr>(S);
+  if (!E)
+    return;
+
+  const auto *Call =
+      dyn_cast<CallExpr>(E->IgnoreParenImpCasts()->IgnoreImplicit());
+  if (!Call)
+    return;
+
+  auto MarkField = [&](const Expr *Object) {
+    if (const auto *Field = getFieldOnThis(Object))
+      ImmovableFields.insert(Field);
+  };
+
+  if (const auto *MemberCall = dyn_cast<CXXMemberCallExpr>(Call)) {
+    if (const auto *Method = MemberCall->getMethodDecl();
+        Method && !Method->isConst())
+      MarkField(MemberCall->getImplicitObjectArgument());
+  }
+
+  matchEachArgumentWithParamType(
+      *Call, [&](QualType ParamType, const Expr *Arg) {
+        if (ParamType->isReferenceType() &&
+            !ParamType.getNonReferenceType().isConstQualified())
+          MarkField(Arg);
+      });
+}
+
 static bool canAdvanceAssignment(AssignedLevel Level) {
   return Level == AssignedLevel::None || Level == AssignedLevel::Default;
 }
 
 // Checks if Field is initialised using a field that will be initialised after
 // it.
-// TODO: Probably should guard against function calls that could have side
-// effects or if they do reference another field that's initialized before
-// this field, but is modified before the assignment.
+// TODO: Account for other side effects, such as mutations through aliases.
 static void updateAssignmentLevel(
     const FieldDecl *Field, const Expr *Init, const CXXConstructorDecl *Ctor,
     llvm::DenseMap<const FieldDecl *, AssignedLevel> &AssignedFields) {
@@ -166,6 +209,7 @@ void PreferMemberInitializerCheck::check(
   bool FirstToCtorInits = true;
 
   llvm::DenseMap<const FieldDecl *, AssignedLevel> AssignedFields{};
+  FieldSet ImmovableFields;
 
   for (const CXXCtorInitializer *Init : Ctor->inits())
     if (const FieldDecl *Field = Init->getMember())
@@ -191,12 +235,25 @@ void PreferMemberInitializerCheck::check(
 
     std::optional<AssignmentPair> AssignmentToMember =
         isAssignmentToMemberOf(Class, S, Ctor);
-    if (!AssignmentToMember)
+    if (!AssignmentToMember) {
+      recordModifiedFields(S, ImmovableFields);
       continue;
+    }
     const FieldDecl *Field = AssignmentToMember->Field;
     // Skip if the field is inherited from a base class.
     if (Field->getParent() != Class)
       continue;
+
+    // Check both reads and writes of fields a call may have modified.
+    // If the assignment stays in the body, later reads must stay there too.
+    if (!ImmovableFields.empty()) {
+      const auto Member = memberExpr(refersToImmovableField(&ImmovableFields));
+      if (!match(stmt(hasDescendant(Member)), *S, *Result.Context).empty()) {
+        ImmovableFields.insert(Field);
+        continue;
+      }
+    }
+
     const Expr *InitValue = AssignmentToMember->Init;
     updateAssignmentLevel(Field, InitValue, Ctor, AssignedFields);
     if (!canAdvanceAssignment(AssignedFields[Field]))
