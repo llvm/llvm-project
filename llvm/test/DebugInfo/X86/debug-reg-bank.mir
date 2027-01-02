@@ -3,8 +3,8 @@
 # RUN: llc -mtriple=x86_64-linux-gnu -O0 -run-pass=reg-bank-select,instruction-select \
 # RUN:   %s -o - | FileCheck %s --check-prefix=ISEL
 
-# A DBG_VALUE can refer to a register that nothing defines. It still gets a
-# register bank, but instruction selection does not give it a register class.
+# A DBG_VALUE can refer to a register that nothing defines. It gets no register
+# bank, so the location becomes undefined.
 
 --- |
   define void @foo() !dbg !4 { ret void }
@@ -21,9 +21,9 @@
 ...
 
 # RBS-LABEL:  name: foo
-# RBS:        DBG_VALUE %0:gpr(s32), $noreg
+# RBS:        DBG_VALUE $noreg, $noreg
 # ISEL-LABEL: name: foo
-# ISEL:       DBG_VALUE %0:gpr, $noreg
+# ISEL:       DBG_VALUE $noreg, $noreg
 ---
 name:            foo
 legalized:       true
