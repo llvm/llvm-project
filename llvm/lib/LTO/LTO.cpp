@@ -1294,8 +1294,9 @@ LTO::addThinLTO(BitcodeModule BM, ArrayRef<InputFile::Symbol> Syms,
       Prevailing.insert(Sym.getIRName());
   }
 
-  // Track the GUIDs stored in the bitcode GUID table.
-  StringMap<GlobalValue::GUID> IRSpecifiedGUIDs;
+  // Track the GUIDs stored in the bitcode GUID table. The combined index
+  // already requires the names to outlive this function.
+  DenseMap<StringRef, GlobalValue::GUID> IRSpecifiedGUIDs;
   if (Error Err = BM.readSummary(
           ThinLTO.CombinedIndex, BMID,
           [&](StringRef Name) { return (Prevailing.count(Name) > 0); },
