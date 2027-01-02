@@ -918,7 +918,7 @@ class AllocaSlices::partition_iterator
         return;
       }
 
-      // If the we have split slices and the next slice is after a gap and is
+      // If we have split slices and the next slice is after a gap and is
       // not splittable immediately form an empty partition for the split
       // slices up until the next slice begins.
       if (!P.SplitTails.empty() && P.SI->beginOffset() != P.EndOffset &&
