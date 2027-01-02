@@ -1155,6 +1155,20 @@ TEST(APIntTest, divremuint) {
           APInt{1024, 1});
 }
 
+TEST(APIntTest, UDivRemByOneAliasedQuotient) {
+  APInt X(128, 42), Y(128, 1), R;
+  APInt::udivrem(X, Y, Y, R);
+  EXPECT_EQ(Y, X);
+  EXPECT_EQ(R, APInt(128, 0));
+}
+
+TEST(APIntTest, UDivRemByOneInPlace) {
+  APInt X(128, 42), Y(128, 1);
+  APInt::udivrem(X, Y, X, Y);
+  EXPECT_EQ(X, APInt(128, 42));
+  EXPECT_EQ(Y, APInt(128, 0));
+}
+
 TEST(APIntTest, divrem_simple) {
   // Test simple cases.
   APInt A(65, 2), B(65, 2);
