@@ -520,9 +520,9 @@ static bool tryCompressMaskProducer(MachineInstr &MI, MachineBasicBlock &MBB,
 
   // Folding extends the vector live range to the consumer.
   MachineInstr *Consumer = KMovMI ? KMovMI : BlendMI;
-  for (MachineInstr &CurMI : llvm::make_range(
-           std::next(MachineBasicBlock::iterator(MI)),
-           MachineBasicBlock::iterator(*Consumer)))
+  for (MachineInstr &CurMI :
+       llvm::make_range(std::next(MachineBasicBlock::iterator(MI)),
+                        MachineBasicBlock::iterator(*Consumer)))
     CurMI.clearRegisterKills(SrcVecReg, TRI);
 
   // Apply the transformation
