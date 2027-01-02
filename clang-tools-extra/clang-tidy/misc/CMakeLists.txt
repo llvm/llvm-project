@@ -49,6 +49,7 @@ add_clang_library(clangTidyMiscModule STATIC
   UnusedUsingDeclsCheck.cpp
   UseAnonymousNamespaceCheck.cpp
   UseInternalLinkageCheck.cpp
+  VirtualInheritanceCheck.cpp
 
   LINK_LIBS
   clangTidy

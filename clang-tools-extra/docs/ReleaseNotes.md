@@ -229,6 +229,12 @@ infrastructure are described first, followed by tool-specific sections.
 
 #### New check aliases
 
+- Renamed {doc}`fuchsia-virtual-inheritance
+  <clang-tidy/checks/fuchsia/virtual-inheritance>` to
+  {doc}`misc-virtual-inheritance
+  <clang-tidy/checks/misc/virtual-inheritance>`
+  keeping initial check as an alias to the new one.
+
 #### Changes in existing checks
 
 - Improved {doc}`bugprone-argument-comment
