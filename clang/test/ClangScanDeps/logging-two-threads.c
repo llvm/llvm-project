@@ -19,16 +19,15 @@
 // TU2: starting scanning command:{{.*}}tu2.c
 // TU2: finished scanning command:{{.*}}tu2.c
 
-// Both threads can miss the cache for the shared module A before either builds
-// it; if one finishes compiling A and releases the lock before the other calls
-// tryLock(), the second thread also compiles and writes A. Thus A is compiled
-// and written once or twice, the same number of times, while B (imported by a
-// single TU) is always compiled and written once.
-// RUN: grep -c "pcm_compile:.*/A-[^/]*\.pcm" %t/scan.log > %t/a.counts
-// RUN: grep -c "pcm_write:.*/A-[^/]*\.pcm" %t/scan.log >> %t/a.counts
-// RUN: FileCheck %s --check-prefix=ACOUNTS --input-file=%t/a.counts
-// ACOUNTS:      {{^}}[[N:[12]]]{{$}}
-// ACOUNTS-NEXT: {{^}}[[N]]{{$}}
+// Even if both threads miss the cache for the shared module A before either
+// builds it, double-checked locking under A's lock ensures A is compiled and
+// written exactly once, just like B (imported by a single TU).
+// RUN: grep -c "pcm_compile:.*/A-[^/]*\.pcm" %t/scan.log \
+// RUN:   | FileCheck %s --check-prefix=COMPILEA
+// RUN: grep -c "pcm_write:.*/A-[^/]*\.pcm" %t/scan.log \
+// RUN:   | FileCheck %s --check-prefix=WRITEA
+// COMPILEA: {{^1$}}
+// WRITEA: {{^1$}}
 
 // RUN: grep -c "pcm_compile:.*/B-[^/]*\.pcm" %t/scan.log \
 // RUN:   | FileCheck %s --check-prefix=COMPILEB
@@ -36,6 +35,18 @@
 // RUN:   | FileCheck %s --check-prefix=WRITEB
 // COMPILEB: {{^1$}}
 // WRITEB: {{^1$}}
+
+// Grow A.h and re-scan with two threads: A must again be compiled and written
+// exactly once, while unchanged B is not rebuilt.
+// RUN: echo "void a2(void);" >> %t/A.h
+// RUN: clang-scan-deps -compilation-database %t/cdb.json \
+// RUN:   -format experimental-full -log-path=%t/scan2.log -j 2 -o %t/deps2.json
+// RUN: grep -c "pcm_compile:.*/A-[^/]*\.pcm" %t/scan2.log \
+// RUN:   | FileCheck %s --check-prefix=COMPILEA
+// RUN: grep -c "pcm_write:.*/A-[^/]*\.pcm" %t/scan2.log \
+// RUN:   | FileCheck %s --check-prefix=WRITEA
+// RUN: not grep "pcm_compile:.*/B-[^/]*\.pcm" %t/scan2.log
+// RUN: not grep "pcm_write:.*/B-[^/]*\.pcm" %t/scan2.log
 
 // The timestamp records when a worker last validated a module's inputs in this
 // build session. Both threads can notice the shared module A is unvalidated
@@ -49,11 +60,10 @@
 // TSA: {{^[12]$}}
 // TSB: {{^1$}}
 
-// Verify A's pcm is written before B's pcm. If both threads compile A, the
-// duplicate pcm_write for A may land either before or after B's pcm_write.
+// Verify A's pcm is written before B's pcm.
 // RUN: grep "pcm_write:" %t/scan.log | FileCheck %s --check-prefix=WRITEORDER
 // WRITEORDER: pcm_write: {{.*}}/A-{{[^/]*}}.pcm
-// WRITEORDER: pcm_write: {{.*}}/B-{{[^/]*}}.pcm
+// WRITEORDER-NEXT: pcm_write: {{.*}}/B-{{[^/]*}}.pcm
 
 // Check the correct sequence for building module A.
 // RUN: grep "/A-[^/]*\.pcm" %t/scan.log | FileCheck %s --check-prefix=ASEQ

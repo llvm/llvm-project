@@ -178,26 +178,36 @@ AddModuleResult ModuleManager::addModule(
   time_t ModTime = ExpectedModTime;
   llvm::MemoryBuffer *ModuleBuffer = nullptr;
   std::unique_ptr<llvm::MemoryBuffer> NewFileBuffer = nullptr;
+  std::optional<PCMVersion> NewVersion;
+  auto &InMemCache = getModuleCache().getInMemoryModuleCache();
   if (llvm::MemoryBuffer *Buffer =
-          getModuleCache().getInMemoryModuleCache().lookupPCM(FileName, Size,
-                                                              ModTime)) {
+          InMemCache.lookupPCM(FileName, Size, ModTime)) {
     ModuleBuffer = Buffer;
-  } else if (getModuleCache().getInMemoryModuleCache().shouldBuildPCM(
-                 FileName)) {
-    // Report that the module is out of date, since we tried (and failed) to
-    // import it earlier. No ModuleFile exists yet, so derive the validation
-    // status from the module kind being loaded.
-    Result.setOutOfDate(Type == MK_ExplicitModule || Type == MK_PrebuiltModule
-                            ? InputFilesValidation::Disabled
-                            : InputFilesValidation::NotStarted);
-    return Result;
   } else {
+    auto SetOutOfDateFromDropped = [&]() {
+      // Report that the module is out of date, since we tried (and failed)
+      // to import this same revision earlier. No ModuleFile exists yet, so
+      // derive the validation status from the module kind being loaded.
+      Result.setOutOfDate(Type == MK_ExplicitModule || Type == MK_PrebuiltModule
+                              ? InputFilesValidation::Disabled
+                              : InputFilesValidation::NotStarted);
+    };
+    const PCMVersion *DroppedVersion = nullptr;
+    if (InMemCache.shouldBuildPCM(FileName)) {
+      DroppedVersion = InMemCache.getPCMVersion(FileName);
+      if (!FileName.getImplicitModuleSuffixLength() || !DroppedVersion ||
+          !ModCache.hasNewerPCM(FileName, DroppedVersion)) {
+        SetOutOfDateFromDropped();
+        return Result;
+      }
+    }
+
     auto Buf = [&]() -> Expected<std::unique_ptr<llvm::MemoryBuffer>> {
       assert(!FileName.isInMemory() && "In-memory module not found");
 
       // Implicit modules live in the module cache.
       if (FileName.getImplicitModuleSuffixLength())
-        return ModCache.read(FileName, Size, ModTime);
+        return ModCache.read(FileName, Size, ModTime, NewVersion.emplace());
 
       // Explicit modules are treated as any other compiler input file, load
       // them via FileManager.
@@ -225,6 +235,14 @@ AddModuleResult ModuleManager::addModule(
     if (!Buf) {
       Result.BufferError = llvm::toString(Buf.takeError());
       Result.K = AddModuleResult::Missing;
+      return Result;
+    }
+
+    // Backstop against stat()/fstat() skew (e.g. NFS/FUSE attribute caching):
+    // if the open fd still matches the revision we already rejected, skip
+    // re-validating it.
+    if (DroppedVersion && NewVersion == *DroppedVersion) {
+      SetOutOfDateFromDropped();
       return Result;
     }
 
@@ -261,8 +279,8 @@ AddModuleResult ModuleManager::addModule(
   }
 
   if (NewFileBuffer)
-    getModuleCache().getInMemoryModuleCache().addPCM(
-        FileName, std::move(NewFileBuffer), Size, ModTime);
+    InMemCache.addPCM(FileName, std::move(NewFileBuffer), Size, ModTime,
+                      NewVersion);
 
   // We're keeping this module. Store it in the map.
   Result.Module = Modules[*FileKey] = NewModule.get();
