@@ -21,6 +21,7 @@
 #include "SPIRVInstrInfo.h"
 #include "SPIRVTypeInst.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
 #include "llvm/IR/Constant.h"
 #include "llvm/IR/TypedPointerType.h"
@@ -102,6 +103,9 @@ class SPIRVGlobalRegistry : public SPIRVIRMapping {
   // are only valid in the function that created them.
   DenseMap<std::pair<const MachineFunction *, const MDNode *>, MachineInstr *>
       AliasInstMDMap;
+  DenseMap<const Module *,
+           StringMap<SmallVector<std::pair<const Type *, std::string>, 2>>>
+      BoundResourceNames;
 
   // Add a new OpTypeXXX instruction without checking for duplicates.
   SPIRVTypeInst createSPIRVType(const Type *Type, MachineIRBuilder &MIRBuilder,

@@ -85,6 +85,8 @@ public:
   addBufferHandles(ResourceClass RC, bool IsROV, bool RawBuffer,
                    bool HasCounter,
                    AccessSpecifier Access = AccessSpecifier::AS_private);
+  BuiltinTypeDeclBuilder &addByteAddressBufferViews(ResourceClass RC,
+                                                    bool IsROV);
   BuiltinTypeDeclBuilder &
   addTextureHandle(ResourceClass RC, bool IsROV, bool IsArray,
                    ResourceDimension RD, Expr *SampleCountExpr = nullptr,
@@ -191,6 +193,8 @@ private:
   BuiltinTypeDeclBuilder &addDerivativeAvailability(StringRef MethodName);
   FieldDecl *getResourceHandleField() const;
   FieldDecl *getResourceCounterHandleField() const;
+  SmallVector<FieldDecl *> getByteAddressBufferViewFields() const;
+  FieldDecl *getByteAddressBufferViewField(QualType ValueTy) const;
   QualType getFirstTemplateTypeParam();
   QualType getHandleElementType();
   Expr *getConstantIntExpr(int value);
