@@ -2089,8 +2089,7 @@ __tree<_Tp, _Compare, _Allocator>::__node_handle_extract(key_type const& __key) 
 template <class _Tp, class _Compare, class _Allocator>
 template <class _NodeHandle>
 _LIBCPP_CONSTEXPR_SINCE_CXX26 _NodeHandle __tree<_Tp, _Compare, _Allocator>::__node_handle_extract(const_iterator __p) {
-  __node_pointer __np = __p.__get_np();
-  __remove_node_pointer(__np);
+  __node_pointer __np = remove(__p).release();
   return _NodeHandle(__np, __alloc());
 }
 
