@@ -488,3 +488,95 @@ declare i5 @llvm.fshl.i5(i5, i5, i5)
 
 declare <4 x i32> @llvm.fshl.v4i32(<4 x i32>, <4 x i32>, <4 x i32>)
 declare <4 x i32> @llvm.fshr.v4i32(<4 x i32>, <4 x i32>, <4 x i32>)
+
+; PR239932 - the merged rotate amount must not overflow the shift amount type
+; (i8 on X86) when the type is not a power of 2 bits wide.
+define i193 @rotl_merge_i193(i193 %a) {
+; CHECK-LABEL: rotl_merge_i193:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    movq %rdi, %rax
+; CHECK-NEXT:    andl $1, %r8d
+; CHECK-NEXT:    leal (%r8,%rsi,2), %edi
+; CHECK-NEXT:    shldq $56, %rcx, %rdi
+; CHECK-NEXT:    movq %rsi, %r8
+; CHECK-NEXT:    shrdq $8, %rdx, %r8
+; CHECK-NEXT:    shldq $56, %rdx, %rcx
+; CHECK-NEXT:    shrl $7, %esi
+; CHECK-NEXT:    movq %rcx, 8(%rax)
+; CHECK-NEXT:    movq %r8, (%rax)
+; CHECK-NEXT:    andl $1, %esi
+; CHECK-NEXT:    movb %sil, 24(%rax)
+; CHECK-NEXT:    movq %rdi, 16(%rax)
+; CHECK-NEXT:    retq
+  %s1 = shl i193 %a, 1
+  %r1 = lshr i193 %a, 192
+  %rot1 = or i193 %s1, %r1
+  %s2 = shl i193 %rot1, 184
+  %r2 = lshr i193 %rot1, 9
+  %res = or i193 %s2, %r2
+  ret i193 %res
+}
+
+define i100 @rotl_merge_i100(i100 %a) {
+; CHECK-LABEL: rotl_merge_i100:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    movq %rdi, %rcx
+; CHECK-NEXT:    shrdq $1, %rsi, %rcx
+; CHECK-NEXT:    movl %esi, %eax
+; CHECK-NEXT:    shrl %eax
+; CHECK-NEXT:    shldq $45, %rcx, %rax
+; CHECK-NEXT:    shlq $16, %rdi
+; CHECK-NEXT:    shrq $20, %rsi
+; CHECK-NEXT:    movzwl %si, %edx
+; CHECK-NEXT:    orq %rdi, %rdx
+; CHECK-NEXT:    retq
+  %s1 = shl i100 %a, 90
+  %r1 = lshr i100 %a, 10
+  %rot1 = or i100 %s1, %r1
+  %s2 = shl i100 %rot1, 90
+  %r2 = lshr i100 %rot1, 10
+  %res = or i100 %s2, %r2
+  ret i100 %res
+}
+
+define i193 @rotl_rotr_merge_i193(i193 %a) {
+; CHECK-LABEL: rotl_rotr_merge_i193:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    movq %rdi, %rax
+; CHECK-NEXT:    andl $1, %r8d
+; CHECK-NEXT:    movq %rcx, %rdi
+; CHECK-NEXT:    shldq $1, %rdx, %rdi
+; CHECK-NEXT:    shldq $1, %rsi, %rdx
+; CHECK-NEXT:    shldq $9, %rdx, %rdi
+; CHECK-NEXT:    shldq $9, %rcx, %r8
+; CHECK-NEXT:    movq %rsi, %r9
+; CHECK-NEXT:    shlq $10, %r9
+; CHECK-NEXT:    orq %r8, %r9
+; CHECK-NEXT:    addq %rsi, %rsi
+; CHECK-NEXT:    shrdq $55, %rdx, %rsi
+; CHECK-NEXT:    shrq $54, %rcx
+; CHECK-NEXT:    movq %rdi, 16(%rax)
+; CHECK-NEXT:    movq %rsi, 8(%rax)
+; CHECK-NEXT:    andl $1, %ecx
+; CHECK-NEXT:    movb %cl, 24(%rax)
+; CHECK-NEXT:    movq %r9, (%rax)
+; CHECK-NEXT:    retq
+  %r1 = call i193 @llvm.fshl.i193(i193 %a, i193 %a, i193 1)
+  %r2 = call i193 @llvm.fshr.i193(i193 %r1, i193 %r1, i193 184)
+  ret i193 %r2
+}
+
+define i100 @rotl_rotr_merge_i100(i100 %a) {
+; CHECK-LABEL: rotl_rotr_merge_i100:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    movq %rdi, %rax
+; CHECK-NEXT:    shrdq $11, %rsi, %rax
+; CHECK-NEXT:    shlq $25, %rdi
+; CHECK-NEXT:    shrq $11, %rsi
+; CHECK-NEXT:    andl $33554431, %esi # imm = 0x1FFFFFF
+; CHECK-NEXT:    leaq (%rsi,%rdi), %rdx
+; CHECK-NEXT:    retq
+  %r1 = call i100 @llvm.fshl.i100(i100 %a, i100 %a, i100 90)
+  %r2 = call i100 @llvm.fshr.i100(i100 %r1, i100 %r1, i100 1)
+  ret i100 %r2
+}
