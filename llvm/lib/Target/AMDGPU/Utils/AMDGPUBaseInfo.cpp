@@ -3691,8 +3691,10 @@ getVGPRLoweringOperandTables(const MCInstrDesc &Desc) {
 
 bool supportsScaleOffset(const MCInstrInfo &MII, unsigned Opcode) {
   const MCInstrDesc &Desc = MII.get(Opcode);
+  // SMEM loads without a result are prefetches, which do not support it.
   if (SIInstrFlags::isSMRD(Desc))
-    return Desc.mayLoad() && !Desc.mayStore() && !getSMEMIsBuffer(Opcode);
+    return Desc.mayLoad() && !Desc.mayStore() && Desc.getNumDefs() != 0 &&
+           !getSMEMIsBuffer(Opcode);
   if (!SIInstrFlags::isFLAT(Desc))
     return false;
 
