@@ -543,12 +543,100 @@ TEST_F(SourceManagerTest, dotDotPathSpellingsKeepRequestedNamesPerFileID) {
 }
 
 struct FakeExternalSLocEntrySource : ExternalSLocEntrySource {
+  int EntryID = 0;
   bool ReadSLocEntry(int ID) override { return {}; }
-  int getSLocEntryID(SourceLocation::UIntTy SLocOffset) override { return 0; }
+  int getSLocEntryID(SourceLocation::UIntTy SLocOffset) override {
+    return EntryID;
+  }
   std::pair<SourceLocation, StringRef> getModuleImportLoc(int ID) override {
     return {};
   }
 };
+
+TEST_F(SourceManagerTest, ResetsLoadedSLocEntryBoundaries) {
+  FakeExternalSLocEntrySource ExternalSource;
+  SourceMgr.setExternalSLocEntrySource(&ExternalSource);
+  ASSERT_EQ(SourceMgr.AllocateLoadedSLocEntries(1, 1).first, -2);
+
+  SourceMgr.clearIDTables();
+
+  // The old boundary at -2 must not split the new allocation.
+  ASSERT_EQ(SourceMgr.AllocateLoadedSLocEntries(2, 2).first, -3);
+  EXPECT_TRUE(SourceMgr.isInTheSameTranslationUnitImpl(
+      {SourceManagerTestHelper::makeFileID(-3), 0},
+      {SourceManagerTestHelper::makeFileID(-2), 0}));
+}
+
+TEST_F(SourceManagerTest, ResetsUniqueLoadedASTFileID) {
+  FakeExternalSLocEntrySource ExternalSource;
+  SourceMgr.setExternalSLocEntrySource(&ExternalSource);
+  ASSERT_EQ(SourceMgr.AllocateLoadedSLocEntries(2, 2).first, -3);
+
+  SourceMgr.clearIDTables();
+
+  // Keeping -3 before -2 would break the descending order of the boundaries.
+  auto [ID, Offset] = SourceMgr.AllocateLoadedSLocEntries(1, 1);
+  ASSERT_EQ(ID, -2);
+  ExternalSource.EntryID = ID;
+  FileID FID = SourceMgr.createFileID(llvm::MemoryBuffer::getMemBuffer(""),
+                                      SrcMgr::C_User, ID, Offset);
+  SourceLocation Loc = SourceMgr.getLocForStartOfFile(FID);
+  EXPECT_EQ(SourceMgr.getUniqueLoadedASTFileID(Loc), FID);
+}
+
+TEST_F(SourceManagerTest, ResetsPreambleFileID) {
+  FileID First = SourceMgr.createFileID(llvm::MemoryBuffer::getMemBuffer(""));
+  SourceMgr.setPreambleFileID(First);
+
+  SourceMgr.clearIDTables();
+  ASSERT_TRUE(SourceMgr.getPreambleFileID().isInvalid());
+
+  FileID Second = SourceMgr.createFileID(llvm::MemoryBuffer::getMemBuffer(""));
+  SourceMgr.setPreambleFileID(Second);
+  EXPECT_EQ(SourceMgr.getPreambleFileID(), Second);
+}
+
+TEST_F(SourceManagerTest, ResetsIsBeforeInTranslationUnitCache) {
+  auto CheckOrder = [&](unsigned Offset, bool Expected) {
+    FileID FID =
+        SourceMgr.createFileID(llvm::MemoryBuffer::getMemBuffer("abc"));
+    SourceLocation Start = SourceMgr.getLocForStartOfFile(FID);
+    SourceLocation Use = Start.getLocWithOffset(Offset);
+    auto IsBefore = [&] {
+      SourceLocation Expansion =
+          SourceMgr.createExpansionLoc(Start, Use, Use, 1);
+      return SourceMgr.isBeforeInTranslationUnit(Expansion,
+                                                 Start.getLocWithOffset(1));
+    };
+
+    // Check both the first cached pair and the overflow entry after 300 pairs.
+    EXPECT_EQ(IsBefore(), Expected);
+    for (unsigned I = 1; I < 300; ++I)
+      IsBefore();
+    EXPECT_EQ(IsBefore(), Expected);
+  };
+
+  CheckOrder(0, /*Expected=*/true);
+  SourceMgr.clearIDTables();
+  CheckOrder(2, /*Expected=*/false);
+}
+
+TEST_F(SourceManagerTest, ResetsMacroArgsCache) {
+  FileID FID = SourceMgr.createFileID(llvm::MemoryBuffer::getMemBuffer("F(x)"));
+  SourceLocation Start = SourceMgr.getLocForStartOfFile(FID);
+  SourceLocation Arg = Start.getLocWithOffset(2);
+  SourceLocation Expansion =
+      SourceMgr.createMacroArgExpansionLoc(Arg, Start, 1);
+  ASSERT_EQ(SourceMgr.getMacroArgExpandedLocation(Arg), Expansion);
+
+  SourceMgr.clearIDTables();
+
+  FileID NewFID =
+      SourceMgr.createFileID(llvm::MemoryBuffer::getMemBuffer("  x"));
+  ASSERT_EQ(NewFID, FID);
+  SourceLocation X = SourceMgr.getLocForStartOfFile(NewFID).getLocWithOffset(2);
+  EXPECT_EQ(SourceMgr.getMacroArgExpandedLocation(X), X);
+}
 
 TEST_F(SourceManagerTest, loadedSLocEntryIsInTheSameTranslationUnit) {
   auto InSameTU = [=](int LID, int RID) {

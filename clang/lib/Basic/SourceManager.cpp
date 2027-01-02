@@ -358,9 +358,11 @@ void SourceManager::clearIDTables() {
   FileIDContentCaches.clear();
 
   MainFileID = FileID();
+  PreambleFileID = FileID();
   LocalSLocEntryTable.clear();
   LocalLocOffsetTable.clear();
   LoadedSLocEntryTable.clear();
+  LoadedSLocEntryAllocBegin.clear();
   SLocEntryLoaded.clear();
   SLocEntryOffsetLoaded.clear();
   LastLineNoFileIDQuery = FileID();
@@ -369,6 +371,9 @@ void SourceManager::clearIDTables() {
   LastLookupStartOffset = LastLookupEndOffset = 0;
 
   IncludedLocMap.clear();
+  IBTUCache.clear();
+  IBTUCacheOverflow = InBeforeInTUCacheEntry();
+  MacroArgsCacheMap.clear();
   if (LineTable)
     LineTable->clear();
 
