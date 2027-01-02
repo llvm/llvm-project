@@ -920,6 +920,13 @@ public:
                            LoopInfo *LI, DominatorTree *DT, AssumptionCache *AC,
                            TargetLibraryInfo *LibInfo) const;
 
+  /// Return true if keeping nsw on a sign-extended add is worth more than the
+  /// loop-invariant code that reassociating the add would hoist. Targets whose
+  /// pipelines rely on nsw to recover address arithmetic through sign
+  /// extension (e.g. SeparateConstOffsetFromGEP, StraightLineStrengthReduce)
+  /// should return true.
+  LLVM_ABI bool preferNoSignedWrapOverReassociation() const;
+
   /// Which addressing mode Loop Strength Reduction will try to generate.
   enum AddressingModeKind {
     AMK_None = 0x0,        ///< Don't prefer any addressing mode

@@ -115,6 +115,9 @@ STATISTIC(NumIntAssociationsHoisted,
           "reassociated and hoisted out of the loop");
 STATISTIC(NumBOAssociationsHoisted, "Number of invariant BinaryOp expressions "
                                     "reassociated and hoisted out of the loop");
+STATISTIC(NumBOAssociationsSkippedForNSW,
+          "Number of invariant BinaryOp expressions left alone to keep nsw on "
+          "a sign extended add");
 
 unsigned
 llvm::getLicmMssaOptCap(const cl::LibraryOptionsContext &LibraryOptions) {
@@ -2643,6 +2646,71 @@ static bool hoistMulAddAssociation(const ScalarOptions &Opts, Instruction &I,
   return true;
 }
 
+namespace {
+/// The no-wrap flags for the instructions that reassociating
+///  (LV op C1) op C2 ==> LV op (C1 op C2)
+///      ^BO0   ^BO          ^......^ new instrs
+/// would create.
+struct ReassocNoWrapFlags {
+  /// The flags to give them. The no-wrap bits are meaningless for a floating
+  /// point BO, which leaves them at their defaults.
+  OverflowTracking Flags;
+
+  /// Whether they can keep nsw once C1 op C2 is hoisted. Only an add is ever
+  /// eligible.
+  bool KeepsNSW;
+};
+} // namespace
+
+/// Compute the no-wrap flags for the instructions that hoistBOAssociation
+/// would create from \p BO and \p BO0, hoisting \p C1 op \p C2 into the
+/// preheader of \p L.
+static ReassocNoWrapFlags
+computeReassocNoWrapFlags(BinaryOperator *BO, BinaryOperator *BO0, Value *C1,
+                          Value *C2, Loop &L, const LICMDependencies &Deps) {
+  OverflowTracking MergedFlags;
+  MergedFlags.AllKnownNonNegative = false;
+  MergedFlags.AllKnownNonZero = false;
+  MergedFlags.mergeFlags(*BO);
+  MergedFlags.mergeFlags(*BO0);
+
+  // computeOverflowForSignedAdd only reasons about 'C1 + C2'; a mul can reach
+  // here with nsw on both operations.
+  if (BO->getOpcode() != Instruction::Add || !MergedFlags.HasNSW)
+    return {MergedFlags, /*KeepsNSW=*/false};
+
+  // nsw also holds on the new instructions when both operations are nuw, with
+  // no need to reason about 'C1 + C2'. See OverflowTracking::applyFlags.
+  if (MergedFlags.HasNUW)
+    return {MergedFlags, /*KeepsNSW=*/true};
+
+  // Otherwise nsw survives only if 'C1 + C2' is itself representable.
+  SimplifyQuery SQ(L.getHeader()->getDataLayout(), &Deps.DT, &Deps.AC,
+                   L.getLoopPreheader()->getTerminator());
+  bool KeepsNSW =
+      computeOverflowForSignedAdd(C1, C2, SQ) == OverflowResult::NeverOverflows;
+  return {MergedFlags, KeepsNSW};
+}
+
+/// Return true if \p BO is an nsw add whose result is sign extended, so that
+/// reassociating it is only worthwhile if the flag survives.
+///
+/// The hoisted C1 op C2 is a value the original program never computed, so it
+/// can overflow where the whole expression cannot, and the in-loop op then has
+/// to drop nsw.
+///
+/// That hurts consumers which distribute sign extension over arithmetic, valid
+/// only while every step is nsw: isSafeToFactorGepIndex() in
+/// StraightLineStrengthReduce.cpp, ConstantOffsetExtractor::canTraceInto() in
+/// SeparateConstOffsetFromGEP.cpp, and ScalarEvolution::getSignExtendExpr(),
+/// which LoadStoreVectorizer uses to prove addresses are consecutive.
+static bool isNSWAddWithSExtUser(const BinaryOperator *BO) {
+  if (BO->getOpcode() != Instruction::Add || !BO->hasNoSignedWrap())
+    return false;
+
+  return llvm::any_of(BO->users(), IsaPred<SExtInst>);
+}
+
 /// Reassociate associative binary expressions of the form
 ///
 /// 1. "(LV op C1) op C2" ==> "LV op (C1 op C2)"
@@ -2653,8 +2721,13 @@ static bool hoistMulAddAssociation(const ScalarOptions &Opts, Instruction &I,
 /// where op is an associative BinOp, LV is a loop variant, and C1 and C2 are
 /// loop invariants that we want to hoist, noting that associativity implies
 /// commutativity.
-static bool hoistBOAssociation(Instruction &I, Loop &L,
-                               const LICMDependencies &Deps) {
+///
+/// On targets that prefer it (TTI::preferNoSignedWrapOverReassociation), an
+/// add whose result is sign extended is left alone when the rewrite would cost
+/// it nsw. -licm-binop-reassoc-preserve-nsw overrides the target. See
+/// isNSWAddWithSExtUser.
+static bool hoistBOAssociation(const ScalarOptions &Opts, Instruction &I,
+                               Loop &L, const LICMDependencies &Deps) {
   auto *BO = dyn_cast<BinaryOperator>(&I);
   if (!BO || !BO->isAssociative())
     return false;
@@ -2680,6 +2753,15 @@ static bool hoistBOAssociation(Instruction &I, Loop &L,
   auto *Preheader = L.getLoopPreheader();
   assert(Preheader && "Loop is not in simplify form?");
 
+  ReassocNoWrapFlags Reassoc =
+      computeReassocNoWrapFlags(BO, BO0, C1, C2, L, Deps);
+  bool PreserveNSW = valueOr(Opts.licm_binop_reassoc_preserve_nsw,
+                             Deps.TTI.preferNoSignedWrapOverReassociation());
+  if (PreserveNSW && !Reassoc.KeepsNSW && isNSWAddWithSExtUser(BO)) {
+    ++NumBOAssociationsSkippedForNSW;
+    return false;
+  }
+
   IRBuilder<> Builder(Preheader->getTerminator());
   auto *Inv = Builder.CreateBinOp(Opcode, C1, C2, "invariant.op");
 
@@ -2694,24 +2776,13 @@ static bool hoistBOAssociation(Instruction &I, Loop &L,
       I->setFastMathFlags(Intersect);
     NewBO->setFastMathFlags(Intersect);
   } else {
-    OverflowTracking Flags;
-    Flags.AllKnownNonNegative = false;
-    Flags.AllKnownNonZero = false;
-    Flags.mergeFlags(*BO);
-    Flags.mergeFlags(*BO0);
     // If `Inv` was not constant-folded, a new Instruction has been created.
     auto *InvI = dyn_cast<Instruction>(Inv);
     if (InvI)
-      Flags.applyFlags(*InvI);
-    Flags.applyFlags(*NewBO);
+      Reassoc.Flags.applyFlags(*InvI);
+    Reassoc.Flags.applyFlags(*NewBO);
 
-    // The original nsw flags guarantee that LV + C1 + C2 is representable.
-    // If C1 + C2 is representable too, both reassociated adds keep nsw.
-    SimplifyQuery SQ(L.getHeader()->getDataLayout(), &Deps.DT, &Deps.AC,
-                     Preheader->getTerminator());
-    if (Opcode == Instruction::Add && Flags.HasNSW && !Flags.HasNUW &&
-        computeOverflowForSignedAdd(C1, C2, SQ) ==
-            OverflowResult::NeverOverflows) {
+    if (Reassoc.KeepsNSW) {
       if (InvI)
         InvI->setHasNoSignedWrap();
       NewBO->setHasNoSignedWrap();
@@ -2850,7 +2921,7 @@ static bool hoistArithmetics(const ScalarOptions &Opts, Instruction &I, Loop &L,
     return true;
   }
 
-  if (hoistBOAssociation(I, L, Deps)) {
+  if (hoistBOAssociation(Opts, I, L, Deps)) {
     ++NumHoisted;
     ++NumBOAssociationsHoisted;
     return true;

@@ -358,6 +358,8 @@ public:
     return false;
   }
 
+  virtual bool preferNoSignedWrapOverReassociation() const { return false; }
+
   virtual TTI::AddressingModeKind
   getPreferredAddressingMode(const Loop *L, ScalarEvolution *SE) const {
     return TTI::AMK_None;
