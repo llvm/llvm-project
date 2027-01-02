@@ -832,10 +832,10 @@ bool MipsBranchExpansionImpl::handleSlot(Pred Predicate, Safe SafeInSlot) {
 }
 
 bool MipsBranchExpansionImpl::handleMFLO() {
-  // mips1-4 require a minimum of 2 instructions between a mflo/mfhi
-  // and the next instruction that writes HI or LO. Check every instruction
-  // that can execute next, including those in delay slots and successors.
-  if (STI->hasMips32() || STI->hasMips5())
+  // mips1-4 require at least two instructions between a mflo/mfhi and the
+  // next instruction that writes HI or LO, including in delay slots and
+  // successors. The Allegrex has interlocks for HI and LO.
+  if (STI->hasMips32() || STI->hasMips5() || STI->isAllegrex())
     return false;
 
   bool Changed = false;

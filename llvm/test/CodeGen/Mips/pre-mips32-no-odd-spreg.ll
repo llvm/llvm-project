@@ -19,6 +19,7 @@
 ; RUN: llc -mtriple=mipsel -mcpu=mips2 -mattr=-fp64,-nooddspreg < %s \
 ; RUN:   | FileCheck %s --check-prefix=ODD
 ; RUN: llc -mtriple=mipsel -mcpu=r5900 < %s | FileCheck %s --check-prefix=R5900
+; RUN: llc -mtriple=mipsel -mcpu=allegrex < %s | FileCheck %s --check-prefix=ODD
 
 ; RUN: llc -mtriple=mipsel -mcpu=mips1 -filetype=obj < %s \
 ; RUN:   | llvm-readobj -A - | FileCheck %s --check-prefix=FLAGS-EVEN

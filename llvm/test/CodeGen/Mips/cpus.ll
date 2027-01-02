@@ -191,6 +191,11 @@
 ; R5900: ISA: MIPS3
 ; R5900: ISA Extension: Toshiba R5900
 
+; RUN: llc -mtriple=mipsel -mcpu=allegrex -filetype=obj < %s \
+; RUN:   | llvm-readelf -A - | FileCheck %s --check-prefix=ALLEGREX
+; ALLEGREX: ISA: MIPS2
+; ALLEGREX: ISA Extension: Sony PSP Allegrex
+
 ; RUN: llc -mtriple=mips64 -mcpu=r4000 -filetype=obj < %s \
 ; RUN:   | llvm-readelf -A - | FileCheck %s --check-prefix=MIPS3-IMPL
 ; RUN: llc -mtriple=mips64 -mcpu=r4400 -filetype=obj < %s \

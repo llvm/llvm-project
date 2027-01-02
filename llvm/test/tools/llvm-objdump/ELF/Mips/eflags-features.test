@@ -25,6 +25,24 @@
 # MIPS1:      4: addiu $2, $2, 0x1
 # MIPS1-NEXT: 8: <unknown>
 
+## The Allegrex has no teq and no double precision instructions. Plain MIPS II
+## does.
+# RUN: yaml2obj %s -DFLAGS="EF_MIPS_ARCH_2" \
+# RUN:   -DCONTENT=34000000001022460010024601004224 -o %t.mips2
+# RUN: llvm-objdump -d --no-show-raw-insn %t.mips2 | FileCheck %s --check-prefix=MIPS2
+# RUN: yaml2obj %s -DFLAGS="EF_MIPS_ARCH_2, EF_MIPS_MACH_ALLEGREX" \
+# RUN:   -DCONTENT=34000000001022460010024601004224 -o %t.allegrex
+# RUN: llvm-objdump -d --no-show-raw-insn %t.allegrex | FileCheck %s --check-prefix=ALLEGREX
+
+# MIPS2:         0: teq $zero, $zero
+# MIPS2-NEXT:    4: add.d $f0, $f2, $f2
+# MIPS2-NEXT:    8: add.s $f0, $f2, $f2
+# MIPS2-NEXT:    c: addiu $2, $2, 0x1
+# ALLEGREX:      0: <unknown>
+# ALLEGREX-NEXT: 4: <unknown>
+# ALLEGREX-NEXT: 8: add.s $f0, $f2, $f2
+# ALLEGREX-NEXT: c: addiu $2, $2, 0x1
+
 ## An EF_MIPS_MACH value with no LLVM feature.
 # RUN: yaml2obj %s -DFLAGS="EF_MIPS_ARCH_2, EF_MIPS_MACH_LS3A" -o %t.mach
 # RUN: llvm-objdump -d --no-show-raw-insn %t.mach | FileCheck %s --check-prefix=OTHER
@@ -46,4 +64,4 @@ Sections:
   - Name:    .text
     Type:    SHT_PROGBITS
     Flags:   [ SHF_ALLOC, SHF_EXECINSTR ]
-    Content: "000082c00100422401004264"
+    Content: "[[CONTENT=000082c00100422401004264]]"

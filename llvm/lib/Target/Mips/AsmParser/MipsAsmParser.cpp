@@ -132,7 +132,7 @@ const FeatureBitset MipsAssemblerOptions::AllArchRelatedMask = {
     Mips::FeatureMips64,     Mips::FeatureMips64r2,   Mips::FeatureMips64r3,
     Mips::FeatureMips64r5,   Mips::FeatureMips64r6,   Mips::FeatureCnMips,
     Mips::FeatureCnMipsP,    Mips::FeatureFP64Bit,    Mips::FeatureGP64Bit,
-    Mips::FeatureNaN2008,    Mips::FeatureNanoMips};
+    Mips::FeatureNaN2008,    Mips::FeatureNanoMips,   Mips::FeatureAllegrex};
 
 namespace {
 
@@ -761,6 +761,7 @@ public:
   }
 
   bool isR5900() const { return (getSTI().hasFeature(Mips::FeatureR5900)); }
+  bool isAllegrex() const { return getSTI().hasFeature(Mips::FeatureAllegrex); }
   bool isLoongson2E() const {
     return getSTI().hasFeature(Mips::FeatureLoongson2E);
   }
@@ -776,10 +777,11 @@ public:
     return getSTI().hasFeature(Mips::FeatureMips16);
   }
 
-  // MIPS I has no trap instructions, so use break there even with
-  // use-tcc-in-div.
+  // MIPS I and the Allegrex have no trap instructions, so use break there
+  // even with use-tcc-in-div.
   bool useTraps() const {
-    return getSTI().hasFeature(Mips::FeatureUseTCCInDIV) && hasMips2();
+    return getSTI().hasFeature(Mips::FeatureUseTCCInDIV) && hasMips2() &&
+           !isAllegrex();
   }
 
   bool useSoftFloat() const {
@@ -2653,9 +2655,10 @@ unsigned MipsAsmParser::getInstsBetween(const MCInst &First,
         return MO.isReg() && isCopReg(MO.getReg(), MRI);
       });
 
-  // Before MIPS32, and except on the R5900, there must be two instructions
-  // between a read of HI or LO and an instruction that writes it.
+  // Before MIPS32, and except on the R5900 and the Allegrex, there must be two
+  // instructions between a read of HI or LO and an instruction that writes it.
   if (!hasMips32() && !getSTI().hasFeature(Mips::FeatureR5900) &&
+      !isAllegrex() &&
       ((readsReg(Desc1, Mips::LO0, MRI) && SecondWrites(Mips::LO0)) ||
        (readsReg(Desc1, Mips::HI0, MRI) && SecondWrites(Mips::HI0))))
     return 2;
@@ -2767,7 +2770,8 @@ static FeatureBitset getHazardFeatures(const FeatureBitset &Features) {
   return Features &
          FeatureBitset({Mips::FeatureMips2, Mips::FeatureMips4,
                         Mips::FeatureMips32, Mips::FeatureR5900,
-                        Mips::FeatureMicroMips, Mips::FeatureMips16});
+                        Mips::FeatureAllegrex, Mips::FeatureMicroMips,
+                        Mips::FeatureMips16});
 }
 
 void MipsAsmParser::emitHazardNopsForISAChange(
@@ -8061,6 +8065,7 @@ bool MipsAsmParser::parseSetArchDirective() {
           // These are implementations of an ISA.
           .Cases({"r2000", "r3000"}, "mips1")
           .Case("r6000", "mips2")
+          .Case("allegrex", "allegrex")
           .Cases({"r4000", "r4400", "r4600", "orion", "r4700", "vr4300"},
                  "mips3")
           .Cases({"loongson2e", "loongson2f"}, "mips3")

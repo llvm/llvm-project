@@ -69,8 +69,9 @@ public:
   bool isR5900() const { return STI.hasFeature(Mips::FeatureR5900); }
 
   bool hasCOP3() const {
-    // Only present in MIPS-I and MIPS-II
-    return !hasMips32() && !hasMips3();
+    // Only present in MIPS-I and MIPS-II, but not on the Allegrex.
+    return !hasMips32() && !hasMips3() &&
+           !STI.hasFeature(Mips::FeatureAllegrex);
   }
 
   DecodeStatus getInstruction(MCInst &Instr, uint64_t &Size,

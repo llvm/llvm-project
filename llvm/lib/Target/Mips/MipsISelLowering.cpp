@@ -87,7 +87,7 @@ static const MCPhysReg Mips64DPRegs[8] = {
 };
 
 enum class DivByZeroTrapKind {
-  Break, // MIPS I
+  Break, // MIPS I and the Allegrex
   Teq,   // MIPS II+
   TeqMM, // microMIPS
 };
@@ -1582,9 +1582,10 @@ MipsTargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
   case Mips::DIVU:
   case Mips::MOD:
   case Mips::MODU: {
-    const DivByZeroTrapKind TrapKind = !Subtarget.hasMips2()
-                                           ? DivByZeroTrapKind::Break
-                                           : DivByZeroTrapKind::Teq;
+    const DivByZeroTrapKind TrapKind =
+        !Subtarget.hasMips2() || Subtarget.isAllegrex()
+            ? DivByZeroTrapKind::Break
+            : DivByZeroTrapKind::Teq;
     return insertDivByZeroTrap(Subtarget.getMCCLOpts(), MI, *BB,
                                *Subtarget.getInstrInfo(), false, TrapKind);
   }
