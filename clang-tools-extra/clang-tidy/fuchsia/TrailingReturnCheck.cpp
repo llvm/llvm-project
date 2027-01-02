@@ -18,11 +18,13 @@ void TrailingReturnCheck::registerMatchers(MatchFinder *Finder) {
   // Functions that have trailing returns are disallowed, except for those
   // using decltype specifiers and lambda with otherwise unutterable
   // return types.
+  const auto Decltype = loc(decltypeType());
   Finder->addMatcher(
-      functionDecl(hasTrailingReturn(),
-                   unless(anyOf(returns(decltypeType()),
-                                hasParent(cxxRecordDecl(isLambda())),
-                                cxxDeductionGuideDecl())))
+      functionDecl(
+          hasTrailingReturn(),
+          unless(anyOf(
+              hasReturnTypeLoc(anyOf(Decltype, hasDescendant(Decltype))),
+              hasParent(cxxRecordDecl(isLambda())), cxxDeductionGuideDecl())))
           .bind("decl"),
       this);
 }

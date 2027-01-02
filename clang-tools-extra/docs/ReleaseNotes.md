@@ -363,6 +363,11 @@ infrastructure are described first, followed by tool-specific sections.
   diagnostics are still emitted at the class name for implicitly declared
   destructors.
 
+- Improved {doc}`fuchsia-trailing-return
+  <clang-tidy/checks/fuchsia/trailing-return>` check by fixing false positives
+  when `decltype` is only part of the return type, such as
+  `std::enable_if_t<..., decltype(x)>` or `decltype(x) &`.
+
 - Improved {doc}`google-build-explicit-make-pair
   <clang-tidy/checks/google/build-explicit-make-pair>` check by fixing a
   fix-it that changed the type of the pair when an argument is implicitly
