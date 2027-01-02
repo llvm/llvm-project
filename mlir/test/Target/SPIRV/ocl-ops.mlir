@@ -5,7 +5,7 @@
 // RUN: %if spirv-tools %{ mlir-translate --no-implicit-module --serialize-spirv --split-input-file --spirv-save-validation-files-with-prefix=%t/module %s %}
 // RUN: %if spirv-tools %{ spirv-val %t %}
 
-spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Vector16, Linkage], []> {
+spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Int64, Vector16, Linkage], []> {
   spirv.func @float_insts(%arg0 : f32) "None" {
     // CHECK: {{%.*}} = spirv.CL.exp {{%.*}} : f32
     %0 = spirv.CL.exp %arg0 : f32
@@ -169,6 +169,14 @@ spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Vec
     %0 = spirv.CL.sincos %arg0, %cos : f32, !spirv.ptr<f32, Function> -> f32
     // CHECK: {{%.*}} = spirv.CL.sincos {{%.*}}, [[COSVEC]] : vector<3xf32>, !spirv.ptr<vector<3xf32>, Function> -> vector<3xf32>
     %1 = spirv.CL.sincos %arg1, %cosvec : vector<3xf32>, !spirv.ptr<vector<3xf32>, Function> -> vector<3xf32>
+    spirv.Return
+  }
+
+  spirv.func @vloadn(%arg0 : i64, %arg1 : !spirv.ptr<f32, CrossWorkgroup>, %arg2 : !spirv.ptr<i32, Workgroup>) "None" {
+    // CHECK: {{%.*}} = spirv.CL.vloadn {{%.*}}, {{%.*}}, 4 : i64, !spirv.ptr<f32, CrossWorkgroup> -> vector<4xf32>
+    %0 = spirv.CL.vloadn %arg0, %arg1, 4 : i64, !spirv.ptr<f32, CrossWorkgroup> -> vector<4xf32>
+    // CHECK: {{%.*}} = spirv.CL.vloadn {{%.*}}, {{%.*}}, 16 : i64, !spirv.ptr<i32, Workgroup> -> vector<16xi32>
+    %1 = spirv.CL.vloadn %arg0, %arg2, 16 : i64, !spirv.ptr<i32, Workgroup> -> vector<16xi32>
     spirv.Return
   }
 
