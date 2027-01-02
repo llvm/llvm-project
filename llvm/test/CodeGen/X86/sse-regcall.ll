@@ -30,8 +30,7 @@ define x86_regcallcc i1 @test_argReti1(i1 %a)  {
 define x86_regcallcc i1 @test_CallargReti1(i1 %a)  {
 ; WIN32-LABEL: test_CallargReti1:
 ; WIN32:       # %bb.0:
-; WIN32-NEXT:    xorb $1, %al
-; WIN32-NEXT:    movzbl %al, %eax
+; WIN32-NEXT:    xorl $1, %eax
 ; WIN32-NEXT:    calll _test_argReti1
 ; WIN32-NEXT:    xorb $1, %al
 ; WIN32-NEXT:    retl
@@ -41,8 +40,7 @@ define x86_regcallcc i1 @test_CallargReti1(i1 %a)  {
 ; WIN64-NEXT:    pushq %rax
 ; WIN64-NEXT:    .seh_stackalloc 8
 ; WIN64-NEXT:    .seh_endprologue
-; WIN64-NEXT:    xorb $1, %al
-; WIN64-NEXT:    movzbl %al, %eax
+; WIN64-NEXT:    xorl $1, %eax
 ; WIN64-NEXT:    callq test_argReti1
 ; WIN64-NEXT:    xorb $1, %al
 ; WIN64-NEXT:    .seh_startepilogue
@@ -55,8 +53,7 @@ define x86_regcallcc i1 @test_CallargReti1(i1 %a)  {
 ; LINUXOSX:       # %bb.0:
 ; LINUXOSX-NEXT:    pushq %rax
 ; LINUXOSX-NEXT:    .cfi_def_cfa_offset 16
-; LINUXOSX-NEXT:    xorb $1, %al
-; LINUXOSX-NEXT:    movzbl %al, %eax
+; LINUXOSX-NEXT:    xorl $1, %eax
 ; LINUXOSX-NEXT:    callq *test_argReti1@GOTPCREL(%rip)
 ; LINUXOSX-NEXT:    xorb $1, %al
 ; LINUXOSX-NEXT:    popq %rcx

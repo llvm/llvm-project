@@ -11,7 +11,6 @@ define i8 @atomicrmw_uinc_wrap_i8(ptr %ptr, i8 %val) {
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    leal 1(%rax), %edx
 ; CHECK-NEXT:    cmpb %sil, %al
-; CHECK-NEXT:    movzbl %dl, %edx
 ; CHECK-NEXT:    cmovael %ecx, %edx
 ; CHECK-NEXT:    # kill: def $al killed $al killed $rax
 ; CHECK-NEXT:    lock cmpxchgb %dl, (%rdi)

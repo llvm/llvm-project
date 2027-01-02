@@ -12,15 +12,14 @@ define i32 @select_0_or_1(i1 %cond) {
 ; X86-LABEL: select_0_or_1:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    notb %al
-; X86-NEXT:    movzbl %al, %eax
+; X86-NEXT:    notl %eax
 ; X86-NEXT:    andl $1, %eax
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: select_0_or_1:
 ; X64:       # %bb.0:
-; X64-NEXT:    notb %dil
-; X64-NEXT:    movzbl %dil, %eax
+; X64-NEXT:    movl %edi, %eax
+; X64-NEXT:    notl %eax
 ; X64-NEXT:    andl $1, %eax
 ; X64-NEXT:    retq
   %sel = select i1 %cond, i32 0, i32 1
@@ -48,15 +47,14 @@ define i32 @select_0_or_1_signext(i1 signext %cond) {
 ; X86-LABEL: select_0_or_1_signext:
 ; X86:       # %bb.0:
 ; X86-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    notb %al
-; X86-NEXT:    movzbl %al, %eax
+; X86-NEXT:    notl %eax
 ; X86-NEXT:    andl $1, %eax
 ; X86-NEXT:    retl
 ;
 ; X64-LABEL: select_0_or_1_signext:
 ; X64:       # %bb.0:
-; X64-NEXT:    notb %dil
-; X64-NEXT:    movzbl %dil, %eax
+; X64-NEXT:    movl %edi, %eax
+; X64-NEXT:    notl %eax
 ; X64-NEXT:    andl $1, %eax
 ; X64-NEXT:    retq
   %sel = select i1 %cond, i32 0, i32 1

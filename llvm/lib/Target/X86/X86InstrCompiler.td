@@ -1545,13 +1545,33 @@ foreach suffix = ["", "_ND"] in {
               (i32 (GetLo32XForm imm:$mask)))>;
 }
 
-// The high bits of anyext are unconstrained, fold the extension into the OR.
-foreach suffix = ["", "_ND"] in {
-  let Predicates = [!if(!eq(suffix, ""), NoNDD, HasNDD)] in
-  def : Pat<(i32 (anyext (or_su GR8:$src, imm:$imm))),
-            (!cast<Instruction>(OR32ri#suffix)
+// The high bits of anyext are unconstrained, fold the extension into the op.
+multiclass anyext_byte_op<SDPatternOperator op, string inst, string suffix> {
+  def : Pat<(i32 (anyext (op GR8:$src, imm:$imm))),
+            (!cast<Instruction>(inst#"32ri"#suffix)
               (INSERT_SUBREG (i32 (IMPLICIT_DEF)), GR8:$src, sub_8bit),
               (i32 (GetLo32SExtXForm imm:$imm)))>;
+}
+
+multiclass anyext_byte_unary_op<SDPatternOperator op, int imm, string inst,
+                                string suffix> {
+  def : Pat<(i32 (anyext (op GR8:$src, imm))),
+            (!cast<Instruction>(inst#"32r"#suffix)
+              (INSERT_SUBREG (i32 (IMPLICIT_DEF)), GR8:$src, sub_8bit))>;
+}
+
+foreach suffix = ["", "_ND"] in {
+  defvar PredNDD = !if(!eq(suffix, ""), NoNDD, HasNDD);
+  let Predicates = [PredNDD] in {
+    defm : anyext_byte_op<add_su, "ADD", suffix>;
+    defm : anyext_byte_op<or_su, "OR", suffix>;
+    defm : anyext_byte_op<xor_su, "XOR", suffix>;
+    defm : anyext_byte_unary_op<xor_su, -1, "NOT", suffix>;
+  }
+  let Predicates = [UseIncDec, PredNDD] in {
+    defm : anyext_byte_unary_op<add_su, 1, "INC", suffix>;
+    defm : anyext_byte_unary_op<add_su, -1, "DEC", suffix>;
+  }
 }
 
 // anyext. Define these to do an explicit zero-extend to

@@ -91,8 +91,7 @@ define <16 x i8> @sub_op1_constant(ptr %p) nounwind {
 ; SSE-LABEL: sub_op1_constant:
 ; SSE:       # %bb.0:
 ; SSE-NEXT:    movzbl (%rdi), %eax
-; SSE-NEXT:    addb $-42, %al
-; SSE-NEXT:    movzbl %al, %eax
+; SSE-NEXT:    addl $-42, %eax
 ; SSE-NEXT:    movd %eax, %xmm0
 ; SSE-NEXT:    retq
 ;

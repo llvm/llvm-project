@@ -9,22 +9,21 @@
 define i8 @trunc_select_i8(i32 %x, i32 %y, i32 %z) nounwind {
 ; X64-LABEL: trunc_select_i8:
 ; X64:       # %bb.0:
-; X64-NEXT:    xorb $5, %dl
+; X64-NEXT:    movl %edx, %eax
 ; X64-NEXT:    orl $64, %esi
+; X64-NEXT:    xorl $5, %eax
 ; X64-NEXT:    testl %edi, %edi
-; X64-NEXT:    movzbl %dl, %eax
 ; X64-NEXT:    cmovnel %esi, %eax
 ; X64-NEXT:    # kill: def $al killed $al killed $eax
 ; X64-NEXT:    retq
 ;
 ; X86-CMOV-LABEL: trunc_select_i8:
 ; X86-CMOV:       # %bb.0:
-; X86-CMOV-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
 ; X86-CMOV-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
-; X86-CMOV-NEXT:    xorb $5, %al
+; X86-CMOV-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
 ; X86-CMOV-NEXT:    orl $64, %ecx
+; X86-CMOV-NEXT:    xorl $5, %eax
 ; X86-CMOV-NEXT:    cmpl $0, {{[0-9]+}}(%esp)
-; X86-CMOV-NEXT:    movzbl %al, %eax
 ; X86-CMOV-NEXT:    cmovnel %ecx, %eax
 ; X86-CMOV-NEXT:    # kill: def $al killed $al killed $eax
 ; X86-CMOV-NEXT:    retl
@@ -97,12 +96,11 @@ define i32 @trunc_select_i32(i64 %x, i64 %y, i64 %z) nounwind {
 define void @trunc_select_i7(i32 %x, i32 %y, i32 %z, ptr %p) nounwind {
 ; X64-LABEL: trunc_select_i7:
 ; X64:       # %bb.0:
-; X64-NEXT:    addb $3, %sil
+; X64-NEXT:    addl $3, %esi
 ; X64-NEXT:    testl %edi, %edi
-; X64-NEXT:    movzbl %sil, %eax
-; X64-NEXT:    cmovel %edx, %eax
-; X64-NEXT:    andb $127, %al
-; X64-NEXT:    movb %al, (%rcx)
+; X64-NEXT:    cmovel %edx, %esi
+; X64-NEXT:    andb $127, %sil
+; X64-NEXT:    movb %sil, (%rcx)
 ; X64-NEXT:    retq
 ;
 ; X86-CMOV-LABEL: trunc_select_i7:
@@ -115,8 +113,7 @@ define void @trunc_select_i7(i32 %x, i32 %y, i32 %z, ptr %p) nounwind {
 ; X86-CMOV-NEXT:    jmp .LBB2_3
 ; X86-CMOV-NEXT:  .LBB2_1:
 ; X86-CMOV-NEXT:    movzbl {{[0-9]+}}(%esp), %ecx
-; X86-CMOV-NEXT:    addb $3, %cl
-; X86-CMOV-NEXT:    movzbl %cl, %ecx
+; X86-CMOV-NEXT:    addl $3, %ecx
 ; X86-CMOV-NEXT:  .LBB2_3:
 ; X86-CMOV-NEXT:    andb $127, %cl
 ; X86-CMOV-NEXT:    movb %cl, (%eax)

@@ -1988,8 +1988,7 @@ define <8 x i8> @and_sink_not_splat_v8i8(<8 x i8> %x, i8 %m, i1 zeroext %cond) n
 ; X86-SSE2-NEXT:    je .LBB14_2
 ; X86-SSE2-NEXT:  # %bb.1: # %mask
 ; X86-SSE2-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
-; X86-SSE2-NEXT:    notb %al
-; X86-SSE2-NEXT:    movzbl %al, %eax
+; X86-SSE2-NEXT:    notl %eax
 ; X86-SSE2-NEXT:    movd %eax, %xmm1
 ; X86-SSE2-NEXT:    punpcklbw {{.*#+}} xmm1 = xmm1[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]
 ; X86-SSE2-NEXT:    pshuflw {{.*#+}} xmm1 = xmm1[0,0,0,0,4,5,6,7]
@@ -2059,9 +2058,8 @@ define <8 x i8> @and_sink_not_splat_v8i8(<8 x i8> %x, i8 %m, i1 zeroext %cond) n
 ; X64-NOAVX2-NEXT:    testl %esi, %esi
 ; X64-NOAVX2-NEXT:    je .LBB14_2
 ; X64-NOAVX2-NEXT:  # %bb.1: # %mask
-; X64-NOAVX2-NEXT:    notb %dil
-; X64-NOAVX2-NEXT:    movzbl %dil, %eax
-; X64-NOAVX2-NEXT:    movd %eax, %xmm1
+; X64-NOAVX2-NEXT:    notl %edi
+; X64-NOAVX2-NEXT:    movd %edi, %xmm1
 ; X64-NOAVX2-NEXT:    punpcklbw {{.*#+}} xmm1 = xmm1[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]
 ; X64-NOAVX2-NEXT:    pshuflw {{.*#+}} xmm1 = xmm1[0,0,0,0,4,5,6,7]
 ; X64-NOAVX2-NEXT:    pand %xmm0, %xmm1
@@ -2216,8 +2214,7 @@ define <8 x i8> @and_sink_not_splat_v8i8_swapped(<8 x i8> %x, i8 %m, i1 zeroext 
 ; X86-SSE2-NEXT:    je .LBB15_2
 ; X86-SSE2-NEXT:  # %bb.1: # %mask
 ; X86-SSE2-NEXT:    movzbl {{[0-9]+}}(%esp), %eax
-; X86-SSE2-NEXT:    notb %al
-; X86-SSE2-NEXT:    movzbl %al, %eax
+; X86-SSE2-NEXT:    notl %eax
 ; X86-SSE2-NEXT:    movd %eax, %xmm1
 ; X86-SSE2-NEXT:    punpcklbw {{.*#+}} xmm1 = xmm1[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]
 ; X86-SSE2-NEXT:    pshuflw {{.*#+}} xmm1 = xmm1[0,0,0,0,4,5,6,7]
@@ -2288,9 +2285,8 @@ define <8 x i8> @and_sink_not_splat_v8i8_swapped(<8 x i8> %x, i8 %m, i1 zeroext 
 ; X64-NOAVX2-NEXT:    testl %esi, %esi
 ; X64-NOAVX2-NEXT:    je .LBB15_2
 ; X64-NOAVX2-NEXT:  # %bb.1: # %mask
-; X64-NOAVX2-NEXT:    notb %dil
-; X64-NOAVX2-NEXT:    movzbl %dil, %eax
-; X64-NOAVX2-NEXT:    movd %eax, %xmm1
+; X64-NOAVX2-NEXT:    notl %edi
+; X64-NOAVX2-NEXT:    movd %edi, %xmm1
 ; X64-NOAVX2-NEXT:    punpcklbw {{.*#+}} xmm1 = xmm1[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7]
 ; X64-NOAVX2-NEXT:    pshuflw {{.*#+}} xmm1 = xmm1[0,0,0,0,4,5,6,7]
 ; X64-NOAVX2-NEXT:    pand %xmm1, %xmm0

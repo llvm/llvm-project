@@ -961,9 +961,8 @@ define <16 x i8> @neg_scalar_broadcast_v16i8(i8 %a0, <16 x i8> %a1) {
 define <64 x i8> @neg_scalar_broadcast_v64i8(i8 %a0, <64 x i8> %a1) {
 ; SSE-LABEL: neg_scalar_broadcast_v64i8:
 ; SSE:       # %bb.0:
-; SSE-NEXT:    notb %dil
-; SSE-NEXT:    movzbl %dil, %eax
-; SSE-NEXT:    movd %eax, %xmm4
+; SSE-NEXT:    notl %edi
+; SSE-NEXT:    movd %edi, %xmm4
 ; SSE-NEXT:    pxor %xmm5, %xmm5
 ; SSE-NEXT:    pshufb %xmm5, %xmm4
 ; SSE-NEXT:    pand %xmm4, %xmm0
@@ -1007,9 +1006,8 @@ define <64 x i8> @neg_scalar_broadcast_v64i8(i8 %a0, <64 x i8> %a1) {
 define <8 x i64> @neg_scalar_broadcast_v64i8_v8i64(i8 %a0, <8 x i64> %a1) {
 ; SSE-LABEL: neg_scalar_broadcast_v64i8_v8i64:
 ; SSE:       # %bb.0:
-; SSE-NEXT:    notb %dil
-; SSE-NEXT:    movzbl %dil, %eax
-; SSE-NEXT:    movd %eax, %xmm4
+; SSE-NEXT:    notl %edi
+; SSE-NEXT:    movd %edi, %xmm4
 ; SSE-NEXT:    pxor %xmm5, %xmm5
 ; SSE-NEXT:    pshufb %xmm5, %xmm4
 ; SSE-NEXT:    pand %xmm4, %xmm0
@@ -1054,9 +1052,8 @@ define <8 x i64> @neg_scalar_broadcast_v64i8_v8i64(i8 %a0, <8 x i64> %a1) {
 define <4 x i64> @neg_scalar_broadcast_v32i8_v4i64(i8 %a0, <4 x i64> %a1) {
 ; SSE-LABEL: neg_scalar_broadcast_v32i8_v4i64:
 ; SSE:       # %bb.0:
-; SSE-NEXT:    notb %dil
-; SSE-NEXT:    movzbl %dil, %eax
-; SSE-NEXT:    movd %eax, %xmm2
+; SSE-NEXT:    notl %edi
+; SSE-NEXT:    movd %edi, %xmm2
 ; SSE-NEXT:    pxor %xmm3, %xmm3
 ; SSE-NEXT:    pshufb %xmm3, %xmm2
 ; SSE-NEXT:    pand %xmm2, %xmm0

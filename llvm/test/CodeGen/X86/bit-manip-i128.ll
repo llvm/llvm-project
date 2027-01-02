@@ -923,11 +923,11 @@ define i128 @isolate_msb_i128(i128 %a0, i128 %idx) nounwind {
 ;
 ; AVX-LABEL: isolate_msb_i128:
 ; AVX:       # %bb.0:
+; AVX-NEXT:    lzcntq %rsi, %rcx
 ; AVX-NEXT:    lzcntq %rdi, %rax
-; AVX-NEXT:    addb $64, %al
-; AVX-NEXT:    lzcntq %rsi, %rdx
-; AVX-NEXT:    movzbl %al, %ecx
-; AVX-NEXT:    cmovael %edx, %ecx
+; AVX-NEXT:    addl $64, %eax
+; AVX-NEXT:    testq %rsi, %rsi
+; AVX-NEXT:    cmovel %eax, %ecx
 ; AVX-NEXT:    xorl %r8d, %r8d
 ; AVX-NEXT:    movabsq $-9223372036854775808, %rdx # imm = 0x8000000000000000
 ; AVX-NEXT:    xorl %eax, %eax
@@ -1004,13 +1004,13 @@ define i128 @isolate_msb_i128_vector(<2 x i64> %v0, i128 %idx) nounwind {
 ;
 ; AVX-LABEL: isolate_msb_i128_vector:
 ; AVX:       # %bb.0:
-; AVX-NEXT:    vpextrq $1, %xmm0, %rax
-; AVX-NEXT:    vmovq %xmm0, %rcx
-; AVX-NEXT:    lzcntq %rcx, %rcx
-; AVX-NEXT:    addb $64, %cl
+; AVX-NEXT:    vmovq %xmm0, %rax
+; AVX-NEXT:    vpextrq $1, %xmm0, %rdx
+; AVX-NEXT:    lzcntq %rdx, %rcx
 ; AVX-NEXT:    lzcntq %rax, %rax
-; AVX-NEXT:    movzbl %cl, %ecx
-; AVX-NEXT:    cmovael %eax, %ecx
+; AVX-NEXT:    addl $64, %eax
+; AVX-NEXT:    testq %rdx, %rdx
+; AVX-NEXT:    cmovel %eax, %ecx
 ; AVX-NEXT:    xorl %esi, %esi
 ; AVX-NEXT:    movabsq $-9223372036854775808, %rdx # imm = 0x8000000000000000
 ; AVX-NEXT:    xorl %eax, %eax
@@ -1061,11 +1061,11 @@ define i128 @isolate_msb_i128_load(ptr %p0, i128 %idx) nounwind {
 ; AVX:       # %bb.0:
 ; AVX-NEXT:    movq (%rdi), %rsi
 ; AVX-NEXT:    movq 8(%rdi), %rdi
+; AVX-NEXT:    lzcntq %rdi, %rcx
 ; AVX-NEXT:    lzcntq %rsi, %rax
-; AVX-NEXT:    addb $64, %al
-; AVX-NEXT:    lzcntq %rdi, %rdx
-; AVX-NEXT:    movzbl %al, %ecx
-; AVX-NEXT:    cmovael %edx, %ecx
+; AVX-NEXT:    addl $64, %eax
+; AVX-NEXT:    testq %rdi, %rdi
+; AVX-NEXT:    cmovel %eax, %ecx
 ; AVX-NEXT:    xorl %r8d, %r8d
 ; AVX-NEXT:    movabsq $-9223372036854775808, %rdx # imm = 0x8000000000000000
 ; AVX-NEXT:    xorl %eax, %eax

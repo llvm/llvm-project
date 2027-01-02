@@ -106,11 +106,10 @@ define signext i8 @func8(i8 signext %x, i8 signext %y) nounwind {
 ; X86-NEXT:    movl %eax, %edx
 ; X86-NEXT:    addb %cl, %dl
 ; X86-NEXT:    sarb $7, %dl
-; X86-NEXT:    addb $-128, %dl
+; X86-NEXT:    xorl $-128, %edx
 ; X86-NEXT:    addb %cl, %al
-; X86-NEXT:    movzbl %al, %ecx
-; X86-NEXT:    movzbl %dl, %eax
-; X86-NEXT:    cmovnol %ecx, %eax
+; X86-NEXT:    movzbl %al, %eax
+; X86-NEXT:    cmovol %edx, %eax
 ; X86-NEXT:    # kill: def $al killed $al killed $eax
 ; X86-NEXT:    retl
 ;
@@ -118,13 +117,12 @@ define signext i8 @func8(i8 signext %x, i8 signext %y) nounwind {
 ; X64:       # %bb.0:
 ; X64-NEXT:    # kill: def $esi killed $esi def $rsi
 ; X64-NEXT:    # kill: def $edi killed $edi def $rdi
-; X64-NEXT:    leal (%rdi,%rsi), %eax
-; X64-NEXT:    sarb $7, %al
-; X64-NEXT:    addb $-128, %al
+; X64-NEXT:    leal (%rdi,%rsi), %ecx
+; X64-NEXT:    sarb $7, %cl
+; X64-NEXT:    xorl $-128, %ecx
 ; X64-NEXT:    addb %sil, %dil
-; X64-NEXT:    movzbl %dil, %ecx
-; X64-NEXT:    movzbl %al, %eax
-; X64-NEXT:    cmovnol %ecx, %eax
+; X64-NEXT:    movzbl %dil, %eax
+; X64-NEXT:    cmovol %ecx, %eax
 ; X64-NEXT:    # kill: def $al killed $al killed $eax
 ; X64-NEXT:    retq
   %tmp = call i8 @llvm.sadd.sat.i8(i8 %x, i8 %y)
