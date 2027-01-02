@@ -7,11 +7,12 @@ target datalayout = "e-i64:64-v16:16-v32:32-n16:32:64"
 define void @slsr1(i32 %b, i32 %s) {
 ; CHECK-LABEL: define void @slsr1(
 ; CHECK-SAME: i32 [[B:%.*]], i32 [[S:%.*]]) {
-; CHECK-NEXT:    [[MUL0:%.*]] = mul i32 [[B]], [[S]]
+; CHECK-NEXT:    [[S_FR:%.*]] = freeze i32 [[S]]
+; CHECK-NEXT:    [[MUL0:%.*]] = mul i32 [[B]], [[S_FR]]
 ; CHECK-NEXT:    call void @foo(i32 [[MUL0]])
-; CHECK-NEXT:    [[MUL1:%.*]] = add i32 [[MUL0]], [[S]]
+; CHECK-NEXT:    [[MUL1:%.*]] = add i32 [[MUL0]], [[S_FR]]
 ; CHECK-NEXT:    call void @foo(i32 [[MUL1]])
-; CHECK-NEXT:    [[MUL2:%.*]] = add i32 [[MUL1]], [[S]]
+; CHECK-NEXT:    [[MUL2:%.*]] = add i32 [[MUL1]], [[S_FR]]
 ; CHECK-NEXT:    call void @foo(i32 [[MUL2]])
 ; CHECK-NEXT:    ret void
 ;
@@ -35,11 +36,12 @@ define void @slsr1(i32 %b, i32 %s) {
 define void @non_canonicalized(i32 %b, i32 %s) {
 ; CHECK-LABEL: define void @non_canonicalized(
 ; CHECK-SAME: i32 [[B:%.*]], i32 [[S:%.*]]) {
-; CHECK-NEXT:    [[MUL0:%.*]] = mul i32 [[B]], [[S]]
+; CHECK-NEXT:    [[S_FR:%.*]] = freeze i32 [[S]]
+; CHECK-NEXT:    [[MUL0:%.*]] = mul i32 [[B]], [[S_FR]]
 ; CHECK-NEXT:    call void @foo(i32 [[MUL0]])
-; CHECK-NEXT:    [[MUL1:%.*]] = add i32 [[MUL0]], [[S]]
+; CHECK-NEXT:    [[MUL1:%.*]] = add i32 [[MUL0]], [[S_FR]]
 ; CHECK-NEXT:    call void @foo(i32 [[MUL1]])
-; CHECK-NEXT:    [[MUL2:%.*]] = add i32 [[MUL1]], [[S]]
+; CHECK-NEXT:    [[MUL2:%.*]] = add i32 [[MUL1]], [[S_FR]]
 ; CHECK-NEXT:    call void @foo(i32 [[MUL2]])
 ; CHECK-NEXT:    ret void
 ;
@@ -63,13 +65,14 @@ define void @non_canonicalized(i32 %b, i32 %s) {
 define void @or(i32 %a, i32 %s) {
 ; CHECK-LABEL: define void @or(
 ; CHECK-SAME: i32 [[A:%.*]], i32 [[S:%.*]]) {
+; CHECK-NEXT:    [[S_FR:%.*]] = freeze i32 [[S]]
 ; CHECK-NEXT:    [[B:%.*]] = shl i32 [[A]], 1
-; CHECK-NEXT:    [[MUL0:%.*]] = mul i32 [[B]], [[S]]
+; CHECK-NEXT:    [[MUL0:%.*]] = mul i32 [[B]], [[S_FR]]
 ; CHECK-NEXT:    call void @foo(i32 [[MUL0]])
-; CHECK-NEXT:    [[MUL1:%.*]] = add i32 [[MUL0]], [[S]]
+; CHECK-NEXT:    [[MUL1:%.*]] = add i32 [[MUL0]], [[S_FR]]
 ; CHECK-NEXT:    call void @foo(i32 [[MUL1]])
 ; CHECK-NEXT:    [[B2:%.*]] = or i32 [[B]], 2
-; CHECK-NEXT:    [[MUL2:%.*]] = mul i32 [[B2]], [[S]]
+; CHECK-NEXT:    [[MUL2:%.*]] = mul i32 [[B2]], [[S_FR]]
 ; CHECK-NEXT:    call void @foo(i32 [[MUL2]])
 ; CHECK-NEXT:    ret void
 ;
@@ -98,10 +101,12 @@ define void @or(i32 %a, i32 %s) {
 define void @slsr2(i32 %a, i32 %b) {
 ; CHECK-LABEL: define void @slsr2(
 ; CHECK-SAME: i32 [[A:%.*]], i32 [[B:%.*]]) {
-; CHECK-NEXT:    [[A1:%.*]] = add i32 [[A]], 1
-; CHECK-NEXT:    [[MUL0:%.*]] = mul i32 [[A]], [[B]]
-; CHECK-NEXT:    [[MUL1:%.*]] = add i32 [[MUL0]], [[B]]
-; CHECK-NEXT:    [[MUL2:%.*]] = add i32 [[MUL0]], [[A]]
+; CHECK-NEXT:    [[B_FR:%.*]] = freeze i32 [[B]]
+; CHECK-NEXT:    [[A_FR:%.*]] = freeze i32 [[A]]
+; CHECK-NEXT:    [[A1:%.*]] = add i32 [[A_FR]], 1
+; CHECK-NEXT:    [[MUL0:%.*]] = mul i32 [[A_FR]], [[B_FR]]
+; CHECK-NEXT:    [[MUL1:%.*]] = add i32 [[MUL0]], [[B_FR]]
+; CHECK-NEXT:    [[MUL2:%.*]] = add i32 [[MUL0]], [[A_FR]]
 ; CHECK-NEXT:    [[MUL3:%.*]] = add i32 [[MUL1]], [[A1]]
 ; CHECK-NEXT:    call void @foo(i32 [[MUL0]])
 ; CHECK-NEXT:    call void @foo(i32 [[MUL1]])
@@ -137,9 +142,10 @@ define void @slsr2(i32 %a, i32 %b) {
 define void @slsr3(i32 %b, i32 %s) {
 ; CHECK-LABEL: define void @slsr3(
 ; CHECK-SAME: i32 [[B:%.*]], i32 [[S:%.*]]) {
-; CHECK-NEXT:    [[MUL0:%.*]] = mul i32 [[B]], [[S]]
+; CHECK-NEXT:    [[S_FR:%.*]] = freeze i32 [[S]]
+; CHECK-NEXT:    [[MUL0:%.*]] = mul i32 [[B]], [[S_FR]]
 ; CHECK-NEXT:    call void @foo(i32 [[MUL0]])
-; CHECK-NEXT:    [[TMP1:%.*]] = shl i32 [[S]], 1
+; CHECK-NEXT:    [[TMP1:%.*]] = shl i32 [[S_FR]], 1
 ; CHECK-NEXT:    [[MUL1:%.*]] = add i32 [[MUL0]], [[TMP1]]
 ; CHECK-NEXT:    call void @foo(i32 [[MUL1]])
 ; CHECK-NEXT:    [[MUL2:%.*]] = add i32 [[MUL1]], [[TMP1]]

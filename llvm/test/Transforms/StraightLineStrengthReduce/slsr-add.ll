@@ -8,6 +8,23 @@ target datalayout = "e-i64:64-v16:16-v32:32-n16:32:64"
 
 define void @shl(i32 %b, i32 %s) {
 ; CHECK-LABEL: @shl(
+; CHECK-NEXT:    [[S:%.*]] = freeze i32 [[S1:%.*]]
+; CHECK-NEXT:    [[T1:%.*]] = add i32 [[B:%.*]], [[S]]
+; CHECK-NEXT:    call void @foo(i32 [[T1]])
+; CHECK-NEXT:    [[T2:%.*]] = add i32 [[T1]], [[S]]
+; CHECK-NEXT:    call void @foo(i32 [[T2]])
+; CHECK-NEXT:    ret void
+;
+  %t1 = add i32 %b, %s
+  call void @foo(i32 %t1)
+  %s2 = shl i32 %s, 1
+  %t2 = add i32 %b, %s2
+  call void @foo(i32 %t2)
+  ret void
+}
+
+define void @shl_noundef(i32 %b, i32 noundef %s) {
+; CHECK-LABEL: @shl_noundef(
 ; CHECK-NEXT:    [[T1:%.*]] = add i32 [[B:%.*]], [[S:%.*]]
 ; CHECK-NEXT:    call void @foo(i32 [[T1]])
 ; CHECK-NEXT:    [[T2:%.*]] = add i32 [[T1]], [[S]]
@@ -24,7 +41,8 @@ define void @shl(i32 %b, i32 %s) {
 
 define void @stride_is_2s(i32 %b, i32 %s) {
 ; CHECK-LABEL: @stride_is_2s(
-; CHECK-NEXT:    [[S2:%.*]] = shl i32 [[S:%.*]], 1
+; CHECK-NEXT:    [[S:%.*]] = freeze i32 [[S1:%.*]]
+; CHECK-NEXT:    [[S2:%.*]] = shl i32 [[S]], 1
 ; CHECK-NEXT:    [[T1:%.*]] = add i32 [[B:%.*]], [[S2]]
 ; CHECK-NEXT:    call void @foo(i32 [[T1]])
 ; CHECK-NEXT:    [[T2:%.*]] = add i32 [[T1]], [[S2]]
@@ -47,7 +65,8 @@ define void @stride_is_2s(i32 %b, i32 %s) {
 
 define void @stride_is_3s(i32 %b, i32 %s) {
 ; CHECK-LABEL: @stride_is_3s(
-; CHECK-NEXT:    [[T1:%.*]] = add i32 [[S:%.*]], [[B:%.*]]
+; CHECK-NEXT:    [[S:%.*]] = freeze i32 [[S1:%.*]]
+; CHECK-NEXT:    [[T1:%.*]] = add i32 [[S]], [[B:%.*]]
 ; CHECK-NEXT:    call void @foo(i32 [[T1]])
 ; CHECK-NEXT:    [[TMP1:%.*]] = mul i32 [[S]], 3
 ; CHECK-NEXT:    [[T2:%.*]] = add i32 [[T1]], [[TMP1]]
@@ -80,7 +99,8 @@ define void @stride_is_3s(i32 %b, i32 %s) {
 ; foo(t3);
 define void @stride_is_minus_2s(i32 %b, i32 %s) {
 ; CHECK-LABEL: @stride_is_minus_2s(
-; CHECK-NEXT:    [[S6:%.*]] = mul i32 [[S:%.*]], 6
+; CHECK-NEXT:    [[S:%.*]] = freeze i32 [[S1:%.*]]
+; CHECK-NEXT:    [[S6:%.*]] = mul i32 [[S]], 6
 ; CHECK-NEXT:    [[T1:%.*]] = add i32 [[B:%.*]], [[S6]]
 ; CHECK-NEXT:    call void @foo(i32 [[T1]])
 ; CHECK-NEXT:    [[TMP1:%.*]] = shl i32 [[S]], 1
@@ -154,7 +174,8 @@ define void @simple_enough(i32 %b, i32 %s) {
 
 define void @slsr_strided_add_128bit(i128 %b, i128 %s) {
 ; CHECK-LABEL: @slsr_strided_add_128bit(
-; CHECK-NEXT:    [[S125:%.*]] = shl i128 [[S:%.*]], 125
+; CHECK-NEXT:    [[S:%.*]] = freeze i128 [[S1:%.*]]
+; CHECK-NEXT:    [[S125:%.*]] = shl i128 [[S]], 125
 ; CHECK-NEXT:    [[T1:%.*]] = add i128 [[B:%.*]], [[S125]]
 ; CHECK-NEXT:    call void @bar(i128 [[T1]])
 ; CHECK-NEXT:    [[T2:%.*]] = add i128 [[T1]], [[S125]]

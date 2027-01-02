@@ -15,10 +15,11 @@ define void @stride_is_2s(i32 %b, i32 %s) {
 ; SKIP-NEXT: ret void
 ;
 ; EXEC-LABEL: @stride_is_2s(
-; EXEC-NEXT: %s2 = shl i32 %s, 1
+; EXEC-NEXT: %s.fr = freeze i32 %s
+; EXEC-NEXT: %s2 = shl i32 %s.fr, 1
 ; EXEC-NEXT: %t1 = add i32 %b, %s2
 ; EXEC-NEXT: call void @foo(i32 %t1)
-; EXEC-NEXT: [[BUMP:%.*]] = shl i32 %s, 1
+; EXEC-NEXT: [[BUMP:%.*]] = shl i32 %s.fr, 1
 ; EXEC-NEXT: %t2 = add i32 %t1, [[BUMP]]
 ; EXEC-NEXT: call void @foo(i32 %t2)
 ; EXEC-NEXT: ret void
