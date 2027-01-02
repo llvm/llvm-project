@@ -122,6 +122,8 @@ public:
     return getValue().ult(RHS.getValue());
   }
 
+  explicit operator bool() const { return !isZero(); }
+
   template <typename Ty, typename = std::enable_if_t<std::is_integral_v<Ty>>>
   explicit operator Ty() const {
     return truncateCast<Ty, Signed>(getValue());
