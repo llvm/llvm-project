@@ -5,8 +5,8 @@
 
 Finds TODO comments without a username or bug number.
 
-The relevant style guide section is
-<https://google.github.io/styleguide/cppguide.html#TODO_Comments>.
+This check corresponds to the Google C++ Style Guide section
+[TODO Comments](https://google.github.io/styleguide/cppguide.html#TODO_Comments).
 
 Corresponding cpplint.py check: `readability/todo`
 
