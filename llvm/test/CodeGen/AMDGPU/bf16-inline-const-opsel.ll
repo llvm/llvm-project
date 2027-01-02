@@ -45,19 +45,12 @@ define bfloat @scalar_sub_inline_const(bfloat %x) {
 }
 
 define bfloat @scalar_rsub_inline_const(bfloat %x) {
-; GFX1250-SDAG-LABEL: scalar_rsub_inline_const:
-; GFX1250-SDAG:       ; %bb.0:
-; GFX1250-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
-; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-SDAG-NEXT:    v_pk_add_bf16 v0, 1.0, v0 op_sel:[1,0] op_sel_hi:[0,1] neg_lo:[0,1] neg_hi:[0,1]
-; GFX1250-SDAG-NEXT:    s_set_pc_i64 s[30:31]
-;
-; GFX1250-GISEL-LABEL: scalar_rsub_inline_const:
-; GFX1250-GISEL:       ; %bb.0:
-; GFX1250-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
-; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-GISEL-NEXT:    v_pk_add_bf16 v0, v0, 1.0 op_sel:[0,1] op_sel_hi:[1,0] neg_lo:[1,0] neg_hi:[1,0]
-; GFX1250-GISEL-NEXT:    s_set_pc_i64 s[30:31]
+; GFX1250-LABEL: scalar_rsub_inline_const:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_pk_add_bf16 v0, v0, 1.0 op_sel:[0,1] op_sel_hi:[1,0] neg_lo:[1,0] neg_hi:[1,0]
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
   %r = fsub bfloat 1.0, %x
   ret bfloat %r
 }
@@ -136,19 +129,12 @@ define bfloat @scalar_sub_non_inlineable_const(bfloat %x) {
 }
 
 define bfloat @scalar_rsub_non_inlineable_const(bfloat %x) {
-; GFX1250-SDAG-LABEL: scalar_rsub_non_inlineable_const:
-; GFX1250-SDAG:       ; %bb.0:
-; GFX1250-SDAG-NEXT:    s_wait_loadcnt_dscnt 0x0
-; GFX1250-SDAG-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-SDAG-NEXT:    v_pk_add_bf16 v0, 0x4348, v0 neg_lo:[0,1] neg_hi:[0,1]
-; GFX1250-SDAG-NEXT:    s_set_pc_i64 s[30:31]
-;
-; GFX1250-GISEL-LABEL: scalar_rsub_non_inlineable_const:
-; GFX1250-GISEL:       ; %bb.0:
-; GFX1250-GISEL-NEXT:    s_wait_loadcnt_dscnt 0x0
-; GFX1250-GISEL-NEXT:    s_wait_kmcnt 0x0
-; GFX1250-GISEL-NEXT:    v_pk_add_bf16 v0, v0, 0x4348 neg_lo:[1,0] neg_hi:[1,0]
-; GFX1250-GISEL-NEXT:    s_set_pc_i64 s[30:31]
+; GFX1250-LABEL: scalar_rsub_non_inlineable_const:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    v_pk_add_bf16 v0, v0, 0x4348 neg_lo:[1,0] neg_hi:[1,0]
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
   %r = fsub bfloat 200.0, %x
   ret bfloat %r
 }

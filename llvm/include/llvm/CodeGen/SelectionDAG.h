@@ -1766,7 +1766,8 @@ public:
 
   /// Swap N1 and N2 if Opcode is a commutative binary opcode
   /// and the canonical form expects the opposite order.
-  LLVM_ABI void canonicalizeCommutativeBinop(unsigned Opcode, SDValue &N1,
+  /// Return true if they were swapped.
+  LLVM_ABI bool canonicalizeCommutativeBinop(unsigned Opcode, SDValue &N1,
                                              SDValue &N2) const;
 
   /// Return the specified value casted to
