@@ -51,6 +51,32 @@ TEST_F(LlvmLibcVecAcospifTest, SpecialNumbers) {
   EXPECT_SIMD_EQ(splat(1.0f), wrap_vector<AcospifOp>(-1.0f));
 }
 
+TEST_F(LlvmLibcVecAcospifTest, QuietNaNLanes) {
+  const float q = FPBits(0x7fc00001U).get_val();
+  const float n = FPBits(0xffc12345U).get_val();
+  auto y = wrap_vector<AcospifOp>(q, n);
+  for (size_t i = 0; i < sizeof(y) / sizeof(float); ++i)
+    EXPECT_EQ(FPBits(y[i]).uintval(), i == 0 ? 0xffc12345U : 0x7fc00001U);
+  EXPECT_SIMD_EQ(wrap_ref<AcospifOp>(q, 0.5f), wrap_vector<AcospifOp>(q, 0.5f));
+}
+
+TEST_F(LlvmLibcVecAcospifTest, MixedReductionBoundaries) {
+  constexpr float inputs[] = {0x1.fffffep-26f, 0x1p-25f, 0x1.000002p-25f,
+                              0x1.fffffep-2f,  0.5f,     0x1.000002p-1f,
+                              0x1.fffffep-1f,  1.0f,     0x1.000002p0f};
+  for (float x : inputs) {
+    EXPECT_SIMD_EQ(wrap_ref<AcospifOp>(x, -1.0f),
+                   wrap_vector<AcospifOp>(x, -1.0f));
+    EXPECT_SIMD_EQ(wrap_ref<AcospifOp>(-x, 0.25f),
+                   wrap_vector<AcospifOp>(-x, 0.25f));
+  }
+}
+
+TEST_F(LlvmLibcVecAcospifTest, RoundingBoundaryRepair) {
+  EXPECT_SIMD_EQ(wrap_ref<AcospifOp>(0x1.961e1p-1f, -0x1.519926p-1f),
+                 wrap_vector<AcospifOp>(0x1.961e1p-1f, -0x1.519926p-1f));
+}
+
 TEST_F(LlvmLibcVecAcospifTest, InFloatRange) {
   TEST_MATHVEC_FLOAT_RANGE(AcospifOp);
 }
