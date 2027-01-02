@@ -400,6 +400,8 @@ private:
   /// Output instructions required to initialize the global base register,
   /// if necessary.
   SDNode *getGlobalBaseReg();
+
+  void selectLongPCRel(SDNode *Node, SDValue Sym);
 };
 
 class M68kDAGToDAGISelLegacy : public SelectionDAGISelLegacy {
@@ -754,6 +756,15 @@ bool M68kDAGToDAGISel::matchWrapper(SDValue N, M68kISelAddressMode &AM) {
 // Selectors
 //===----------------------------------------------------------------------===//
 
+/// LEA (bd32,PC), which reaches everything.
+void M68kDAGToDAGISel::selectLongPCRel(SDNode *Node, SDValue Sym) {
+  SDLoc DL(Node);
+  ReplaceNode(Node, CurDAG->getMachineNode(
+                        M68k::LEA32L, DL, MVT::i32, Sym,
+                        CurDAG->getRegister(M68k::NoRegister, MVT::i16),
+                        CurDAG->getTargetConstant(1, DL, MVT::i8)));
+}
+
 void M68kDAGToDAGISel::Select(SDNode *Node) {
   unsigned Opcode = Node->getOpcode();
   SDLoc DL(Node);
@@ -773,11 +784,19 @@ void M68kDAGToDAGISel::Select(SDNode *Node) {
   case ISD::GLOBAL_OFFSET_TABLE: {
     SDValue GOT = CurDAG->getTargetExternalSymbol(
         "_GLOBAL_OFFSET_TABLE_", MVT::i32, M68kII::MO_GOTPCREL);
+    if (Subtarget->atLeastM68020()) {
+      selectLongPCRel(Node, GOT);
+      return;
+    }
     MachineSDNode *Res =
         CurDAG->getMachineNode(M68k::LEA32q, DL, MVT::i32, GOT);
     ReplaceNode(Node, Res);
     return;
   }
+
+  case M68kISD::WrapperPCL:
+    selectLongPCRel(Node, Node->getOperand(0));
+    return;
 
   case M68kISD::GLOBAL_BASE_REG:
     ReplaceNode(Node, getGlobalBaseReg());

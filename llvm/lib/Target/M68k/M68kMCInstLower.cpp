@@ -170,6 +170,16 @@ void M68kMCInstLower::Lower(const MachineInstr *MI, MCInst &OutMI) const {
       OutMI.addOperand(MCOp.value());
   }
 
+  // PC-relative calls have 32 bits on a 68020.
+  if (MF.getSubtarget<M68kSubtarget>().atLeastM68020()) {
+    if (Opcode == M68k::CALLq)
+      OutMI.setOpcode(M68k::BSR32);
+    if (Opcode == M68k::TAILJMPq) {
+      OutMI.setOpcode(M68k::BRA32);
+      return;
+    }
+  }
+
   // TAILJMPj, TAILJMPq - Lower to the correct jump instructions.
   if (Opcode == M68k::TAILJMPj || Opcode == M68k::TAILJMPq) {
     assert(OutMI.getNumOperands() == 1 && "Unexpected number of operands");

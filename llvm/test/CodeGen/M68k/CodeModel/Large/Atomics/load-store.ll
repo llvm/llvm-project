@@ -383,7 +383,7 @@ define i64 @atomic_load_i64_unordered(ptr %a) nounwind {
 ; ATOMIC-PIC-NEXT:    move.l (16,%sp), %d0
 ; ATOMIC-PIC-NEXT:    move.l %d0, (%sp)
 ; ATOMIC-PIC-NEXT:    clr.l (4,%sp)
-; ATOMIC-PIC-NEXT:    jsr (__atomic_load_8@PLT,%pc)
+; ATOMIC-PIC-NEXT:    bsr.l __atomic_load_8@PLT
 ; ATOMIC-PIC-NEXT:    adda.l #12, %sp
 ; ATOMIC-PIC-NEXT:    rts
   %1 = load atomic i64, ptr %a unordered, align 8
@@ -427,7 +427,7 @@ define i64 @atomic_load_i64_monotonic(ptr %a) nounwind {
 ; ATOMIC-PIC-NEXT:    move.l (16,%sp), %d0
 ; ATOMIC-PIC-NEXT:    move.l %d0, (%sp)
 ; ATOMIC-PIC-NEXT:    clr.l (4,%sp)
-; ATOMIC-PIC-NEXT:    jsr (__atomic_load_8@PLT,%pc)
+; ATOMIC-PIC-NEXT:    bsr.l __atomic_load_8@PLT
 ; ATOMIC-PIC-NEXT:    adda.l #12, %sp
 ; ATOMIC-PIC-NEXT:    rts
   %1 = load atomic i64, ptr %a monotonic, align 8
@@ -471,7 +471,7 @@ define i64 @atomic_load_i64_acquire(ptr %a) nounwind {
 ; ATOMIC-PIC-NEXT:    move.l (16,%sp), %d0
 ; ATOMIC-PIC-NEXT:    move.l %d0, (%sp)
 ; ATOMIC-PIC-NEXT:    move.l #2, (4,%sp)
-; ATOMIC-PIC-NEXT:    jsr (__atomic_load_8@PLT,%pc)
+; ATOMIC-PIC-NEXT:    bsr.l __atomic_load_8@PLT
 ; ATOMIC-PIC-NEXT:    adda.l #12, %sp
 ; ATOMIC-PIC-NEXT:    rts
   %1 = load atomic i64, ptr %a acquire, align 8
@@ -515,7 +515,7 @@ define i64 @atomic_load_i64_seq_cst(ptr %a) nounwind {
 ; ATOMIC-PIC-NEXT:    move.l (16,%sp), %d0
 ; ATOMIC-PIC-NEXT:    move.l %d0, (%sp)
 ; ATOMIC-PIC-NEXT:    move.l #5, (4,%sp)
-; ATOMIC-PIC-NEXT:    jsr (__atomic_load_8@PLT,%pc)
+; ATOMIC-PIC-NEXT:    bsr.l __atomic_load_8@PLT
 ; ATOMIC-PIC-NEXT:    adda.l #12, %sp
 ; ATOMIC-PIC-NEXT:    rts
   %1 = load atomic i64, ptr %a seq_cst, align 8
@@ -959,7 +959,7 @@ define void @atomic_store_i64_unordered(ptr %a, i64 %val) nounwind {
 ; ATOMIC-PIC-NEXT:    move.l (24,%sp), %d0
 ; ATOMIC-PIC-NEXT:    move.l %d0, (%sp)
 ; ATOMIC-PIC-NEXT:    clr.l (12,%sp)
-; ATOMIC-PIC-NEXT:    jsr (__atomic_store_8@PLT,%pc)
+; ATOMIC-PIC-NEXT:    bsr.l __atomic_store_8@PLT
 ; ATOMIC-PIC-NEXT:    adda.l #20, %sp
 ; ATOMIC-PIC-NEXT:    rts
   store atomic i64 %val, ptr %a unordered, align 8
@@ -1019,7 +1019,7 @@ define void @atomic_store_i64_monotonic(ptr %a, i64 %val) nounwind {
 ; ATOMIC-PIC-NEXT:    move.l (24,%sp), %d0
 ; ATOMIC-PIC-NEXT:    move.l %d0, (%sp)
 ; ATOMIC-PIC-NEXT:    clr.l (12,%sp)
-; ATOMIC-PIC-NEXT:    jsr (__atomic_store_8@PLT,%pc)
+; ATOMIC-PIC-NEXT:    bsr.l __atomic_store_8@PLT
 ; ATOMIC-PIC-NEXT:    adda.l #20, %sp
 ; ATOMIC-PIC-NEXT:    rts
   store atomic i64 %val, ptr %a monotonic, align 8
@@ -1079,7 +1079,7 @@ define void @atomic_store_i64_release(ptr %a, i64 %val) nounwind {
 ; ATOMIC-PIC-NEXT:    move.l (24,%sp), %d0
 ; ATOMIC-PIC-NEXT:    move.l %d0, (%sp)
 ; ATOMIC-PIC-NEXT:    move.l #3, (12,%sp)
-; ATOMIC-PIC-NEXT:    jsr (__atomic_store_8@PLT,%pc)
+; ATOMIC-PIC-NEXT:    bsr.l __atomic_store_8@PLT
 ; ATOMIC-PIC-NEXT:    adda.l #20, %sp
 ; ATOMIC-PIC-NEXT:    rts
   store atomic i64 %val, ptr %a release, align 8
@@ -1139,7 +1139,7 @@ define void @atomic_store_i64_seq_cst(ptr %a, i64 %val) nounwind {
 ; ATOMIC-PIC-NEXT:    move.l (24,%sp), %d0
 ; ATOMIC-PIC-NEXT:    move.l %d0, (%sp)
 ; ATOMIC-PIC-NEXT:    move.l #5, (12,%sp)
-; ATOMIC-PIC-NEXT:    jsr (__atomic_store_8@PLT,%pc)
+; ATOMIC-PIC-NEXT:    bsr.l __atomic_store_8@PLT
 ; ATOMIC-PIC-NEXT:    adda.l #20, %sp
 ; ATOMIC-PIC-NEXT:    rts
   store atomic i64 %val, ptr %a seq_cst, align 8

@@ -813,7 +813,7 @@ SDValue M68kTargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
       if (OpFlags == M68kII::MO_GOTPCREL) {
 
         // Add a wrapper.
-        Callee = DAG.getNode(M68kISD::WrapperPC, DL,
+        Callee = DAG.getNode(getPCRelWrapperKind(), DL,
                              getPointerTy(DAG.getDataLayout()), Callee);
 
         // Add extra indirection
@@ -2530,6 +2530,10 @@ SDValue M68kTargetLowering::LowerUADDO_USUBO_CARRY(SDValue Op,
   return DAG.getNode(ISD::MERGE_VALUES, DL, N->getVTList(), Sum, SetCC);
 }
 
+unsigned M68kTargetLowering::getPCRelWrapperKind() const {
+  return Subtarget.atLeastM68020() ? M68kISD::WrapperPCL : M68kISD::WrapperPC;
+}
+
 // ConstantPool, JumpTable, GlobalAddress, and ExternalSymbol are lowered as
 // their target countpart wrapped in the M68kISD::Wrapper node. Suppose N is
 // one of the above mentioned nodes. It has to be wrapped because otherwise
@@ -2546,7 +2550,7 @@ SDValue M68kTargetLowering::LowerConstantPool(SDValue Op,
 
   unsigned WrapperKind = M68kISD::Wrapper;
   if (M68kII::isPCRelGlobalReference(OpFlag)) {
-    WrapperKind = M68kISD::WrapperPC;
+    WrapperKind = getPCRelWrapperKind();
   }
 
   MVT PtrVT = getPointerTy(DAG.getDataLayout());
@@ -2577,7 +2581,7 @@ SDValue M68kTargetLowering::LowerExternalSymbol(SDValue Op,
 
   unsigned WrapperKind = M68kISD::Wrapper;
   if (M68kII::isPCRelGlobalReference(OpFlag)) {
-    WrapperKind = M68kISD::WrapperPC;
+    WrapperKind = getPCRelWrapperKind();
   }
 
   auto PtrVT = getPointerTy(DAG.getDataLayout());
@@ -2615,7 +2619,7 @@ SDValue M68kTargetLowering::LowerBlockAddress(SDValue Op,
   SDValue Result = DAG.getTargetBlockAddress(BA, PtrVT, Offset, OpFlags);
 
   if (M68kII::isPCRelBlockReference(OpFlags)) {
-    Result = DAG.getNode(M68kISD::WrapperPC, DL, PtrVT, Result);
+    Result = DAG.getNode(getPCRelWrapperKind(), DL, PtrVT, Result);
   } else {
     Result = DAG.getNode(M68kISD::Wrapper, DL, PtrVT, Result);
   }
@@ -2647,7 +2651,7 @@ SDValue M68kTargetLowering::LowerGlobalAddress(const GlobalValue *GV,
   }
 
   if (M68kII::isPCRelGlobalReference(OpFlags))
-    Result = DAG.getNode(M68kISD::WrapperPC, DL, PtrVT, Result);
+    Result = DAG.getNode(getPCRelWrapperKind(), DL, PtrVT, Result);
   else
     Result = DAG.getNode(M68kISD::Wrapper, DL, PtrVT, Result);
 
@@ -2696,7 +2700,7 @@ SDValue M68kTargetLowering::LowerJumpTable(SDValue Op,
 
   unsigned WrapperKind = M68kISD::Wrapper;
   if (M68kII::isPCRelGlobalReference(OpFlag)) {
-    WrapperKind = M68kISD::WrapperPC;
+    WrapperKind = getPCRelWrapperKind();
   }
 
   auto PtrVT = getPointerTy(DAG.getDataLayout());
@@ -2718,18 +2722,8 @@ unsigned M68kTargetLowering::getJumpTableEncoding() const {
   return Subtarget.getJumpTableEncoding();
 }
 
-const MCExpr *M68kTargetLowering::LowerCustomJumpTableEntry(
-    const MachineJumpTableInfo *MJTI, const MachineBasicBlock *MBB,
-    unsigned uid, MCContext &Ctx) const {
-  return MCSymbolRefExpr::create(MBB->getSymbol(), M68k::S_GOTOFF, Ctx);
-}
-
 SDValue M68kTargetLowering::getPICJumpTableRelocBase(SDValue Table,
                                                      SelectionDAG &DAG) const {
-  if (getJumpTableEncoding() == MachineJumpTableInfo::EK_Custom32)
-    return DAG.getNode(M68kISD::GLOBAL_BASE_REG, SDLoc(),
-                       getPointerTy(DAG.getDataLayout()));
-
   // MachineJumpTableInfo::EK_LabelDifference32 entry
   return Table;
 }

@@ -32,8 +32,7 @@ define { i32, i1 } @std_thread_new() {
 ; NO-ATOMIC-PIC-NEXT:  ; %bb.0: ; %start
 ; NO-ATOMIC-PIC-NEXT:    suba.l #12, %sp
 ; NO-ATOMIC-PIC-NEXT:    .cfi_def_cfa_offset -16
-; NO-ATOMIC-PIC-NEXT:    lea (_GLOBAL_OFFSET_TABLE_@GOTPCREL,%pc), %a0
-; NO-ATOMIC-PIC-NEXT:    adda.l #thread_id@GOTOFF, %a0
+; NO-ATOMIC-PIC-NEXT:    lea (thread_id,%pc), %a0
 ; NO-ATOMIC-PIC-NEXT:    move.l %a0, (%sp)
 ; NO-ATOMIC-PIC-NEXT:    move.l #1, (8,%sp)
 ; NO-ATOMIC-PIC-NEXT:    clr.l (4,%sp)
@@ -57,18 +56,12 @@ define { i32, i1 } @std_thread_new() {
 ; ATOMIC-PIC-LABEL: std_thread_new:
 ; ATOMIC-PIC:         .cfi_startproc
 ; ATOMIC-PIC-NEXT:  ; %bb.0: ; %start
-; ATOMIC-PIC-NEXT:    suba.l #4, %sp
-; ATOMIC-PIC-NEXT:    .cfi_def_cfa_offset -8
-; ATOMIC-PIC-NEXT:    movem.l %d2, (0,%sp) ; 8-byte Folded Spill
-; ATOMIC-PIC-NEXT:    lea (_GLOBAL_OFFSET_TABLE_@GOTPCREL,%pc), %a0
-; ATOMIC-PIC-NEXT:    move.l #thread_id@GOTOFF, %d1
-; ATOMIC-PIC-NEXT:    moveq #1, %d2
+; ATOMIC-PIC-NEXT:    lea (thread_id,%pc), %a0
+; ATOMIC-PIC-NEXT:    moveq #1, %d1
 ; ATOMIC-PIC-NEXT:    moveq #0, %d0
-; ATOMIC-PIC-NEXT:    cas.l %d0, %d2, (0,%a0,%d1)
+; ATOMIC-PIC-NEXT:    cas.l %d0, %d1, (%a0)
 ; ATOMIC-PIC-NEXT:    cmpi.l #0, %d0
 ; ATOMIC-PIC-NEXT:    seq %d1
-; ATOMIC-PIC-NEXT:    movem.l (0,%sp), %d2 ; 8-byte Folded Reload
-; ATOMIC-PIC-NEXT:    adda.l #4, %sp
 ; ATOMIC-PIC-NEXT:    rts
 start:
   %1 = cmpxchg ptr @thread_id, i32 0, i32 1 acquire monotonic, align 4
@@ -327,7 +320,7 @@ define i64 @cmpxchg_i64_seqcst_seqcst(i64 %cmp, i64 %new, ptr %mem) nounwind {
 ; ATOMIC-PIC-NEXT:    move.l %d0, (%sp)
 ; ATOMIC-PIC-NEXT:    move.l #5, (20,%sp)
 ; ATOMIC-PIC-NEXT:    move.l #5, (16,%sp)
-; ATOMIC-PIC-NEXT:    jsr (__atomic_compare_exchange_8@PLT,%pc)
+; ATOMIC-PIC-NEXT:    bsr.l __atomic_compare_exchange_8@PLT
 ; ATOMIC-PIC-NEXT:    move.l (28,%sp), %d1
 ; ATOMIC-PIC-NEXT:    move.l (24,%sp), %d0
 ; ATOMIC-PIC-NEXT:    adda.l #36, %sp

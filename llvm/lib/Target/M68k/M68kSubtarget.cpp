@@ -111,10 +111,14 @@ M68kSubtarget &M68kSubtarget::initializeSubtargetDependencies(
 //===----------------------------------------------------------------------===//
 // Code Model
 //
+// On a 68020 or later the code model does not matter: PC-relative calls and
+// addresses have 32 bits in position-independent code, and static code uses
+// absolute addresses. The rest of this comment is about older CPUs.
+//
 // Key assumptions:
 //  - Whenever possible we use pc-rel encoding since it is smaller(16 bit) than
 //    absolute(32 bit).
-//  - GOT is reachable within 16 bit offset for both Small and Medium models.
+//  - GOT is reachable within 16 bit offset.
 //  - Code section is reachable within 16 bit offset for both models.
 //
 //  ---------------------+-------------------------+--------------------------
@@ -128,9 +132,9 @@ M68kSubtarget &M68kSubtarget::initializeSubtargetDependencies(
 //  ---------------------+------------+------------+------------+-------------
 //         call internal |   pc-rel   |   pc-rel   |   pc-rel   |   pc-rel
 //  ---------------------+------------+------------+------------+-------------
-//            data local |   pc-rel   |   pc-rel   |  ~pc-rel   |  ^pc-rel
+//            data local |   pc-rel   |   pc-rel   |  ~pc-rel   |   pc-rel
 //  ---------------------+------------+------------+------------+-------------
-//       data local big* |   pc-rel   |   pc-rel   |  absolute  |  @GOTOFF
+//       data local big* |   pc-rel   |   pc-rel   |  absolute  |   pc-rel
 //  ---------------------+------------+------------+------------+-------------
 //           data global |   pc-rel   |  @GOTPCREL |  ~pc-rel   |  @GOTPCREL
 //  ---------------------+------------+------------+------------+-------------
@@ -146,13 +150,13 @@ M68kSubtarget &M68kSubtarget::initializeSubtargetDependencies(
 //  ---------------------+------------+------------+
 //         call internal |  absolute  |   pc-rel   |
 //  ---------------------+------------+------------+
-//            data local |  absolute  |  @GOTOFF   |
+//            data local |  absolute  |   pc-rel   |
 //  ---------------------+------------+------------+
-//       data local big* |  absolute  |  @GOTOFF   |
+//       data local big* |  absolute  |   pc-rel   |
 //  ---------------------+------------+------------+
-//           data global |  absolute  |  @GOTOFF   |
+//           data global |  absolute  |  @GOTPCREL |
 //  ---------------------+------------+------------+
-//      data global big* |  absolute  |  @GOTOFF   |
+//      data global big* |  absolute  |  @GOTPCREL |
 //  ---------------------+------------+------------+
 //
 // * Big data potentially cannot be reached within 16 bit offset and requires
@@ -160,65 +164,49 @@ M68kSubtarget &M68kSubtarget::initializeSubtargetDependencies(
 //   separate .ldata section which mapped after normal .data and .text, but I
 //   don't really know how this must be done for M68k atm... will try to dig
 //   this info out from GCC. For now CPUs prior to M68020 will use static ref
-//   for Static Model and @GOT based references for PIC.
+//   for Static Model. For PIC the linker reports what is out of reach.
 //
 // ~ These are absolute for older CPUs for now.
-// ^ These are @GOTOFF for older CPUs for now.
 //===----------------------------------------------------------------------===//
 
 /// Classify a blockaddress reference for the current subtarget according to how
 /// we should reference it in a non-pcrel context.
 unsigned char M68kSubtarget::classifyBlockAddressReference() const {
+  if (isPositionIndependent())
+    return M68kII::MO_PC_RELATIVE_ADDRESS;
+  if (atLeastM68020())
+    return M68kII::MO_ABSOLUTE_ADDRESS;
+
   switch (TM.getCodeModel()) {
   default:
     llvm_unreachable("Unsupported code model");
   case CodeModel::Small:
   case CodeModel::Kernel:
-  case CodeModel::Medium: {
+  case CodeModel::Medium:
     return M68kII::MO_PC_RELATIVE_ADDRESS;
-  }
-  case CodeModel::Large: {
-    if (isPositionIndependent()) {
-      return M68kII::MO_PC_RELATIVE_ADDRESS;
-    } else {
-      return M68kII::MO_ABSOLUTE_ADDRESS;
-    }
-  }
+  case CodeModel::Large:
+    return M68kII::MO_ABSOLUTE_ADDRESS;
   }
 }
 
 unsigned char
 M68kSubtarget::classifyLocalReference(const GlobalValue *GV) const {
+  // There is no relocation for the offset of a symbol from the GOT.
+  // R_68K_GOTOFF* give the offset of its GOT entry.
+  if (isPositionIndependent())
+    return M68kII::MO_PC_RELATIVE_ADDRESS;
+  if (atLeastM68020())
+    return M68kII::MO_ABSOLUTE_ADDRESS;
+
   switch (TM.getCodeModel()) {
   default:
     llvm_unreachable("Unsupported code model");
   case CodeModel::Small:
-  case CodeModel::Kernel: {
+  case CodeModel::Kernel:
     return M68kII::MO_PC_RELATIVE_ADDRESS;
-  }
-  case CodeModel::Medium: {
-    if (isPositionIndependent()) {
-      // On M68020 and better we can fit big any data offset into dips field.
-      if (atLeastM68020()) {
-        return M68kII::MO_PC_RELATIVE_ADDRESS;
-      }
-      // Otherwise we could check the data size and make sure it will fit into
-      // 16 bit offset. For now we will be conservative and go with @GOTOFF
-      return M68kII::MO_GOTOFF;
-    } else {
-      if (atLeastM68020()) {
-        return M68kII::MO_PC_RELATIVE_ADDRESS;
-      }
-      return M68kII::MO_ABSOLUTE_ADDRESS;
-    }
-  }
-  case CodeModel::Large: {
-    if (isPositionIndependent()) {
-      return M68kII::MO_GOTOFF;
-    } else {
-      return M68kII::MO_ABSOLUTE_ADDRESS;
-    }
-  }
+  case CodeModel::Medium:
+  case CodeModel::Large:
+    return M68kII::MO_ABSOLUTE_ADDRESS;
   }
 }
 
@@ -226,10 +214,9 @@ unsigned char M68kSubtarget::classifyExternalReference(const Module &M) const {
   if (TM.shouldAssumeDSOLocal(nullptr))
     return classifyLocalReference(nullptr);
 
-  if (isPositionIndependent())
-    return M68kII::MO_GOTPCREL;
-
-  return M68kII::MO_GOT;
+  // There is no pointer to the GOT in position-dependent code.
+  return isPositionIndependent() ? M68kII::MO_GOTPCREL
+                                 : M68kII::MO_ABSOLUTE_ADDRESS;
 }
 
 unsigned char
@@ -239,51 +226,15 @@ M68kSubtarget::classifyGlobalReference(const GlobalValue *GV) const {
 
 unsigned char M68kSubtarget::classifyGlobalReference(const GlobalValue *GV,
                                                      const Module &M) const {
-  if (TM.shouldAssumeDSOLocal(GV))
-    return classifyLocalReference(GV);
-
-  switch (TM.getCodeModel()) {
-  default:
-    llvm_unreachable("Unsupported code model");
-  case CodeModel::Small:
-  case CodeModel::Kernel: {
-    if (isPositionIndependent())
-      return M68kII::MO_GOTPCREL;
-    return M68kII::MO_PC_RELATIVE_ADDRESS;
-  }
-  case CodeModel::Medium: {
-    if (isPositionIndependent())
-      return M68kII::MO_GOTPCREL;
-
-    if (atLeastM68020())
-      return M68kII::MO_PC_RELATIVE_ADDRESS;
-
-    return M68kII::MO_ABSOLUTE_ADDRESS;
-  }
-  case CodeModel::Large: {
-    if (isPositionIndependent())
-      return M68kII::MO_GOTOFF;
-
-    return M68kII::MO_ABSOLUTE_ADDRESS;
-  }
-  }
+  if (isPositionIndependent() && !TM.shouldAssumeDSOLocal(GV))
+    return M68kII::MO_GOTPCREL;
+  return classifyLocalReference(GV);
 }
 
 unsigned M68kSubtarget::getJumpTableEncoding() const {
-  if (isPositionIndependent()) {
-    // The only time we want to use GOTOFF(used when with EK_Custom32) is when
-    // the potential delta between the jump target and table base can be larger
-    // than displacement field, which is True for older CPUs(16 bit disp)
-    // in Medium model(can have large data way beyond 16 bit).
-    if ((TM.getCodeModel() == CodeModel::Medium && !atLeastM68020()) ||
-        TM.getCodeModel() == CodeModel::Large)
-      return MachineJumpTableInfo::EK_Custom32;
-
-    return MachineJumpTableInfo::EK_LabelDifference32;
-  }
-
   // In non-pic modes, just use the address of a block.
-  return MachineJumpTableInfo::EK_BlockAddress;
+  return isPositionIndependent() ? MachineJumpTableInfo::EK_LabelDifference32
+                                 : MachineJumpTableInfo::EK_BlockAddress;
 }
 
 unsigned char

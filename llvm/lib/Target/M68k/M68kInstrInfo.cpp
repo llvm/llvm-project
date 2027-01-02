@@ -712,6 +712,10 @@ bool M68kInstrInfo::isPCRelRegisterOperandLegal(const MachineInstr &MI,
                                                 unsigned OpIdx) const {
   assert(MI.getOperand(OpIdx).isReg());
 
+  // LEA (bd32,PC) with a suppressed index.
+  if (MI.getOpcode() == M68k::LEA32L)
+    return !MI.getOperand(OpIdx).getReg();
+
   // Check whether this operand belongs to an instruction with addressing mode
   // 'k', Refer to TargetInstrInfo.h for more information about this function.
 

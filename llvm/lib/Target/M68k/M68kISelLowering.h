@@ -67,11 +67,6 @@ public:
   /// enum.
   unsigned getJumpTableEncoding() const override;
 
-  const MCExpr *LowerCustomJumpTableEntry(const MachineJumpTableInfo *MJTI,
-                                          const MachineBasicBlock *MBB,
-                                          unsigned uid,
-                                          MCContext &Ctx) const override;
-
   /// Returns relocation base for the given PIC jumptable.
   SDValue getPICJumpTableRelocBase(SDValue Table,
                                    SelectionDAG &DAG) const override;
@@ -161,6 +156,7 @@ private:
                            const CCValAssign &VA, ISD::ArgFlagsTy Flags) const;
 
   SDValue LowerXALUO(SDValue Op, SelectionDAG &DAG) const;
+  unsigned getPCRelWrapperKind() const;
   SDValue LowerToBTST(SDValue And, ISD::CondCode CC, const SDLoc &DL,
                       SelectionDAG &DAG) const;
   SDValue LowerSETCC(SDValue Op, SelectionDAG &DAG) const;
