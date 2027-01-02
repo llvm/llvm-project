@@ -48,6 +48,16 @@ fxch %st(0)
 # CHECK-NEXT: Total number of mappings created:    9000
 # CHECK-NEXT: Max number of mappings used:         16
 
+# CHECK:      *  Register File #1 -- BWFpPRF:
+# CHECK-NEXT:    Number of physical registers:     168
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+
+# CHECK:      *  Register File #2 -- BWIntegerPRF:
+# CHECK-NEXT:    Number of physical registers:     168
+# CHECK-NEXT:    Total number of mappings created: 0
+# CHECK-NEXT:    Max number of mappings used:      0
+
 # CHECK:      Resources:
 # CHECK-NEXT: [0]   - BWDivider
 # CHECK-NEXT: [1]   - BWFPDivider
