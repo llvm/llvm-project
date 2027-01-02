@@ -145,4 +145,26 @@ func.func @named_transpose_fold_2d_fp32(%init: tensor<3x2xf32>) -> tensor<3x2xf3
 
 // -----
 
+// CHECK-LABEL: @scalar_copy_fold_i16
+func.func @scalar_copy_fold_i16(%init: tensor<i16>) -> tensor<i16> {
+  %input = arith.constant dense<7> : tensor<i16>
+  //               CHECK: %[[CST:.+]] = arith.constant dense<7> : tensor<i16>
+  %1 = linalg.copy ins(%input : tensor<i16>) outs(%init : tensor<i16>) -> tensor<i16>
+  // CHECK: return %[[CST]]
+  return %1 : tensor<i16>
+}
+
+// -----
+
+// CHECK-LABEL: @scalar_copy_fold_f32
+func.func @scalar_copy_fold_f32(%init: tensor<f32>) -> tensor<f32> {
+  %input = arith.constant dense<1.500000e+00> : tensor<f32>
+  //               CHECK: %[[CST:.+]] = arith.constant dense<1.500000e+00> : tensor<f32>
+  %1 = linalg.copy ins(%input : tensor<f32>) outs(%init : tensor<f32>) -> tensor<f32>
+  // CHECK: return %[[CST]]
+  return %1 : tensor<f32>
+}
+
+// -----
+
 

@@ -180,23 +180,29 @@ public:
     // inputs/ouputs. This mutates `indices`, `srcIndices`, `dstIndices`,
     // `srcLinearIndices`, `dstLinearIndex` in place.
     auto computeRemappedLinearIndex = [&](int linearIndex) {
+      // All indexing maps are permutations, so the number of loops matches the
+      // rank of every operand.
+      int numLoops = static_cast<int>(loopBounds.size());
       int totalCount = linearIndex;
-      for (int dim = loopBounds.size() - 1; dim >= 0; --dim) {
+      for (int dim = numLoops - 1; dim >= 0; --dim) {
         indices[dim] = totalCount % loopBounds[dim];
         totalCount /= loopBounds[dim];
       }
 
-      for (int dim = loopBounds.size() - 1; dim >= 0; --dim) {
+      for (int dim = numLoops - 1; dim >= 0; --dim) {
         for (int i = 0; i < numInputs; ++i)
           srcIndices[i][dim] = indices[inputDims[i][dim]];
         dstIndices[dim] = indices[outputDims[dim]];
       }
 
-      dstLinearIndex = dstIndices.front();
+      // Compute the row-major linear indices. For rank-0 (scalar) tensors the
+      // loops below do not run and all the linear indices stay 0: the tensor
+      // has a single element.
+      dstLinearIndex = 0;
       for (int i = 0; i < numInputs; ++i)
-        srcLinearIndices[i] = srcIndices[i].front();
+        srcLinearIndices[i] = 0;
 
-      for (int dim = 1; dim < outputType.getRank(); ++dim) {
+      for (int dim = 0; dim < numLoops; ++dim) {
         dstLinearIndex = dstLinearIndex * outputShape[dim] + dstIndices[dim];
         for (int i = 0; i < numInputs; ++i)
           srcLinearIndices[i] =
