@@ -43,7 +43,9 @@ Fuzzer and AI-generated testcases should:
 
 If you're planning to file more than three bug reports using a particular
 framework, please make a thread on [LLVM Discourse](https://discourse.llvm.org/)
-to plan out how to file those reports. 
+to plan out how to file those reports. See {doc}`Fuzzing campaigns
+<FuzzingCampaigns>` for a suggested workflow for coordinating the campaign and
+recording batch sign-offs.
 
 (crashes the compiler)=
 

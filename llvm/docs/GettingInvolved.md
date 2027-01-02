@@ -12,6 +12,7 @@ CodeReview
 SupportPolicy
 SphinxQuickstartTemplate
 HowToSubmitABug
+FuzzingCampaigns
 BugLifeCycle
 CodingStandards
 GitBisecting
@@ -43,6 +44,11 @@ GitRepositoryPolicy
 
   Instructions for properly submitting information about any bugs you run into
   in the LLVM system.
+
+* {doc}`FuzzingCampaigns`
+
+  Instructions for coordinating batch issue reports from fuzzing and other
+  automated testing campaigns.
 
 * {doc}`BugLifeCycle`
 
