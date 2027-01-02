@@ -157,6 +157,24 @@ class TypeBuilderWithInferredContext<dag parameters, code bodyCode = "",
                                      string returnType = "">
   : AttrOrTypeBuilderWithInferredContext<parameters, bodyCode, returnType>;
 
+// Builders like the above, but the emitted methods are deprecated in C++.
+class DeprecatedAttrBuilder<string reason, dag parameters, code bodyCode = "",
+                            string returnType = "">
+  : AttrBuilder<parameters, bodyCode, returnType>, CppDeprecated<reason>;
+class DeprecatedTypeBuilder<string reason, dag parameters, code bodyCode = "",
+                            string returnType = "">
+  : TypeBuilder<parameters, bodyCode, returnType>, CppDeprecated<reason>;
+class DeprecatedAttrBuilderWithInferredContext<string reason, dag parameters,
+                                               code bodyCode = "",
+                                               string returnType = "">
+  : AttrBuilderWithInferredContext<parameters, bodyCode, returnType>,
+    CppDeprecated<reason>;
+class DeprecatedTypeBuilderWithInferredContext<string reason, dag parameters,
+                                               code bodyCode = "",
+                                               string returnType = "">
+  : TypeBuilderWithInferredContext<parameters, bodyCode, returnType>,
+    CppDeprecated<reason>;
+
 //===----------------------------------------------------------------------===//
 // Definitions
 //===----------------------------------------------------------------------===//

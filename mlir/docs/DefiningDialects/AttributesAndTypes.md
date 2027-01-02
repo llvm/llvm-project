@@ -515,6 +515,32 @@ the return type of the builder is user-specified instead of the attribute or
 type class. This is useful for defining builders of attributes and types that
 may fold or canonicalize on construction.
 
+A builder can be marked as deprecated by using `DeprecatedTypeBuilder` or
+`DeprecatedTypeBuilderWithInferredContext` (`DeprecatedAttrBuilder` or
+`DeprecatedAttrBuilderWithInferredContext` for attributes) in place of the
+regular builder class. These take the reason as an additional first argument:
+
+```tablegen
+  let builders = [
+    DeprecatedTypeBuilder<"use the default builder instead",
+                          (ins "unsigned":$intParam)>,
+  ];
+```
+
+```c++
+class MyType : /*...*/ {
+  /*...*/
+  [[deprecated("use the default builder instead")]]
+  static MyType get(::mlir::MLIRContext *context, unsigned intParam);
+};
+```
+
+The generated `get` and `getChecked` methods are marked `[[deprecated]]`, so the
+C++ compiler emits a warning with the given reason wherever they are used. If
+the deprecated builder is the only one that accepts the parameters of the
+attribute or type (for example with `skipDefaultBuilders`, or when it replaces
+the default builder), the generated parser uses it and warns as well.
+
 ### Parsing and Printing
 
 If a mnemonic was specified, the `hasCustomAssemblyFormat` and `assemblyFormat`
