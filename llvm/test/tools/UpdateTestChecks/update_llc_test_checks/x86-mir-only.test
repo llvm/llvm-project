@@ -10,3 +10,10 @@
 ## Updating the generated checks again must preserve them.
 # RUN: %update_llc_test_checks %t.ll
 # RUN: diff -u %S/Inputs/x86_mir_only.ll.expected %t.ll
+
+## A shared label must also match the strict RUN.
+# RUN: sed -e '/^; RUN:/p' -e '/^; RUN:/s/$/ --strict-whitespace/' \
+# RUN:   %S/Inputs/x86_mir_only.ll > %t.ll
+# RUN: %update_llc_test_checks %t.ll
+# RUN: grep -F 'CHECK-LABEL: name:{{ +}}identity' %t.ll
+# RUN: llc -mtriple=x86_64 -stop-after=finalize-isel < %t.ll | FileCheck %t.ll --strict-whitespace
