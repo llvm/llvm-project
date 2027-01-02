@@ -58,7 +58,6 @@
 #include "llvm/Support/Error.h"
 #include "llvm/Support/ErrorExtras.h"
 #include "llvm/Support/ErrorOr.h"
-#include "llvm/Support/MemoryBuffer.h"
 
 #include "DWARFLocationExpression.h"
 #include "PdbAstBuilderClang.h"

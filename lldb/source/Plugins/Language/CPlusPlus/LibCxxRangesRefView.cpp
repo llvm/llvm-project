@@ -11,7 +11,6 @@
 #include "lldb/DataFormatters/FormattersHelpers.h"
 #include "lldb/Utility/ConstString.h"
 #include "lldb/ValueObject/ValueObject.h"
-#include "llvm/ADT/APSInt.h"
 
 using namespace lldb;
 using namespace lldb_private;

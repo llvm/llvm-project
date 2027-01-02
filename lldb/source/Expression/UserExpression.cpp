@@ -10,7 +10,6 @@
 #include <sys/types.h>
 
 #include <cstdlib>
-#include <map>
 #include <string>
 
 #include "lldb/Core/Module.h"

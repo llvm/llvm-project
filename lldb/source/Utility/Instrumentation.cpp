@@ -11,7 +11,6 @@
 
 #include <cstdio>
 #include <cstdlib>
-#include <limits>
 #include <thread>
 
 using namespace lldb_private;

@@ -14,7 +14,6 @@
 #include "lldb/lldb-enumerations.h"
 #include "lldb/lldb-forward.h"
 #include <cstdint>
-#include <optional>
 
 using namespace lldb;
 using namespace lldb_private;

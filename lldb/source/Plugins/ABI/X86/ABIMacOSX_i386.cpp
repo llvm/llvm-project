@@ -9,7 +9,6 @@
 #include "ABIMacOSX_i386.h"
 
 #include <optional>
-#include <vector>
 
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/TargetParser/Triple.h"

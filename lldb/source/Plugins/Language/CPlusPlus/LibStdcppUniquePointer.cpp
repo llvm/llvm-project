@@ -14,7 +14,6 @@
 #include "llvm/Support/ErrorExtras.h"
 
 #include <memory>
-#include <vector>
 
 using namespace lldb;
 using namespace lldb_private;

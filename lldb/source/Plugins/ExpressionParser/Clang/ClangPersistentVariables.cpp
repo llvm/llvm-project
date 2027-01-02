@@ -19,7 +19,6 @@
 
 #include "clang/AST/Decl.h"
 
-#include "llvm/ADT/StringMap.h"
 #include <optional>
 #include <memory>
 

@@ -9,8 +9,6 @@
 #ifndef LLDB_DATAFORMATTERS_DUMPVALUEOBJECTOPTIONS_H
 #define LLDB_DATAFORMATTERS_DUMPVALUEOBJECTOPTIONS_H
 
-#include <string>
-
 #include "lldb/lldb-private.h"
 #include "lldb/lldb-public.h"
 

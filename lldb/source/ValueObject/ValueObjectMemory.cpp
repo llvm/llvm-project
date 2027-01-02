@@ -21,7 +21,6 @@
 
 #include <cassert>
 #include <memory>
-#include <optional>
 
 namespace lldb_private {
 class ExecutionContextScope;

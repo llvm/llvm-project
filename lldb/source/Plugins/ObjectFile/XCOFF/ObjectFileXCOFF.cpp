@@ -33,7 +33,6 @@
 #include <algorithm>
 #include <cassert>
 #include <cstring>
-#include <unordered_map>
 
 using namespace llvm;
 using namespace lldb;
