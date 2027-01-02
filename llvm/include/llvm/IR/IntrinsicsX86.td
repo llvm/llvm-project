@@ -213,6 +213,15 @@ let TargetPrefix = "x86" in {  // All intrinsics start with "llvm.x86.".
 
 // Conversion ops
 let TargetPrefix = "x86" in {  // All intrinsics start with "llvm.x86.".
+  def int_x86_cvtss2si :
+      DefaultAttrsIntrinsic<[llvm_any_scalar_or_fixed_vector_i32_ty],
+                            [LLVMScalarOrSameVectorWidth<0, llvm_float_ty>],
+                            [IntrNoMem, IntrTriviallyVectorizable]>;
+  def int_x86_cvttss2si :
+      DefaultAttrsIntrinsic<[llvm_any_scalar_or_fixed_vector_i32_ty],
+                            [LLVMScalarOrSameVectorWidth<0, llvm_float_ty>],
+                            [IntrNoMem, IntrTriviallyVectorizable]>;
+
   def int_x86_sse_cvtss2si : ClangBuiltin<"__builtin_ia32_cvtss2si">,
       DefaultAttrsIntrinsic<[llvm_i32_ty], [llvm_v4f32_ty], [IntrNoMem]>;
   def int_x86_sse_cvtss2si64 : ClangBuiltin<"__builtin_ia32_cvtss2si64">,

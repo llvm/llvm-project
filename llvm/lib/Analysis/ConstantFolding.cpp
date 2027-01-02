@@ -2098,6 +2098,8 @@ static bool canConstantFoldIntrinsic(Intrinsic::ID ID, bool IsStrictFP) {
   case Intrinsic::x86_avx512_vcvtsd2usi64:
   case Intrinsic::x86_avx512_cvttsd2usi:
   case Intrinsic::x86_avx512_cvttsd2usi64:
+  case Intrinsic::x86_cvtss2si:
+  case Intrinsic::x86_cvttss2si:
 
   // NVVM FMax intrinsics
   case Intrinsic::nvvm_fmax_d:
@@ -2870,6 +2872,14 @@ static Constant *ConstantFoldScalarCall1(StringRef Name,
 
     if (IntrinsicID == Intrinsic::canonicalize)
       return constantFoldCanonicalize(Ty, U, getCtxFunc(Call, CtxF));
+
+    // NaN, overflow, and inexact cvtss2si stay as calls. MXCSR decides those.
+    if (IntrinsicID == Intrinsic::x86_cvtss2si)
+      return ConstantFoldSSEConvertToInt(U, /*roundTowardZero=*/false, Ty,
+                                         /*IsSigned*/ true);
+    if (IntrinsicID == Intrinsic::x86_cvttss2si)
+      return ConstantFoldSSEConvertToInt(U, /*roundTowardZero=*/true, Ty,
+                                         /*IsSigned*/ true);
 
 #if defined(HAS_IEE754_FLOAT128) && defined(HAS_LOGF128)
     if (Ty->isFP128Ty()) {
