@@ -28,6 +28,7 @@
 #include "clang/Basic/IdentifierTable.h"
 #include "clang/Basic/LLVM.h"
 #include "clang/Basic/SourceLocation.h"
+#include "clang/Basic/SourceManager.h"
 #include "clang/Basic/Specifiers.h"
 #include "clang/Basic/TargetInfo.h"
 #include "clang/Sema/Initialization.h"
@@ -1032,6 +1033,9 @@ static bool isVkPipelineBuiltin(const ASTContext &AstContext, FunctionDecl *FD,
   case SemanticKind::ViewID:
     return IsInput;
   case SemanticKind::StencilRef:
+  case SemanticKind::Depth:
+  case SemanticKind::DepthLessEqual:
+  case SemanticKind::DepthGreaterEqual:
     return ST == llvm::Triple::Pixel && !IsInput;
   case SemanticKind::ViewPortArrayIndex:
   case SemanticKind::RenderTargetArrayIndex:
@@ -1344,6 +1348,29 @@ void SemaHLSL::CheckEntryPoint(FunctionDecl *FD) {
       FD->setInvalidDecl();
     determineActiveSemantic(FD, FD, FD, ActiveSemantic, OutputSC);
   }
+
+  // A pixel has a single depth value, so it has at most one depth output. Every
+  // other depth semantic is diagnosed against the one that appears first.
+  if (ST == llvm::Triple::Pixel) {
+    SmallVector<std::pair<StringRef, SourceLocation>, 3> Depths;
+    for (StringRef Name :
+         {"SV_Depth", "SV_DepthGreaterEqual", "SV_DepthLessEqual"}) {
+      auto It = OutputSC.ActiveSemantics.find(Name.lower() + "0");
+      if (It != OutputSC.ActiveSemantics.end())
+        Depths.push_back({Name, It->second});
+    }
+    llvm::stable_sort(Depths, [&](const auto &L, const auto &R) {
+      return SemaRef.getSourceManager().isBeforeInTranslationUnit(L.second,
+                                                                  R.second);
+    });
+    for (unsigned I = 1; I < Depths.size(); ++I) {
+      Diag(Depths[I].second, diag::err_hlsl_semantic_mutually_exclusive)
+          << Depths.front().first << Depths[I].first
+          << llvm::Triple::getEnvironmentTypeName(ST) << "outputs";
+      Diag(Depths.front().second, diag::note_previous_use);
+      FD->setInvalidDecl();
+    }
+  }
 }
 
 void SemaHLSL::checkSemanticAnnotation(
@@ -1609,6 +1636,34 @@ void SemaHLSL::diagnoseSemanticType(const Decl *D,
           << A->getAttrName() << /* scalar */ 0 << 1
           << /* bool or 32 bit integer */ 5 << DeclaredTy;
     return;
+  case SemanticKind::Depth:
+  case SemanticKind::DepthLessEqual:
+  case SemanticKind::DepthGreaterEqual: {
+    // A depth is a single float component: a scalar, a one-element vector or a
+    // 1x1 matrix. DXIL accepts 16- or 32-bit floats and a one-element array.
+    // SPIR-V requires a 32-bit float (see VUID-FragDepth-FragDepth-04215) and
+    // no array.
+    QualType ScalarTy = getElementTypeOf(T, /*IncludeMatrix=*/true);
+    const auto *MT = T->getAs<ConstantMatrixType>();
+    const ConstantArrayType *AT = Ctx.getAsConstantArrayType(DeclaredTy);
+    bool IsOneComponent =
+        ScalarTy->isScalarType() &&
+        (MT ? MT->getNumElementsFlattened() : Components) == 1 &&
+        (DeclaredTy == T ||
+         (!IsSPIRV && AT && Ctx.getConstantArrayElementCount(AT) == 1));
+    // Without native 16-bit types, `half` is lowered to a 32-bit float.
+    bool IsValidFloat =
+        IsSPIRV ? ScalarTy->isSpecificBuiltinType(BuiltinType::Float) ||
+                      (ScalarTy->isSpecificBuiltinType(BuiltinType::Half) &&
+                       !getLangOpts().NativeHalfType)
+                : isFloatOrHalfElement(ScalarTy);
+    if (!IsOneComponent || !IsValidFloat)
+      Diag(A->getLoc(), diag::err_hlsl_semantic_invalid_type)
+          << A->getAttrName() << /* scalar */ 0 << 1
+          << /* 32 bit floating-point / 16 or 32 bit floating-point */
+          (IsSPIRV ? 6 : 2) << DeclaredTy;
+    return;
+  }
   default:
     // Other semantics only have the general signature type restrictions.
     break;
@@ -2452,9 +2507,6 @@ void SemaHLSL::handleSemanticAttr(Decl *D, const ParsedAttr &AL) {
   case SemanticKind::OutputControlPointID:
   case SemanticKind::DomainLocation:
   case SemanticKind::GSInstanceID:
-  case SemanticKind::Depth:
-  case SemanticKind::DepthLessEqual:
-  case SemanticKind::DepthGreaterEqual:
   case SemanticKind::TessFactor:
   case SemanticKind::InsideTessFactor:
   case SemanticKind::CullPrimitive:

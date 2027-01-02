@@ -69,6 +69,24 @@ static bool isIntegerComponent(ElementType Type) {
          Type == ElementType::U32;
 }
 
+static StringRef getContainerSemanticName(const SemanticSignatureElement &E);
+
+static bool isDepth(dxbc::PSV::SemanticKind Kind) {
+  return Kind == dxbc::PSV::SemanticKind::Depth ||
+         Kind == dxbc::PSV::SemanticKind::DepthLessEqual ||
+         Kind == dxbc::PSV::SemanticKind::DepthGreaterEqual;
+}
+
+// Matches the SampleFrequency computation in EntrySignature::updatePSV.
+static bool isSampleFrequency(ArrayRef<SemanticSignatureElement> PixelInputs) {
+  return llvm::any_of(PixelInputs, [](const auto &E) {
+    return E.InterpMode == dxbc::PSV::InterpolationMode::LinearSample ||
+           E.InterpMode ==
+               dxbc::PSV::InterpolationMode::LinearNoperspectiveSample ||
+           E.SemanticKind == dxbc::PSV::SemanticKind::SampleIndex;
+  });
+}
+
 static Error diagnoseSemanticType(const SemanticSignatureElement &E) {
   switch (E.SemanticKind) {
   case dxbc::PSV::SemanticKind::Target:
@@ -128,6 +146,15 @@ static Error diagnoseSemanticType(const SemanticSignatureElement &E) {
       return signatureError(
           "SV_StencilRef requires a scalar 16- or 32-bit unsigned integer");
     break;
+  case dxbc::PSV::SemanticKind::Depth:
+  case dxbc::PSV::SemanticKind::DepthLessEqual:
+  case dxbc::PSV::SemanticKind::DepthGreaterEqual:
+    if (E.Rows != 1 || E.Cols != 1 ||
+        (E.CompType != ElementType::F16 && E.CompType != ElementType::F32))
+      return signatureError(getContainerSemanticName(E) +
+                            " requires a scalar 16- or 32-bit floating-point "
+                            "value");
+    break;
   case dxbc::PSV::SemanticKind::ViewPortArrayIndex:
     if (E.Rows != 1 || E.Cols != 1 ||
         (E.CompType != ElementType::U16 && E.CompType != ElementType::U32))
@@ -165,41 +192,20 @@ static Error diagnoseSemanticIndex(const SemanticSignatureElement &E) {
           "pixel targets require one row and an index within 0-7");
     break;
   case dxbc::PSV::SemanticKind::VertexID:
-    if (E.SemanticIndices.front() != 0)
-      return signatureError("SV_VertexID requires semantic index 0");
-    break;
   case dxbc::PSV::SemanticKind::Barycentrics:
-    if (E.SemanticIndices.front() != 0)
-      return signatureError("SV_Barycentrics requires semantic index 0");
-    break;
   case dxbc::PSV::SemanticKind::SampleIndex:
-    if (E.SemanticIndices.front() != 0)
-      return signatureError("SV_SampleIndex requires semantic index 0");
-    break;
   case dxbc::PSV::SemanticKind::PrimitiveID:
-    if (E.SemanticIndices.front() != 0)
-      return signatureError("SV_PrimitiveID requires semantic index 0");
-    break;
   case dxbc::PSV::SemanticKind::IsFrontFace:
-    if (E.SemanticIndices.front() != 0)
-      return signatureError("SV_IsFrontFace requires semantic index 0");
-    break;
   case dxbc::PSV::SemanticKind::Coverage:
-    if (E.SemanticIndices.front() != 0)
-      return signatureError("SV_Coverage requires semantic index 0");
-    break;
   case dxbc::PSV::SemanticKind::StencilRef:
-    if (E.SemanticIndices.front() != 0)
-      return signatureError("SV_StencilRef requires semantic index 0");
-    break;
+  case dxbc::PSV::SemanticKind::Depth:
+  case dxbc::PSV::SemanticKind::DepthLessEqual:
+  case dxbc::PSV::SemanticKind::DepthGreaterEqual:
   case dxbc::PSV::SemanticKind::ViewPortArrayIndex:
-    if (E.SemanticIndices.front() != 0)
-      return signatureError("SV_ViewportArrayIndex requires semantic index 0");
-    break;
   case dxbc::PSV::SemanticKind::RenderTargetArrayIndex:
     if (E.SemanticIndices.front() != 0)
-      return signatureError(
-          "SV_RenderTargetArrayIndex requires semantic index 0");
+      return signatureError(getContainerSemanticName(E) +
+                            " requires semantic index 0");
     break;
   default:
     break;
@@ -218,6 +224,31 @@ diagnoseSemanticShaderModel(const SemanticSignatureElement &E,
   default:
     break;
   }
+  return Error::success();
+}
+
+static Error diagnoseDepthOutputs(const EntrySignature &Sig) {
+  if (Sig.Stage != Triple::Pixel)
+    return Error::success();
+  if (llvm::count_if(Sig.Outputs,
+                     [](const auto &E) { return isDepth(E.SemanticKind); }) > 1)
+    return signatureError("pixel shaders allow only one depth output");
+  if (isSampleFrequency(Sig.Inputs) ||
+      llvm::none_of(Sig.Outputs, [](const auto &E) {
+        return E.SemanticKind == dxbc::PSV::SemanticKind::DepthLessEqual ||
+               E.SemanticKind == dxbc::PSV::SemanticKind::DepthGreaterEqual;
+      }))
+    return Error::success();
+  // Sample interpolation implies sample frequency, so only centroid remains.
+  using Mode = dxbc::PSV::InterpolationMode;
+  for (const auto &E : Sig.Inputs)
+    if (E.SemanticKind == dxbc::PSV::SemanticKind::Position &&
+        E.InterpMode != Mode::Undefined &&
+        E.InterpMode != Mode::LinearNoperspectiveCentroid)
+      return signatureError(
+          "SV_Position requires noperspective centroid or noperspective "
+          "sample interpolation with SV_DepthGreaterEqual or "
+          "SV_DepthLessEqual, unless the shader runs at sample frequency");
   return Error::success();
 }
 
@@ -521,6 +552,9 @@ analyzeModule(Module &M, const ModuleMetadataInfo &MMI) {
               Record->getOperand(2), Sig.Outputs, Info, Sig.Stage, IOType::Out,
               MMI.ShaderModelVersion, Sig.UseNative16Bit, Sig.OutputVectors))
         return AddContext(std::move(Err), "output");
+      if (Error Err = diagnoseDepthOutputs(Sig))
+        return signatureError("entry '" + F->getName() +
+                              "': " + toString(std::move(Err)));
       for (const Instruction &I : instructions(F))
         if (auto *II = dyn_cast<IntrinsicInst>(&I);
             II && isSignatureAccess(*II))
@@ -640,6 +674,12 @@ static dxbc::D3DSystemValue getSystemValue(dxbc::PSV::SemanticKind Kind) {
     return dxbc::D3DSystemValue::PrimitiveID;
   case KindTy::StencilRef:
     return dxbc::D3DSystemValue::StencilRef;
+  case KindTy::Depth:
+    return dxbc::D3DSystemValue::Depth;
+  case KindTy::DepthLessEqual:
+    return dxbc::D3DSystemValue::DepthLE;
+  case KindTy::DepthGreaterEqual:
+    return dxbc::D3DSystemValue::DepthGE;
   case KindTy::ViewPortArrayIndex:
     return dxbc::D3DSystemValue::ViewPortArrayIndex;
   case KindTy::Coverage:
@@ -684,6 +724,12 @@ static StringRef getContainerSemanticName(const SemanticSignatureElement &E) {
     return "SV_PrimitiveID";
   case Kind::StencilRef:
     return "SV_StencilRef";
+  case Kind::Depth:
+    return "SV_Depth";
+  case Kind::DepthLessEqual:
+    return "SV_DepthLessEqual";
+  case Kind::DepthGreaterEqual:
+    return "SV_DepthGreaterEqual";
   case Kind::ViewPortArrayIndex:
     return "SV_ViewportArrayIndex";
   case Kind::Coverage:
@@ -794,6 +840,9 @@ void EntrySignature::updatePSV(mcdxbc::PSVRuntimeInfo &PSV,
                      dxbc::PSV::InterpolationMode::LinearNoperspectiveSample ||
                  E.SemanticKind == dxbc::PSV::SemanticKind::SampleIndex;
         });
+  if (Stage == Triple::Pixel)
+    PSV.BaseData.StageInfo.PS.DepthOutput = llvm::any_of(
+        Outputs, [](const auto &E) { return isDepth(E.SemanticKind); });
 }
 
 SmallVector<uint32_t>
