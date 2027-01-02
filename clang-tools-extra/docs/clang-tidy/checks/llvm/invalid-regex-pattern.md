@@ -1,6 +1,7 @@
-# clang-tidy - llvm-invalid-regex-pattern
+```{title} clang-tidy - llvm-invalid-regex-pattern
+```
 
-## llvm-invalid-regex-pattern
+# llvm-invalid-regex-pattern
 
 Detects malformed regex patterns defined in a single string literal.
 It detects these string literals if they are defined in the regex constructor
