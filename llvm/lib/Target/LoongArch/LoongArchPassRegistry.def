@@ -28,6 +28,8 @@ MACHINE_FUNCTION_PASS("loongarch-avoid-sfb",
                       LoongArchAvoidStoreForwardingBlocksPass())
 MACHINE_FUNCTION_PASS("loongarch-dead-register-definitions",
                       LoongArchDeadRegisterDefinitionsPass())
+MACHINE_FUNCTION_PASS("loongarch-eliminate-shamt-mask",
+                      LoongArchEliminateShamtMaskPass())
 MACHINE_FUNCTION_PASS("loongarch-expand-atomic-pseudo",
                       LoongArchExpandAtomicPseudoPass())
 MACHINE_FUNCTION_PASS("loongarch-expand-pseudo", LoongArchExpandPseudoPass())

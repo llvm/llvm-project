@@ -50,6 +50,7 @@ LLVMInitializeLoongArchTarget() {
   initializeLoongArchLateBranchOptLegacyPass(*PR);
   initializeLoongArchFoldMemOffsetLegacyPass(*PR);
   initializeLoongArchPostRAFoldLoadOffsetLegacyPass(*PR);
+  initializeLoongArchEliminateShamtMaskLegacyPass(*PR);
 }
 
 static Reloc::Model getEffectiveRelocModel(const Triple &TT,
@@ -231,6 +232,7 @@ void LoongArchPassConfig::addPreEmitPass2() {
 
 void LoongArchPassConfig::addMachineSSAOptimization() {
   addPass(createLoongArchFoldMemOffsetLegacyPass());
+  addPass(createLoongArchEliminateShamtMaskLegacyPass());
 
   TargetPassConfig::addMachineSSAOptimization();
 

@@ -107,6 +107,7 @@
 ; LAXX-NEXT:       LoongArch DAG->DAG Pattern Instruction Selection
 ; LAXX-NEXT:       Finalize ISel and expand pseudo-instructions
 ; LAXX-NEXT:       LoongArch Fold Memory Offset Pass
+; LAXX-NEXT:       LoongArch Eliminate Shift Amount Mask
 ; LAXX-NEXT:       Lazy Machine Block Frequency Analysis
 ; LAXX-NEXT:       Early Tail Duplication
 ; LAXX-NEXT:       Optimize machine instruction PHIs

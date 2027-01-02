@@ -180,6 +180,19 @@ public:
 
 FunctionPass *createLoongArchPostRAFoldLoadOffsetLegacyPass();
 
+class LoongArchEliminateShamtMaskPass
+    : public OptionalPassInfoMixin<LoongArchEliminateShamtMaskPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
+};
+
+FunctionPass *createLoongArchEliminateShamtMaskLegacyPass();
+
 void initializeLoongArchAsmPrinterPass(PassRegistry &);
 void initializeLoongArchAvoidSFBLegacyPass(PassRegistry &);
 void initializeLoongArchDAGToDAGISelLegacyPass(PassRegistry &);
@@ -193,6 +206,7 @@ void initializeLoongArchPreRAExpandPseudoLegacyPass(PassRegistry &);
 void initializeLoongArchExpandPseudoLegacyPass(PassRegistry &);
 void initializeLoongArchLateBranchOptLegacyPass(PassRegistry &);
 void initializeLoongArchPostRAFoldLoadOffsetLegacyPass(PassRegistry &);
+void initializeLoongArchEliminateShamtMaskLegacyPass(PassRegistry &);
 } // end namespace llvm
 
 #endif // LLVM_LIB_TARGET_LOONGARCH_LOONGARCH_H

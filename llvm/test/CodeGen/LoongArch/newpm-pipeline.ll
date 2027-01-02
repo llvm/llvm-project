@@ -98,6 +98,7 @@
 ; O2-NEXT:     loongarch-isel
 ; O2-NEXT:     finalize-isel
 ; O2-NEXT:     loongarch-fold-mem-offset
+; O2-NEXT:     loongarch-eliminate-shamt-mask
 ; O2-NEXT:     early-tailduplication
 ; O2-NEXT:     opt-phis
 ; O2-NEXT:     stack-coloring

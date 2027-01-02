@@ -26,6 +26,7 @@ add_llvm_target(LoongArchCodeGen
   LoongArchAvoidStoreForwardingBlocks.cpp
   LoongArchCodeGenPassBuilder.cpp
   LoongArchDeadRegisterDefinitions.cpp
+  LoongArchEliminateShamtMask.cpp
   LoongArchExpandAtomicPseudoInsts.cpp
   LoongArchExpandPseudoInsts.cpp
   LoongArchFoldMemOffset.cpp

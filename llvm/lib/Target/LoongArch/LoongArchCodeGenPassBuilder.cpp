@@ -87,6 +87,7 @@ Error LoongArchCodeGenPassBuilder::addInstSelector(PassManagerWrapper &PMW) {
 void LoongArchCodeGenPassBuilder::addMachineSSAOptimization(
     PassManagerWrapper &PMW) {
   addMachineFunctionPass(LoongArchFoldMemOffsetPass(), PMW);
+  addMachineFunctionPass(LoongArchEliminateShamtMaskPass(), PMW);
 
   Base::addMachineSSAOptimization(PMW);
 
