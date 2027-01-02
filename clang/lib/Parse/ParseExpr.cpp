@@ -1743,6 +1743,21 @@ Parser::ParsePostfixExpressionSuffix(ExprResult LHS) {
       bool HasError = false;
       PreferredType.enterSubscript(Actions, Tok.getLocation(), LHS.get());
 
+      auto RunSignatureHelp = [&]() -> QualType {
+        QualType PreferredType =
+            Actions.CodeCompletion().ProduceSubscriptSignatureHelp(
+                LHS.get(), ArgExprs, Loc);
+        CalledSignatureHelp = true;
+        // Preserve the integral preferred type for built-in subscripts and
+        // for classes without a usable operator[].
+        return PreferredType.isNull() ? Actions.getASTContext().IntTy
+                                      : PreferredType;
+      };
+      auto SetPreferredType = [&] {
+        PreferredType.enterFunctionArgument(Tok.getLocation(),
+                                            RunSignatureHelp);
+      };
+
       // We try to parse a list of indexes in all language mode first
       // and, in we find 0 or one index, we try to parse an OpenMP/OpenACC array
       // section. This allow us to support C++23 multi dimensional subscript and
@@ -1751,11 +1766,20 @@ Parser::ParsePostfixExpressionSuffix(ExprResult LHS) {
           Tok.isNot(tok::colon)) {
         if (!getLangOpts().CPlusPlus23) {
           ExprResult Idx;
+          SetPreferredType();
           if (getLangOpts().CPlusPlus11 && Tok.is(tok::l_brace)) {
             Diag(Tok, diag::compat_cxx11_generalized_initializer_lists);
             Idx = ParseBraceInitializer();
           } else {
             Idx = ParseExpression(); // May be a comma expression
+          }
+          if (Tok.is(tok::code_completion)) {
+            // We parsed a full expression; fail and propagate the error, as
+            // the caller might have signature help to report.
+            cutOffParsing();
+            if (!LHS.isInvalid() && !CalledSignatureHelp)
+              RunSignatureHelp();
+            return ExprError();
           }
           if (Idx.isInvalid()) {
             HasError = true;
@@ -1763,9 +1787,14 @@ Parser::ParsePostfixExpressionSuffix(ExprResult LHS) {
             ArgExprs.push_back(Idx.get());
           }
         } else if (Tok.isNot(tok::r_square)) {
-          if (ParseExpressionList(ArgExprs)) {
+          if (ParseExpressionList(ArgExprs, SetPreferredType)) {
             HasError = true;
           }
+        }
+        if (PP.isCodeCompletionReached()) {
+          if (!LHS.isInvalid() && !CalledSignatureHelp)
+            RunSignatureHelp();
+          return ExprError();
         }
       }
 
