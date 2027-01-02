@@ -16,6 +16,7 @@
 namespace llvm {
 
 class BasicBlock;
+class BlockFrequencyInfo;
 class CondBrInst;
 class DominatorTree;
 class IntegerType;
@@ -197,6 +198,7 @@ private:
   ScalarEvolution &SE;
   DominatorTree &DT;
   LoopInfo &LI;
+  BlockFrequencyInfo *BFI;
   function_ref<void(Loop *, bool)> LPMAddNewLoop;
 
   // Information about the original loop we started out with.
@@ -221,7 +223,8 @@ public:
   LLVM_ABI LoopConstrainer(Loop &L, LoopInfo &LI,
                            function_ref<void(Loop *, bool)> LPMAddNewLoop,
                            const LoopStructure &LS, ScalarEvolution &SE,
-                           DominatorTree &DT, Type *T, SubRanges SR);
+                           DominatorTree &DT, Type *T, SubRanges SR,
+                           BlockFrequencyInfo *BFI = nullptr);
 
   // Entry point for the algorithm.  Returns true on success.
   LLVM_ABI bool run();

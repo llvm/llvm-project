@@ -1,4 +1,5 @@
 #include "llvm/Transforms/Utils/LoopConstrainer.h"
+#include "llvm/Analysis/BlockFrequencyInfo.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/ScalarEvolution.h"
 #include "llvm/Analysis/ScalarEvolutionExpressions.h"
@@ -457,13 +458,36 @@ static void DisableAllLoopOptsOnLoop(Loop &L) {
   L.setLoopID(NewLoopID);
 }
 
+static void updateDomTreeForClonedLoop(DominatorTree &DT,
+                                       const Loop &OriginalLoop,
+                                       const ValueToValueMapTy &VMap,
+                                       BasicBlock *ClonedHeader,
+                                       BasicBlock *ClonedHeaderIDom) {
+  DT.addNewBlock(ClonedHeader, ClonedHeaderIDom);
+  SmallVector<DomTreeNode *, 16> Worklist;
+  Worklist.push_back(DT.getNode(OriginalLoop.getHeader()));
+  while (!Worklist.empty()) {
+    DomTreeNode *OrigNode = Worklist.pop_back_val();
+    BasicBlock *ClonedParent =
+        cast<BasicBlock>(VMap.lookup(OrigNode->getBlock()));
+    for (DomTreeNode *Child : OrigNode->children()) {
+      BasicBlock *ChildBB = Child->getBlock();
+      if (!OriginalLoop.contains(ChildBB))
+        continue;
+      DT.addNewBlock(cast<BasicBlock>(VMap.lookup(ChildBB)), ClonedParent);
+      Worklist.push_back(Child);
+    }
+  }
+}
+
 LoopConstrainer::LoopConstrainer(Loop &L, LoopInfo &LI,
                                  function_ref<void(Loop *, bool)> LPMAddNewLoop,
                                  const LoopStructure &LS, ScalarEvolution &SE,
-                                 DominatorTree &DT, Type *T, SubRanges SR)
+                                 DominatorTree &DT, Type *T, SubRanges SR,
+                                 BlockFrequencyInfo *BFI)
     : F(*L.getHeader()->getParent()), Ctx(L.getHeader()->getContext()), SE(SE),
-      DT(DT), LI(LI), LPMAddNewLoop(LPMAddNewLoop), OriginalLoop(L), RangeTy(T),
-      MainLoopStructure(LS), SR(SR) {}
+      DT(DT), LI(LI), BFI(BFI), LPMAddNewLoop(LPMAddNewLoop), OriginalLoop(L),
+      RangeTy(T), MainLoopStructure(LS), SR(SR) {}
 
 void LoopConstrainer::cloneLoop(LoopConstrainer::ClonedLoop &Result,
                                 const char *Tag) const {
@@ -471,6 +495,8 @@ void LoopConstrainer::cloneLoop(LoopConstrainer::ClonedLoop &Result,
     BasicBlock *Clone = CloneBasicBlock(BB, Result.Map, Twine(".") + Tag, &F);
     Result.Blocks.push_back(Clone);
     Result.Map[BB] = Clone;
+    if (BFI)
+      BFI->setBlockFreq(Clone, BFI->getBlockFreq(BB));
   }
 
   auto GetClonedValue = [&Result](Value *V) {
@@ -854,9 +880,42 @@ bool LoopConstrainer::run() {
   auto NewBlocksEnd =
       std::remove(std::begin(NewBlocks), std::end(NewBlocks), nullptr);
 
-  addToParentLoopIfNeeded(ArrayRef(std::begin(NewBlocks), NewBlocksEnd));
+  ArrayRef<BasicBlock *> AddedBlocks(std::begin(NewBlocks), NewBlocksEnd);
+  addToParentLoopIfNeeded(AddedBlocks);
 
-  DT.recalculate(F);
+  if (NeedsPreLoop || NeedsPostLoop) {
+    // Any external block previously dominated by a block inside OriginalLoop is
+    // now also reachable from the cloned pre/post loop via OriginalPreheader,
+    // so OriginalPreheader becomes its immediate dominator.
+    SmallVector<DomTreeNode *, 8> ExternalChildren;
+    for (BasicBlock *BB : OriginalLoop.getBlocks())
+      for (DomTreeNode *Child : DT.getNode(BB)->children())
+        if (!OriginalLoop.contains(Child->getBlock()))
+          ExternalChildren.push_back(Child);
+    DomTreeNode *OrigPHNode = DT.getNode(OriginalPreheader);
+    for (DomTreeNode *Child : ExternalChildren)
+      DT.changeImmediateDominator(Child, OrigPHNode);
+
+    if (NeedsPreLoop) {
+      updateDomTreeForClonedLoop(DT, OriginalLoop, PreLoop.Map,
+                                 PreLoop.Structure.Header, OriginalPreheader);
+      DT.addNewBlock(PreLoopRRI.ExitSelector, PreLoop.Structure.Latch);
+      DT.addNewBlock(PreLoopRRI.PseudoExit, OriginalPreheader);
+      DT.addNewBlock(MainLoopPreheader, PreLoopRRI.PseudoExit);
+      DT.changeImmediateDominator(MainLoopStructure.Header, MainLoopPreheader);
+    }
+
+    if (NeedsPostLoop) {
+      DT.addNewBlock(PostLoopRRI.ExitSelector, MainLoopStructure.Latch);
+      DT.addNewBlock(PostLoopRRI.PseudoExit, MainLoopPreheader);
+      DT.addNewBlock(PostLoopPreheader, PostLoopRRI.PseudoExit);
+      updateDomTreeForClonedLoop(DT, OriginalLoop, PostLoop.Map,
+                                 PostLoop.Structure.Header, PostLoopPreheader);
+    }
+  }
+#ifdef EXPENSIVE_CHECKS
+  assert(DT.verify(DominatorTree::VerificationLevel::Fast));
+#endif
 
   // We need to first add all the pre and post loop blocks into the loop
   // structures (as part of createClonedLoopStructure), and then update the
@@ -889,6 +948,16 @@ bool LoopConstrainer::run() {
   if (PostL)
     CanonicalizeLoop(PostL, false);
   CanonicalizeLoop(&OriginalLoop, true);
+
+  if (BFI) {
+    BlockFrequency OrigPHFreq = BFI->getBlockFreq(OriginalPreheader);
+    for (BasicBlock *BB : AddedBlocks)
+      BFI->setBlockFreq(BB, OrigPHFreq);
+    for (Loop *L : {PreL, PostL, &OriginalLoop})
+      if (L)
+        if (BasicBlock *PH = L->getLoopPreheader())
+          BFI->setBlockFreq(PH, OrigPHFreq);
+  }
 
   /// At this point:
   /// - We've broken a "main loop" out of the loop in a way that the "main loop"

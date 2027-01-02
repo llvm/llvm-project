@@ -182,17 +182,22 @@ public:
 
 class InductiveRangeCheckElimination {
   const ScalarOptions &Opts;
+  Function &F;
+  FunctionAnalysisManager &AM;
   ScalarEvolution &SE;
   BranchProbabilityInfo *BPI;
   DominatorTree &DT;
   LoopInfo &LI;
+  BlockFrequencyInfo *BFI = nullptr;
 
-  using GetBFIFunc = llvm::function_ref<llvm::BlockFrequencyInfo &()>;
-  GetBFIFunc GetBFI;
+  BlockFrequencyInfo &getBFI() {
+    if (!BFI)
+      BFI = &AM.getResult<BlockFrequencyAnalysis>(F);
+    return *BFI;
+  }
 
-  // Returns the estimated number of iterations based on block frequency info if
-  // available, or on branch probability info. Nullopt is returned if the number
-  // of iterations cannot be estimated.
+  // Returns the estimated number of iterations based on block frequency info.
+  // Nullopt is returned if the number of iterations cannot be estimated.
   std::optional<uint64_t> estimatedTripCount(const Loop &L);
 
   bool parseRangeCheckICmp(Loop *L, ICmpInst *ICI, const SCEVAddRecExpr *&Index,
@@ -216,10 +221,12 @@ class InductiveRangeCheckElimination {
       SmallVectorImpl<InductiveRangeCheck> &Checks, bool &Changed);
 
 public:
-  InductiveRangeCheckElimination(const ScalarOptions &Opts, ScalarEvolution &SE,
+  InductiveRangeCheckElimination(const ScalarOptions &Opts, Function &F,
+                                 FunctionAnalysisManager &AM,
+                                 ScalarEvolution &SE,
                                  BranchProbabilityInfo *BPI, DominatorTree &DT,
-                                 LoopInfo &LI, GetBFIFunc GetBFI = nullptr)
-      : Opts(Opts), SE(SE), BPI(BPI), DT(DT), LI(LI), GetBFI(GetBFI) {}
+                                 LoopInfo &LI)
+      : Opts(Opts), F(F), AM(AM), SE(SE), BPI(BPI), DT(DT), LI(LI) {}
 
   bool run(Loop *L, function_ref<void(Loop *, bool)> LPMAddNewLoop);
 };
@@ -871,12 +878,7 @@ PreservedAnalyses IRCEPass::run(Function &F, FunctionAnalysisManager &AM) {
   auto &SE = AM.getResult<ScalarEvolutionAnalysis>(F);
   auto &BPI = AM.getResult<BranchProbabilityAnalysis>(F);
 
-  // Get BFI analysis result on demand. Please note that modification of
-  // CFG invalidates this analysis and we should handle it.
-  auto getBFI = [&F, &AM ]()->BlockFrequencyInfo & {
-    return AM.getResult<BlockFrequencyAnalysis>(F);
-  };
-  InductiveRangeCheckElimination IRCE(Opts, SE, &BPI, DT, LI, {getBFI});
+  InductiveRangeCheckElimination IRCE(Opts, F, AM, SE, &BPI, DT, LI);
 
   bool Changed = false;
   {
@@ -905,15 +907,7 @@ PreservedAnalyses IRCEPass::run(Function &F, FunctionAnalysisManager &AM) {
 
   while (!Worklist.empty()) {
     Loop *L = Worklist.pop_back_val();
-    if (IRCE.run(L, LPMAddNewLoop)) {
-      Changed = true;
-      if (!Opts.irce_skip_profitability_checks) {
-        PreservedAnalyses PA = PreservedAnalyses::all();
-        PA.abandon<CycleAnalysis>();
-        PA.abandon<BlockFrequencyAnalysis>();
-        AM.invalidate(F, PA);
-      }
-    }
+    Changed |= IRCE.run(L, LPMAddNewLoop);
   }
 
   if (!Changed)
@@ -923,32 +917,12 @@ PreservedAnalyses IRCEPass::run(Function &F, FunctionAnalysisManager &AM) {
 
 std::optional<uint64_t>
 InductiveRangeCheckElimination::estimatedTripCount(const Loop &L) {
-  if (GetBFI) {
-    BlockFrequencyInfo &BFI = GetBFI();
-    uint64_t hFreq = BFI.getBlockFreq(L.getHeader()).getFrequency();
-    uint64_t phFreq = BFI.getBlockFreq(L.getLoopPreheader()).getFrequency();
-    if (phFreq == 0 || hFreq == 0)
-      return std::nullopt;
-    return {hFreq / phFreq};
-  }
-
-  if (!BPI)
+  BlockFrequencyInfo &CurBFI = getBFI();
+  uint64_t hFreq = CurBFI.getBlockFreq(L.getHeader()).getFrequency();
+  uint64_t phFreq = CurBFI.getBlockFreq(L.getLoopPreheader()).getFrequency();
+  if (phFreq == 0 || hFreq == 0)
     return std::nullopt;
-
-  auto *Latch = L.getLoopLatch();
-  if (!Latch)
-    return std::nullopt;
-  auto *LatchBr = dyn_cast<CondBrInst>(Latch->getTerminator());
-  if (!LatchBr)
-    return std::nullopt;
-
-  auto LatchBrExitIdx = LatchBr->getSuccessor(0) == L.getHeader() ? 1 : 0;
-  BranchProbability ExitProbability =
-      BPI->getEdgeProbability(Latch, LatchBrExitIdx);
-  if (ExitProbability.isUnknown() || ExitProbability.isZero())
-    return std::nullopt;
-
-  return {ExitProbability.scaleByInverse(1)};
+  return {hFreq / phFreq};
 }
 
 bool InductiveRangeCheckElimination::run(
@@ -964,13 +938,16 @@ bool InductiveRangeCheckElimination::run(
     return false;
   }
 
-  auto EstimatedTripCount = estimatedTripCount(*L);
-  if (!Opts.irce_skip_profitability_checks && EstimatedTripCount &&
-      *EstimatedTripCount < Opts.irce_min_eliminated_checks) {
-    LLVM_DEBUG(dbgs() << "irce: could not prove profitability: "
-                      << "the estimated number of iterations is "
-                      << *EstimatedTripCount << "\n");
-    return false;
+  std::optional<uint64_t> EstimatedTripCount;
+  if (!Opts.irce_skip_profitability_checks) {
+    EstimatedTripCount = estimatedTripCount(*L);
+    if (EstimatedTripCount &&
+        *EstimatedTripCount < Opts.irce_min_eliminated_checks) {
+      LLVM_DEBUG(dbgs() << "irce: could not prove profitability: "
+                        << "the estimated number of iterations is "
+                        << *EstimatedTripCount << "\n");
+      return false;
+    }
   }
 
   LLVMContext &Context = Preheader->getContext();
@@ -1049,7 +1026,7 @@ bool InductiveRangeCheckElimination::run(
   }
 
   LoopConstrainer LC(*L, LI, LPMAddNewLoop, LS, SE, DT,
-                     SafeIterRange->getBegin()->getType(), *MaybeSR);
+                     SafeIterRange->getBegin()->getType(), *MaybeSR, BFI);
 
   if (LC.run()) {
     LoopStructureExpanderCleaner.markResultUsed();
