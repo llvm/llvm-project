@@ -9958,6 +9958,11 @@ SDValue TargetLowering::expandCONVERT_TO_ARBITRARY_FP(SDNode *Node,
   const unsigned SrcPrecision = APFloat::semanticsPrecision(SrcSem);
   const unsigned SrcMant = SrcPrecision - 1;
   const uint64_t SrcMantMask = (1ULL << SrcMant) - 1;
+  const uint64_t SrcExpMask = (1ULL << (SrcBits - SrcPrecision)) - 1;
+  const int SrcBias = 1 - APFloat::semanticsMinExponent(SrcSem);
+  assert(
+      (SrcBias == DstBias || SrcBias - DstBias > static_cast<int>(DstMant)) &&
+      "source denormals must map directly or round as zero");
 
   // Work in the source integer type. Match the destination shape so the
   // expansion stays vector when ResVT is a vector.
@@ -9983,26 +9988,16 @@ SDValue TargetLowering::expandCONVERT_TO_ARBITRARY_FP(SDNode *Node,
   SDValue AbsVal = DAG.getNode(ISD::FABS, dl, SrcVT, FloatVal);
   SDValue IsNaN = DAG.getSetCC(dl, FPSetCCVT, FloatVal, FPZero, ISD::SETUO);
   SDValue IsInf = DAG.getSetCC(dl, FPSetCCVT, AbsVal, FPInf, ISD::SETOEQ);
-  SDValue IsZero = DAG.getSetCC(dl, FPSetCCVT, FloatVal, FPZero, ISD::SETOEQ);
 
-  // Split into a normalized fraction and unbiased exponent. FFREXP normalizes
-  // source denormals automatically. The result is unspecified for Inf/NaN, but
-  // those inputs are detected above and override the final result.
-  EVT FrexpExpScalarVT =
-      getValueType(DAG.getDataLayout(), Type::getInt32Ty(*DAG.getContext()));
-  EVT FrexpExpVT = SrcVT.changeElementType(*DAG.getContext(), FrexpExpScalarVT);
-  SDValue Frexp =
-      DAG.getNode(ISD::FFREXP, dl, DAG.getVTList(SrcVT, FrexpExpVT), FloatVal);
-  SDValue FrexpFrac = Frexp.getValue(0);
-  SDValue FrexpExp = Frexp.getValue(1);
-
-  SDValue FrexpFracInt = DAG.getNode(ISD::BITCAST, dl, IntVT, FrexpFrac);
-  SDValue EffSrcMant = DAG.getNode(ISD::AND, dl, IntVT, FrexpFracInt,
-                                   DAG.getConstant(SrcMantMask, dl, IntVT));
-
-  SDValue FrexpExpExt = DAG.getSExtOrTrunc(FrexpExp, dl, IntVT);
-  SDValue NewExp = DAG.getNode(ISD::ADD, dl, IntVT, FrexpExpExt,
-                               DAG.getConstant(DstBias - 1, dl, IntVT));
+  // Use integer operations to not depend on the denormal mode.
+  SDValue MantMask = DAG.getConstant(SrcMantMask, dl, IntVT);
+  SDValue EffSrcMant = DAG.getNode(ISD::AND, dl, IntVT, Src, MantMask);
+  SDValue ExpShift = DAG.getShiftAmountConstant(SrcMant, IntVT, dl);
+  SDValue ShiftedExp = DAG.getNode(ISD::SRL, dl, IntVT, Src, ExpShift);
+  SDValue ExpMask = DAG.getConstant(SrcExpMask, dl, IntVT);
+  SDValue SrcExp = DAG.getNode(ISD::AND, dl, IntVT, ShiftedExp, ExpMask);
+  SDValue BiasDiff = DAG.getSignedConstant(DstBias - SrcBias, dl, IntVT);
+  SDValue NewExp = DAG.getNode(ISD::ADD, dl, IntVT, SrcExp, BiasDiff);
 
   // Compute rounding increment given the round bit, sticky bits, and LSB
   // of the truncated mantissa.
@@ -10116,15 +10111,20 @@ SDValue TargetLowering::expandCONVERT_TO_ARBITRARY_FP(SDNode *Node,
   SDValue ExpIsNeg = DAG.getSetCC(dl, SetCCVT, AdjExp,
                                   DAG.getConstant(1, dl, IntVT), ISD::SETLT);
 
+  // With equal biases the normal result is already right for denormals.
   SDValue DenormResult;
-  {
+  if (SrcBias != DstBias) {
     // denorm_shift = 1 - NewExp.
     SDValue DenormShift = DAG.getNode(ISD::SUB, dl, IntVT, One, NewExp);
 
     // full_src_mant = (1 << SrcMant) | EffSrcMant.
-    SDValue ImplicitOne =
-        DAG.getNode(ISD::SHL, dl, IntVT, One,
-                    DAG.getShiftAmountConstant(SrcMant, IntVT, dl));
+    SDValue ImplicitOne = DAG.getConstant(1ULL << SrcMant, dl, IntVT);
+    // Only directed rounding could round zero up because of the implicit bit.
+    if (RoundMode == RoundingMode::TowardPositive ||
+        RoundMode == RoundingMode::TowardNegative) {
+      SDValue IsSrcDenorm = DAG.getSetCC(dl, SetCCVT, SrcExp, Zero, ISD::SETEQ);
+      ImplicitOne = DAG.getSelect(dl, IntVT, IsSrcDenorm, Zero, ImplicitOne);
+    }
     SDValue FullSrcMant =
         DAG.getNode(ISD::OR, dl, IntVT, EffSrcMant, ImplicitOne);
 
@@ -10280,25 +10280,21 @@ SDValue TargetLowering::expandCONVERT_TO_ARBITRARY_FP(SDNode *Node,
     InfResult = DAG.getPOISON(IntVT);
   }
 
-  SDValue ZeroResult = SignShifted;
-
-  // Final selection in an order: NaN takes priority, then Inf, then Zero.
-  SDValue FiniteResult =
-      DAG.getSelect(dl, IntVT, ExpIsNeg, DenormResult, NormResult);
+  // Final selection in an order: NaN takes priority, then Inf.
+  SDValue FiniteResult = NormResult;
+  if (DenormResult)
+    FiniteResult = DAG.getSelect(dl, IntVT, ExpIsNeg, DenormResult, NormResult);
   FiniteResult =
       DAG.getSelect(dl, IntVT, IsOverflow, OverflowResult, FiniteResult);
 
   SDValue Result = FiniteResult;
-  Result = DAG.getSelect(dl, IntVT, IsZero, ZeroResult, Result);
   Result = DAG.getSelect(dl, IntVT, IsInf, InfResult, Result);
 
   // Negative values are unrepresentable in an unsigned format: clamp to zero
-  // when saturating, poison otherwise so no select is needed. -0.0 is handled
-  // by IsZero above. Run before the NaN case so a negative NaN still yields
-  // NaN.
+  // when saturating, poison otherwise so no select is needed. Run before the
+  // NaN case so a negative NaN still yields NaN.
   if (!DstHasSign && Saturate) {
-    SDValue IsNegative =
-        DAG.getSetCC(dl, FPSetCCVT, FloatVal, FPZero, ISD::SETOLT);
+    SDValue IsNegative = DAG.getSetCC(dl, SetCCVT, SignBit, Zero, ISD::SETNE);
     Result = DAG.getSelect(dl, IntVT, IsNegative, Zero, Result);
   }
 

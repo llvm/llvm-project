@@ -114,47 +114,84 @@ define i8 @to_e5m3fnu_dynamic(float %x) {
 ; CHECK-LABEL: to_e5m3fnu_dynamic:
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; CHECK-NEXT:    v_frexp_exp_i32_f32_e32 v1, v0
-; CHECK-NEXT:    v_frexp_mant_f32_e32 v3, v0
+; CHECK-NEXT:    v_bfe_u32 v1, v0, 23, 8
 ; CHECK-NEXT:    s_mov_b32 s4, 0x7fffff
-; CHECK-NEXT:    v_sub_nc_u32_e32 v2, 7, v1
-; CHECK-NEXT:    v_and_or_b32 v4, v3, s4, 0x800000
-; CHECK-NEXT:    v_and_b32_e32 v8, 0x7ffff, v3
-; CHECK-NEXT:    v_bfe_u32 v9, v3, 20, 3
-; CHECK-NEXT:    v_lshrrev_b32_e32 v3, 19, v3
+; CHECK-NEXT:    v_and_b32_e32 v7, 0x7ffff, v0
+; CHECK-NEXT:    v_and_or_b32 v3, v0, s4, 0x800000
+; CHECK-NEXT:    v_bfe_u32 v8, v0, 20, 3
+; CHECK-NEXT:    v_sub_nc_u32_e32 v2, 0x85, v1
 ; CHECK-NEXT:    v_min_u32_e32 v2, 31, v2
-; CHECK-NEXT:    v_sub_nc_u32_e64 v5, v2, 1 clamp
-; CHECK-NEXT:    v_lshrrev_b32_e32 v7, v2, v4
-; CHECK-NEXT:    v_bfe_u32 v6, v4, 0, v5
-; CHECK-NEXT:    v_lshrrev_b32_e32 v4, v5, v4
-; CHECK-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v6
-; CHECK-NEXT:    v_cndmask_b32_e64 v6, 0, 1, vcc_lo
-; CHECK-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v8
-; CHECK-NEXT:    v_and_or_b32 v5, v7, 1, v6
-; CHECK-NEXT:    v_cndmask_b32_e64 v6, 0, 1, vcc_lo
+; CHECK-NEXT:    v_sub_nc_u32_e64 v4, v2, 1 clamp
+; CHECK-NEXT:    v_lshrrev_b32_e32 v6, v2, v3
+; CHECK-NEXT:    v_bfe_u32 v5, v3, 0, v4
+; CHECK-NEXT:    v_lshrrev_b32_e32 v3, v4, v3
+; CHECK-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v5
+; CHECK-NEXT:    v_cndmask_b32_e64 v5, 0, 1, vcc_lo
+; CHECK-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v7
+; CHECK-NEXT:    v_and_or_b32 v4, v6, 1, v5
+; CHECK-NEXT:    v_cndmask_b32_e64 v5, 0, 1, vcc_lo
 ; CHECK-NEXT:    v_cmp_ne_u32_e32 vcc_lo, 0, v2
-; CHECK-NEXT:    v_and_b32_e32 v4, v4, v5
-; CHECK-NEXT:    v_and_or_b32 v5, v9, 1, v6
-; CHECK-NEXT:    v_cndmask_b32_e32 v2, 0, v4, vcc_lo
-; CHECK-NEXT:    v_and_b32_e32 v3, v3, v5
-; CHECK-NEXT:    v_add_nc_u32_e32 v2, v7, v2
-; CHECK-NEXT:    v_add_nc_u32_e32 v3, v9, v3
+; CHECK-NEXT:    v_and_b32_e32 v3, v3, v4
+; CHECK-NEXT:    v_lshrrev_b32_e32 v4, 19, v0
+; CHECK-NEXT:    v_and_or_b32 v5, v8, 1, v5
+; CHECK-NEXT:    v_cndmask_b32_e32 v2, 0, v3, vcc_lo
+; CHECK-NEXT:    v_and_b32_e32 v3, v4, v5
+; CHECK-NEXT:    v_add_nc_u32_e32 v2, v6, v2
+; CHECK-NEXT:    v_add_nc_u32_e32 v3, v8, v3
 ; CHECK-NEXT:    v_cmp_lt_i32_e32 vcc_lo, 7, v2
 ; CHECK-NEXT:    v_cmp_lt_i32_e64 s4, 7, v3
 ; CHECK-NEXT:    v_cndmask_b32_e64 v2, v2, 0, vcc_lo
-; CHECK-NEXT:    v_cndmask_b32_e64 v3, v3, 0, s4
 ; CHECK-NEXT:    v_cndmask_b32_e64 v4, 0, 8, vcc_lo
-; CHECK-NEXT:    v_add_co_ci_u32_e64 v1, null, 14, v1, s4
+; CHECK-NEXT:    v_cndmask_b32_e64 v3, v3, 0, s4
+; CHECK-NEXT:    v_add_co_ci_u32_e64 v1, null, 0xffffff90, v1, s4
 ; CHECK-NEXT:    v_or_b32_e32 v2, v4, v2
 ; CHECK-NEXT:    v_lshl_or_b32 v3, v1, 3, v3
 ; CHECK-NEXT:    v_cmp_gt_i32_e32 vcc_lo, 1, v1
 ; CHECK-NEXT:    v_cndmask_b32_e32 v1, v3, v2, vcc_lo
-; CHECK-NEXT:    v_cmp_neq_f32_e32 vcc_lo, 0, v0
-; CHECK-NEXT:    v_cndmask_b32_e32 v1, 0, v1, vcc_lo
 ; CHECK-NEXT:    v_cmp_o_f32_e32 vcc_lo, v0, v0
 ; CHECK-NEXT:    v_cndmask_b32_e32 v0, 0xff, v1, vcc_lo
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %r = call i8 @llvm.convert.to.arbitrary.fp.i8.f32(float %x, metadata !"Float8E5M3FNU", metadata !"round.tonearest", i1 false)
+  ret i8 %r
+}
+
+; Negative denormals are clamped to zero.
+define i8 @to_e5m3fnu_from_f16_saturate_daz(half %x) denormal_fpenv(preservesign) {
+; CHECK-LABEL: to_e5m3fnu_from_f16_saturate_daz:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CHECK-NEXT:    v_and_b32_e32 v2, 63, v0
+; CHECK-NEXT:    v_lshrrev_b16 v1, 7, v0
+; CHECK-NEXT:    v_lshrrev_b16 v4, 6, v0
+; CHECK-NEXT:    v_cmp_class_f16_e64 s6, v0, 0x204
+; CHECK-NEXT:    v_cmp_ne_u16_e32 vcc_lo, 0, v2
+; CHECK-NEXT:    v_and_b32_e32 v3, 1, v1
+; CHECK-NEXT:    v_and_b32_e32 v1, 7, v1
+; CHECK-NEXT:    v_cndmask_b32_e64 v2, 0, 1, vcc_lo
+; CHECK-NEXT:    v_or_b32_e32 v2, v2, v3
+; CHECK-NEXT:    v_and_b32_e32 v2, v4, v2
+; CHECK-NEXT:    v_add_nc_u16 v1, v1, v2
+; CHECK-NEXT:    v_bfe_u32 v2, v0, 10, 5
+; CHECK-NEXT:    v_cmp_lt_i16_e32 vcc_lo, 7, v1
+; CHECK-NEXT:    v_cndmask_b32_e64 v3, 0, 1, vcc_lo
+; CHECK-NEXT:    v_cndmask_b32_e64 v1, v1, 0, vcc_lo
+; CHECK-NEXT:    v_add_nc_u16 v2, v2, v3
+; CHECK-NEXT:    v_cmp_lt_i16_e32 vcc_lo, 6, v1
+; CHECK-NEXT:    v_cmp_eq_u16_e64 s4, 31, v2
+; CHECK-NEXT:    v_lshlrev_b16 v3, 3, v2
+; CHECK-NEXT:    v_cmp_lt_i16_e64 s5, 31, v2
+; CHECK-NEXT:    v_lshrrev_b16 v2, 15, v0
+; CHECK-NEXT:    s_and_b32 s4, s4, vcc_lo
+; CHECK-NEXT:    v_or_b32_e32 v1, v3, v1
+; CHECK-NEXT:    s_or_b32 s4, s5, s4
+; CHECK-NEXT:    v_cmp_eq_u16_e32 vcc_lo, 0, v2
+; CHECK-NEXT:    s_or_b32 s4, s6, s4
+; CHECK-NEXT:    v_cndmask_b32_e64 v1, v1, 0xfe, s4
+; CHECK-NEXT:    v_cndmask_b32_e32 v1, 0, v1, vcc_lo
+; CHECK-NEXT:    v_cmp_o_f16_e32 vcc_lo, v0, v0
+; CHECK-NEXT:    v_cndmask_b32_e32 v0, 0xff, v1, vcc_lo
+; CHECK-NEXT:    s_setpc_b64 s[30:31]
+  %r = call i8 @llvm.convert.to.arbitrary.fp.i8.f16(half %x, metadata !"Float8E5M3FNU", metadata !"round.tonearest", i1 true)
   ret i8 %r
 }
 
