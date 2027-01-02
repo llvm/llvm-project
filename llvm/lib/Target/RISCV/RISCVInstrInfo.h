@@ -239,6 +239,14 @@ public:
 
   // Return true if the candidate should be discarded from outlining.
   bool analyzeCandidate(const outliner::Candidate &C) const;
+
+  // Put candidates that can be called through t0 in the first group, and the
+  // ones that can only be called through ra in the second. Tail calls make a
+  // single group.
+  SmallVector<std::vector<outliner::Candidate>> partitionOutliningCandidates(
+      std::vector<outliner::Candidate> &RepeatedSequenceLocs,
+      unsigned MinRepeats) const override;
+
   // Calculate target-specific information for a set of outlining candidates.
   std::optional<std::unique_ptr<outliner::OutlinedFunction>>
   getOutliningCandidateInfo(
