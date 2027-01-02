@@ -8,6 +8,6 @@ void foo() {
   int a = 0, b = 1;
   if (a < b)
     a = b;
-  // CHECK-MESSAGES: :[[@LINE-2]]:3: warning: use `std::max` instead of `<` [readability-use-std-min-max]
+  // CHECK-MESSAGES: :[[@LINE-2]]:3: warning: use 'std::max' instead of '<' [readability-use-std-min-max]
   // CHECK-FIXES: a = std::max(a, b);
 }

@@ -150,7 +150,7 @@ int BarResult2 = $diag2^bar();)");
                            )"}});
     ASSERT_THAT(Errors.size(), testing::Eq(1U));
     EXPECT_EQ(Errors.front().Message.Message,
-              "no header providing \"bar\" is directly included");
+              "no header providing 'bar' is directly included");
     EXPECT_EQ(Errors.front().Message.FileOffset, Code.point("diag1"));
   }
   {
@@ -167,10 +167,10 @@ int BarResult2 = $diag2^bar();)");
                            )"}});
     ASSERT_THAT(Errors.size(), testing::Eq(2U));
     EXPECT_EQ(Errors.front().Message.Message,
-              "no header providing \"bar\" is directly included");
+              "no header providing 'bar' is directly included");
     EXPECT_EQ(Errors.front().Message.FileOffset, Code.point("diag1"));
     EXPECT_EQ(Errors.back().Message.Message,
-              "no header providing \"bar\" is directly included");
+              "no header providing 'bar' is directly included");
     EXPECT_EQ(Errors.back().Message.FileOffset, Code.point("diag2"));
   }
 }
@@ -372,7 +372,7 @@ int BarResult1 = bar();)";
                                        )"}});
     ASSERT_THAT(Errors.size(), testing::Eq(1U));
     EXPECT_EQ(Errors.front().Message.Message,
-              "no header providing \"bar\" is directly included");
+              "no header providing 'bar' is directly included");
   }
   {
     std::vector<ClangTidyError> Errors;

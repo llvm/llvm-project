@@ -89,7 +89,7 @@ void SuspiciousStringviewDataUsageCheck::check(
   const auto *DataCallExpr =
       Result.Nodes.getNodeAs<CXXMemberCallExpr>("data-call");
   diag(DataCallExpr->getExprLoc(),
-       "result of a `data()` call may not be null terminated, provide size "
+       "result of a 'data()' call may not be null terminated, provide size "
        "information to the callee to prevent potential issues")
       << DataCallExpr->getCallee()->getSourceRange();
 }

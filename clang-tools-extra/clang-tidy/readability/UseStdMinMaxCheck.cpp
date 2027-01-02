@@ -226,7 +226,7 @@ void UseStdMinMaxCheck::check(const MatchFinder::MatchResult &Result) {
       ThenLocation = SemiTok->getLocation();
     }
 
-    diag(IfLocation, "use `%0` instead of `%1`")
+    diag(IfLocation, "use '%0' instead of '%1'")
         << FunctionName << BinaryOp->getOpcodeStr()
         << FixItHint::CreateReplacement(
                SourceRange(IfLocation, Lexer::getLocForEndOfToken(

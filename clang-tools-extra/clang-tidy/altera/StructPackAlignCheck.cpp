@@ -100,7 +100,7 @@ void StructPackAlignCheck::check(const MatchFinder::MatchResult &Result) {
         << FixItHint::CreateInsertion(Struct->getEndLoc().getLocWithOffset(1),
                                       " __attribute__((packed))");
     diag(Struct->getLocation(),
-         "use \"__attribute__((packed))\" to reduce the amount of padding "
+         "use '__attribute__((packed))' to reduce the amount of padding "
          "applied to struct %0",
          DiagnosticIDs::Note)
         << Struct;
@@ -128,7 +128,7 @@ void StructPackAlignCheck::check(const MatchFinder::MatchResult &Result) {
         << Struct << CurrAlign.getQuantity() << NewAlignQuantity << FixIt;
 
     diag(Struct->getLocation(),
-         "use \"__attribute__((aligned(%0)))\" to align struct %1 to %0 bytes",
+         "use '__attribute__((aligned(%0)))' to align struct %1 to %0 bytes",
          DiagnosticIDs::Note)
         << NewAlignQuantity << Struct;
   }
