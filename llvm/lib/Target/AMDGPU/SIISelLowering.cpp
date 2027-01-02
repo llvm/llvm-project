@@ -1636,6 +1636,12 @@ void SITargetLowering::getTgtMemIntrinsic(SmallVectorImpl<IntrinsicInfo> &Infos,
             memVTFromLoadIntrReturn(*this, MF.getDataLayout(), CI.getType(),
                                     std::numeric_limits<unsigned>::max());
         Info.flags = Flags | MachineMemOperand::MOLoad;
+        // The intrinsic has no ordering operand, so use the weakest
+        // ordered atomic to keep machine passes from moving the load.
+        if (!(Flags & MachineMemOperand::MOVolatile)) {
+          Info.order = AtomicOrdering::Monotonic;
+          Info.ssid = SyncScope::SingleThread;
+        }
         Infos.push_back(Info);
         return;
       }
