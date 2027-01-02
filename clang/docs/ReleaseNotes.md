@@ -1975,6 +1975,15 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   passed by hand. Similarly, `-fsycl` now adds the SYCL runtime library
   (`libLLVMSYCL.so`).
 
+- In HIP and CUDA, Clang now treats a deleted function with no explicit or
+  inferred execution space as a host function for declaration matching.
+  Such a member hides a matching host member imported by a using-declaration.
+  After `void f(int) = delete;`, Clang accepts a separate device overload
+  but rejects `__host__ __device__ void f(int);`. A deleted overload without
+  an explicit or inferred execution space still participates in overload
+  resolution on both host and device. See
+  [Deleted Functions](HIPSupport.md#deleted-functions).
+
 #### CUDA Support
 
 - `--[no-]offload-embed-virtual-arch` now also controls PTX, behaving like
