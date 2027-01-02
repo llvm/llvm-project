@@ -13,6 +13,7 @@
 
 #include "NVPTX.h"
 #include "NVVMProperties.h"
+#include "llvm/IR/Attributes.h"
 #include "llvm/IR/InstIterator.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/IntrinsicInst.h"
@@ -20,6 +21,7 @@
 #include "llvm/IR/IntrinsicsNVPTX.h"
 #include "llvm/IR/PassManager.h"
 #include <cstdint>
+#include <optional>
 
 using namespace llvm;
 
@@ -57,43 +59,109 @@ static bool addRangeAttr(uint64_t Low, uint64_t High, IntrinsicInst *II) {
   return true;
 }
 
-static bool runNVVMIntrRange(Function &F) {
-  struct Vector3 {
-    unsigned X, Y, Z;
+namespace {
+struct Vector3 {
+  unsigned X, Y, Z;
+};
+
+struct BlockBounds {
+  Vector3 MinBlockDim, MaxBlockDim;
+  bool HasLaunchBounds;
+
+  explicit BlockBounds(const Function &F) {
+    auto ReqNTID = getReqNTID(F);
+    auto OverallMaxNTID = getOverallMaxNTID(F);
+    HasLaunchBounds = !ReqNTID.empty() || OverallMaxNTID;
+
+    // reqntid specifies exact dimensions. maxntid only limits the total
+    // number of threads, so use the product to bound each dimension.
+    if (!ReqNTID.empty()) {
+      ReqNTID.resize(3, 1);
+      MinBlockDim = MaxBlockDim = {ReqNTID[0], ReqNTID[1], ReqNTID[2]};
+      return;
+    }
+
+    uint64_t MaxNTID = OverallMaxNTID.value_or(1024);
+    unsigned MaxXY = static_cast<unsigned>(std::min<uint64_t>(1024, MaxNTID));
+    unsigned MaxZ = static_cast<unsigned>(std::min<uint64_t>(64, MaxNTID));
+    MinBlockDim = {1, 1, 1};
+    MaxBlockDim = {MaxXY, MaxXY, MaxZ};
+  }
+
+  struct Bounds {
+    unsigned Low, High;
   };
 
+  std::optional<Bounds> getRange(Intrinsic::ID ID) const {
+    switch (ID) {
+    // Index within block
+    case Intrinsic::nvvm_read_ptx_sreg_tid_x:
+      return Bounds{0, MaxBlockDim.X};
+    case Intrinsic::nvvm_read_ptx_sreg_tid_y:
+      return Bounds{0, MaxBlockDim.Y};
+    case Intrinsic::nvvm_read_ptx_sreg_tid_z:
+      return Bounds{0, MaxBlockDim.Z};
+
+    // A required block size gives a singleton range.
+    case Intrinsic::nvvm_read_ptx_sreg_ntid_x:
+      return Bounds{MinBlockDim.X, MaxBlockDim.X + 1};
+    case Intrinsic::nvvm_read_ptx_sreg_ntid_y:
+      return Bounds{MinBlockDim.Y, MaxBlockDim.Y + 1};
+    case Intrinsic::nvvm_read_ptx_sreg_ntid_z:
+      return Bounds{MinBlockDim.Z, MaxBlockDim.Z + 1};
+
+    default:
+      return std::nullopt;
+    }
+  }
+};
+} // namespace
+
+bool llvm::refineNVVMBlockRange(IntrinsicInst &II) {
+  const Function &F = *II.getFunction();
+  if (!isKernelFunction(F) || II.getMetadata(LLVMContext::MD_range))
+    return false;
+
+  BlockBounds Block(F);
+  if (!Block.HasLaunchBounds)
+    return false;
+
+  auto Bounds = Block.getRange(II.getIntrinsicID());
+  if (!Bounds)
+    return false;
+
+  unsigned BitWidth = II.getType()->getIntegerBitWidth();
+  ConstantRange Range(APInt(BitWidth, Bounds->Low),
+                      APInt(BitWidth, Bounds->High));
+  if (auto Current = II.getRange()) {
+    Range = Range.intersectWith(*Current);
+    if (Range == *Current)
+      return false;
+  }
+
+  // getRange() includes the declaration. Intersecting it with a wrapped
+  // call-site range may have lost a gap. Never widen the call-site range.
+  Attribute Attr = II.getAttributes().getRetAttr(Attribute::Range);
+  if (Attr.isValid() &&
+      (Attr.getRange() == Range || !Attr.getRange().contains(Range)))
+    return false;
+
+  II.addRangeRetAttr(Range);
+  return true;
+}
+
+static bool runNVVMIntrRange(Function &F) {
   // All these annotations are only valid for kernel functions.
   if (!isKernelFunction(F))
     return false;
 
-  auto ReqNTID = getReqNTID(F);
-  const std::optional<uint64_t> OverallMaxNTID = getOverallMaxNTID(F);
+  BlockBounds Block(F);
   auto ClusterDim = getClusterDim(F);
   const std::optional<unsigned> MaxClusterRank = getMaxClusterRank(F);
-
-  // If this function lacks any range information, do nothing.
-  if (ReqNTID.empty() && !OverallMaxNTID && ClusterDim.empty() &&
-      !MaxClusterRank)
-    return false;
-
-  const uint64_t MaxNTID =
-      OverallMaxNTID.value_or(std::numeric_limits<uint64_t>::max());
-
-  // When reqntid is specified, block dimensions are exact compile-time
-  // constants. Otherwise, use maxntid (capped at hardware limits) as upper
-  // bounds.
-  Vector3 MinBlockDim, MaxBlockDim;
-  if (!ReqNTID.empty()) {
-    ReqNTID.resize(3, 1);
-    MinBlockDim = MaxBlockDim = {ReqNTID[0], ReqNTID[1], ReqNTID[2]};
-  } else {
-    MinBlockDim = {1, 1, 1};
-    MaxBlockDim = {static_cast<unsigned>(std::min(uint64_t{1024}, MaxNTID)),
-                   static_cast<unsigned>(std::min(uint64_t{1024}, MaxNTID)),
-                   static_cast<unsigned>(std::min(uint64_t{64}, MaxNTID))};
-  }
-
   const bool HasClusterInfo = !ClusterDim.empty() || MaxClusterRank;
+
+  if (!Block.HasLaunchBounds && !HasClusterInfo)
+    return false;
 
   // When cluster_dim is specified, cluster dimensions are exact compile-time
   // constants. Otherwise, use maxclusterrank (capped at hardware limits) as
@@ -118,24 +186,10 @@ static bool runNVVMIntrRange(Function &F) {
   }
 
   const auto ProcessIntrinsic = [&](IntrinsicInst *II) -> bool {
+    if (auto Bounds = Block.getRange(II->getIntrinsicID()))
+      return addRangeAttr(Bounds->Low, Bounds->High, II);
+
     switch (II->getIntrinsicID()) {
-    // Index within block
-    case Intrinsic::nvvm_read_ptx_sreg_tid_x:
-      return addRangeAttr(0, MaxBlockDim.X, II);
-    case Intrinsic::nvvm_read_ptx_sreg_tid_y:
-      return addRangeAttr(0, MaxBlockDim.Y, II);
-    case Intrinsic::nvvm_read_ptx_sreg_tid_z:
-      return addRangeAttr(0, MaxBlockDim.Z, II);
-
-    // Block size: use single-value range when reqntid is specified;
-    // InstCombine will fold these to constants later.
-    case Intrinsic::nvvm_read_ptx_sreg_ntid_x:
-      return addRangeAttr(MinBlockDim.X, MaxBlockDim.X + 1, II);
-    case Intrinsic::nvvm_read_ptx_sreg_ntid_y:
-      return addRangeAttr(MinBlockDim.Y, MaxBlockDim.Y + 1, II);
-    case Intrinsic::nvvm_read_ptx_sreg_ntid_z:
-      return addRangeAttr(MinBlockDim.Z, MaxBlockDim.Z + 1, II);
-
     // Cluster size: use single-value ranges when cluster_dim is specified;
     // InstCombine will fold cluster_nctaid.* / cluster_nctarank to constants
     // later.

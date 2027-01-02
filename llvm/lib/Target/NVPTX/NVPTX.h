@@ -27,6 +27,7 @@
 namespace llvm {
 class SelectionDAGISelPass;
 class FunctionPass;
+class IntrinsicInst;
 class MachineFunctionPass;
 class NVPTXTargetMachine;
 class PassRegistry;
@@ -198,6 +199,9 @@ class NVPTXTagInvariantLoadsPass
 public:
   PreservedAnalyses run(Function &F, FunctionAnalysisManager &FAM);
 };
+
+/// Try to narrow a thread index or block size read using kernel launch bounds.
+bool refineNVVMBlockRange(IntrinsicInst &II);
 
 class NVVMIntrRangePass : public OptionalPassInfoMixin<NVVMIntrRangePass> {
 public:

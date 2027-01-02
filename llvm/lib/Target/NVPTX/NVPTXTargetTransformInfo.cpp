@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "NVPTXTargetTransformInfo.h"
+#include "NVPTX.h"
 #include "NVVMProperties.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
@@ -42,6 +43,12 @@ static bool readsThreadIndex(const IntrinsicInst *II) {
     case Intrinsic::nvvm_read_ptx_sreg_tid_z:
       return true;
   }
+}
+
+static bool readsBlockDim(const IntrinsicInst *II) {
+  return II->getIntrinsicID() == Intrinsic::nvvm_read_ptx_sreg_ntid_x ||
+         II->getIntrinsicID() == Intrinsic::nvvm_read_ptx_sreg_ntid_y ||
+         II->getIntrinsicID() == Intrinsic::nvvm_read_ptx_sreg_ntid_z;
 }
 
 static bool readsLaneId(const IntrinsicInst *II) {
@@ -471,6 +478,11 @@ static Instruction *foldAbsIntoRedux(InstCombiner &IC, IntrinsicInst &II) {
 
 std::optional<Instruction *>
 NVPTXTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
+  // Inlining can expose threadIdx and blockDim reads after NVVMIntrRange.
+  // Refine them here so their users can fold in the same InstCombine run.
+  if ((readsThreadIndex(&II) || readsBlockDim(&II)) && refineNVVMBlockRange(II))
+    return &II;
+
   if (std::optional<Instruction *> I = handleSpaceCheckIntrinsics(IC, II))
     return *I;
   if (Instruction *I = convertNvvmIntrinsicToLlvm(IC, &II))
