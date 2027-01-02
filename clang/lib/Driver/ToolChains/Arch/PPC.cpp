@@ -13,6 +13,7 @@
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/Option/ArgList.h"
 #include "llvm/TargetParser/Host.h"
+#include "llvm/TargetParser/PPCTargetParser.h"
 
 using namespace clang::driver;
 using namespace clang::driver::tools;
@@ -131,6 +132,23 @@ ppc::FloatABI ppc::getPPCFloatABI(const Driver &D, const ArgList &Args) {
   }
 
   return ABI;
+}
+
+bool ppc::hasSPE(const Driver &D, const llvm::Triple &Triple,
+                 const ArgList &Args) {
+  // -mefpu2 implies -mspe.
+  if (const Arg *A = Args.getLastArg(options::OPT_mspe, options::OPT_mefpu2,
+                                     options::OPT_mno_spe))
+    return !A->getOption().matches(options::OPT_mno_spe);
+
+  if (Triple.getSubArch() == llvm::Triple::PPCSubArch_spe)
+    return true;
+
+  // CPUs like the e500 have SPE enabled by default.
+  std::optional<llvm::StringMap<bool>> Features =
+      llvm::PPC::getPPCDefaultTargetFeatures(Triple,
+                                             getCPUName(D, Args, Triple));
+  return Features && Features->lookup("spe");
 }
 
 bool ppc::hasPPCAbiArg(const ArgList &Args, const char *Value) {

@@ -624,6 +624,15 @@ std::string Linux::getDynamicLinker(const ArgList &Args) const {
         ArchName += "-sf";
       break;
     }
+    case llvm::Triple::ppc:
+      ArchName = "powerpc";
+      // musl uses "-sf" for all ABIs without floating-point registers, which
+      // includes SPE.
+      if (tools::ppc::getPPCFloatABI(getDriver(), Args) ==
+              tools::ppc::FloatABI::Soft ||
+          tools::ppc::hasSPE(getDriver(), Triple, Args))
+        ArchName += "-sf";
+      break;
     default:
       ArchName = Triple.getArchName().str();
     }
@@ -631,9 +640,6 @@ std::string Linux::getDynamicLinker(const ArgList &Args) const {
         (Triple.getEnvironment() == llvm::Triple::MuslEABIHF ||
          tools::arm::getARMFloatABI(*this, Args) == tools::arm::FloatABI::Hard))
       ArchName += "hf";
-    if (Arch == llvm::Triple::ppc &&
-        Triple.getSubArch() == llvm::Triple::PPCSubArch_spe)
-      ArchName = "powerpc-sf";
     if (Triple.isRISCV()) {
       StringRef ABIName = tools::riscv::getRISCVABI(Args, Triple);
       if (ABIName == "ilp32" || ABIName == "lp64") {

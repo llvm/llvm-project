@@ -35,6 +35,10 @@ enum class ReadGOTPtrMode {
 
 FloatABI getPPCFloatABI(const Driver &D, const llvm::opt::ArgList &Args);
 
+/// Whether SPE is enabled, by an option, by the target triple or by the CPU.
+bool hasSPE(const Driver &D, const llvm::Triple &Triple,
+            const llvm::opt::ArgList &Args);
+
 const char *getPPCAsmModeForCPU(StringRef Name);
 ReadGOTPtrMode getPPCReadGOTPtrMode(const Driver &D, const llvm::Triple &Triple,
                                     const llvm::opt::ArgList &Args);
