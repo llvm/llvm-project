@@ -735,6 +735,25 @@ namespace switch_stmt {
   }
   static_assert(switch_into_for(), "");
 
+  // Jumping into a 'for' loop must not evaluate its init-statement.
+  constexpr int switch_past_for_init(int n) {
+    switch (1)
+      for (n = 0; 0;)
+      case 1: ;
+    return n;
+  }
+  static_assert(switch_past_for_init(7) == 7, "");
+
+  constexpr int switch_into_for_iterations() {
+    int i = 0, iterations = 0;
+    switch (1)
+      for (i = 0; i < 3; ++i) {
+      case 1: ++iterations;
+      }
+    return iterations;
+  }
+  static_assert(switch_into_for_iterations() == 3, "");
+
   constexpr void duff_copy(char *a, const char *b, int n) {
     switch ((n - 1) % 8 + 1) {
       for ( ; n; n = (n - 1) & ~7) {

@@ -1367,6 +1367,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   type. (#GH204756)
 
 #### Bug Fixes to C++ Support
+- Fixed a bug where constant evaluation ran the init-statement of a `for` loop
+  after a `switch` had jumped into the loop body. (#GH252067)
 - Clang now recovers from invalid single pointer declarators in structured
   bindings (such as ``auto *[x, y] = s;``) by removing the pointer declarator.
   This allows type deduction to proceed and avoids redundant follow-up
