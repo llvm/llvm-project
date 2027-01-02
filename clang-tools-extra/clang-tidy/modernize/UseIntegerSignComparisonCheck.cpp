@@ -53,6 +53,35 @@ static BindableMatcher<Stmt> intCastExpression(bool IsSigned,
                     FunctionalCastExpr));
 }
 
+/// Check if the std::cmp_{} functions accept operands of the passed type.
+static bool isComparableIntegerType(QualType Ty) {
+  const auto *BT = dyn_cast<BuiltinType>(Ty.getCanonicalType());
+  return BT && BT->isInteger() && !BT->isBooleanType() &&
+         !isActualCharType(Ty) && !BT->isWideCharType() && !BT->isChar8Type() &&
+         !BT->isChar16Type() && !BT->isChar32Type();
+}
+
+/// Check if an explicit cast to an integer type has to stay in the fix. Casts
+/// of variables can be removed unless they are narrowing, and casts of
+/// constants can be removed if they do not change the value.
+static bool isCastRequired(const ExplicitCastExpr *Cast,
+                           const ASTContext &Context) {
+  const Expr *SubExpr = Cast->getSubExprAsWritten();
+  if (isa<InitListExpr>(SubExpr) ||
+      !isComparableIntegerType(SubExpr->getType()))
+    return true;
+
+  // For constants, such as '(unsigned)-1', compare the actual values.
+  Expr::EvalResult Before, After;
+  if (!Cast->isValueDependent() && SubExpr->EvaluateAsInt(Before, Context) &&
+      Cast->EvaluateAsInt(After, Context))
+    return llvm::APSInt::compareValues(Before.Val.getInt(),
+                                       After.Val.getInt()) != 0;
+
+  return Context.getIntWidth(Cast->getType()) <
+         Context.getIntWidth(SubExpr->getType());
+}
+
 static StringRef parseOpCode(BinaryOperator::Opcode Code) {
   switch (Code) {
   case BO_LT:
@@ -126,19 +155,36 @@ void UseIntegerSignComparisonCheck::check(
 
   const Expr *LHS = BinaryOp->getLHS()->IgnoreImpCasts();
   const Expr *RHS = BinaryOp->getRHS()->IgnoreImpCasts();
+  const auto *LHSCast = dyn_cast<ExplicitCastExpr>(LHS);
+  const auto *RHSCast = dyn_cast<ExplicitCastExpr>(RHS);
+
+  // Do not compare other types, such as 'float', with the std::cmp_{}
+  // functions.
+  if ((LHSCast && !isComparableIntegerType(LHSCast->getType())) ||
+      (RHSCast && !isComparableIntegerType(RHSCast->getType())))
+    return;
+
+  const bool KeepLHSCast = LHSCast && isCastRequired(LHSCast, *Result.Context);
+  const bool KeepRHSCast = RHSCast && isCastRequired(RHSCast, *Result.Context);
+
+  // A kept cast can be the reason why both operands have the same signedness.
+  if ((KeepLHSCast || KeepRHSCast) && LHS->getType()->isSignedIntegerType() ==
+                                          RHS->getType()->isSignedIntegerType())
+    return;
+
   const Expr *SubExprLHS = nullptr;
   const Expr *SubExprRHS = nullptr;
   SourceRange R1(LHS->getBeginLoc());
   SourceRange R2(BinaryOp->getOperatorLoc());
   SourceRange R3(Lexer::getLocForEndOfToken(
       RHS->getEndLoc(), 0, *Result.SourceManager, getLangOpts()));
-  if (const auto *LHSCast = dyn_cast<ExplicitCastExpr>(LHS)) {
+  if (LHSCast && !KeepLHSCast) {
     SubExprLHS = LHSCast->getSubExpr();
     R1.setEnd(SubExprLHS->getBeginLoc().getLocWithOffset(-1));
     R2.setBegin(Lexer::getLocForEndOfToken(
         SubExprLHS->getEndLoc(), 0, *Result.SourceManager, getLangOpts()));
   }
-  if (const auto *RHSCast = dyn_cast<ExplicitCastExpr>(RHS)) {
+  if (RHSCast && !KeepRHSCast) {
     SubExprRHS = RHSCast->getSubExpr();
     R2.setEnd(SubExprRHS->getBeginLoc().getLocWithOffset(-1));
     R3.setBegin(Lexer::getLocForEndOfToken(
