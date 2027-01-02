@@ -28,6 +28,7 @@
 #include "llvm/ADT/EquivalenceClasses.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringRef.h"
@@ -49,6 +50,7 @@
 #include "llvm/IR/Function.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/Instructions.h"
+#include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Metadata.h"
 #include "llvm/IR/PassManager.h"
@@ -775,6 +777,10 @@ public:
                   "may not insert runtime check with convergent operation");
     }
 
+    // Remove lifetime markers for allocas referenced by markers in the loop
+    // before versioning or cloning so no loop path leaves dangling markers.
+    removeLifetimeMarkersForAffectedAllocas();
+
     // To keep things simple have an empty preheader before we version or clone
     // the loop.  (Also split if this has no predecessor, i.e. entry, because we
     // rely on PH having a predecessor.)
@@ -873,6 +879,40 @@ public:
   const std::optional<bool> &isForced() const { return IsForced; }
 
 private:
+  /// Remove all lifetime markers in the function for allocas that have a
+  /// lifetime marker inside L. LoopAccessAnalysis and partitioning ignore
+  /// lifetime markers, so removeUnusedInsts() drops them from the distributed
+  /// loops while leaving markers in any fallback loop or elsewhere in the
+  /// function intact. Without removing all markers for those allocas, the
+  /// distributed loops would access dead stack objects and StackColoring could
+  /// merge simultaneously live slots.
+  void removeLifetimeMarkersForAffectedAllocas() {
+    SmallPtrSet<Value *, 4> AffectedAllocas;
+    for (BasicBlock *BB : L->getBlocks()) {
+      for (Instruction &I : *BB) {
+        if (!I.isLifetimeStartOrEnd())
+          continue;
+        Value *Ptr = cast<IntrinsicInst>(I).getArgOperand(0);
+        auto *II = dyn_cast<IntrinsicInst>(Ptr);
+        if (isa<AllocaInst>(Ptr) ||
+            (II && II->getIntrinsicID() == Intrinsic::structured_alloca))
+          AffectedAllocas.insert(Ptr);
+      }
+    }
+
+    SmallVector<Instruction *, 8> MarkersToErase;
+    for (Value *Alloca : AffectedAllocas) {
+      for (User *U : Alloca->users()) {
+        if (auto *UI = dyn_cast<Instruction>(U);
+            UI && UI->isLifetimeStartOrEnd())
+          MarkersToErase.push_back(UI);
+      }
+    }
+
+    for (Instruction *Marker : MarkersToErase)
+      Marker->eraseFromParent();
+  }
+
   /// Filter out checks between pointers from the same partition.
   ///
   /// \p PtrToPartition contains the partition number for pointers.  Partition
