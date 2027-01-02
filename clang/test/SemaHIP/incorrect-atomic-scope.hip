@@ -2,9 +2,9 @@
 
 #define __device__ __attribute__((device))
 
-// Both atomics produce the wrong scope in LLVM IR because a HIP scope was
-// incorrectly passed where a Clang scope was expected. But no error or warning
-// is generated.
+// The legacy hip_atomic scopes are still in the compiler to help with error diagnostics.
+// Code gen for the hip atomic builtins is not supported, but the legacy scopes may still
+// be used erroneously with other builtins, and no error or warning is generated.
 //
 // CHECK-LABEL: test_builtin_rmw
 // CHECK: atomicrmw fmax {{.*}} syncscope("singlethread")

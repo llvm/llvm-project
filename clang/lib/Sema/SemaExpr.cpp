@@ -69,6 +69,7 @@
 #include "clang/Sema/Template.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/ADT/StringSwitch.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/Support/ConvertUTF.h"
 #include "llvm/Support/SaveAndRestore.h"
@@ -2678,6 +2679,38 @@ bool Sema::DiagnoseDependentMemberLookup(const LookupResult &R) {
   return false;
 }
 
+// Keep migration diagnostics separate from builtin registration, so removed
+// builtins are not advertised by __has_builtin.
+static bool diagnoseRemovedHIPAtomicBuiltin(Sema &S, SourceLocation Loc,
+                                            const IdentifierInfo *II) {
+  if (!II)
+    return false;
+  StringRef Name = II->getName();
+  if (!Name.consume_front("__hip_atomic_"))
+    return false;
+
+  StringRef Replacement =
+      llvm::StringSwitch<StringRef>(Name)
+          .Case("load", "__scoped_atomic_load_n")
+          .Case("store", "__scoped_atomic_store_n")
+          .Case("exchange", "__scoped_atomic_exchange_n")
+          .Cases({"compare_exchange_strong", "compare_exchange_weak"},
+                 "__scoped_atomic_compare_exchange")
+          .Case("fetch_add", "__scoped_atomic_fetch_add")
+          .Case("fetch_sub", "__scoped_atomic_fetch_sub")
+          .Case("fetch_and", "__scoped_atomic_fetch_and")
+          .Case("fetch_or", "__scoped_atomic_fetch_or")
+          .Case("fetch_xor", "__scoped_atomic_fetch_xor")
+          .Case("fetch_min", "__scoped_atomic_fetch_min")
+          .Case("fetch_max", "__scoped_atomic_fetch_max")
+          .Default({});
+  if (Replacement.empty())
+    return false;
+
+  S.Diag(Loc, diag::err_hip_atomic_builtin_unsupported) << II << Replacement;
+  return true;
+}
+
 bool Sema::DiagnoseEmptyLookup(Scope *S, CXXScopeSpec &SS, LookupResult &R,
                                CorrectionCandidateCallback &CCC,
                                TemplateArgumentListInfo *ExplicitTemplateArgs,
@@ -2737,6 +2770,13 @@ bool Sema::DiagnoseEmptyLookup(Scope *S, CXXScopeSpec &SS, LookupResult &R,
 
     DC = DC->getLookupParent();
   }
+
+  if ((SS.isEmpty() ||
+       (SS.isValid() &&
+        SS.getScopeRep().getKind() == NestedNameSpecifier::Kind::Global)) &&
+      diagnoseRemovedHIPAtomicBuiltin(*this, R.getNameLoc(),
+                                      Name.getAsIdentifierInfo()))
+    return true;
 
   // We didn't find anything, so try to correct for a typo.
   TypoCorrection Corrected;
@@ -3001,6 +3041,8 @@ ExprResult Sema::ActOnIdExpression(Scope *S, CXXScopeSpec &SS,
   // This could be an implicitly declared function reference if the language
   // mode allows it as a feature.
   if (R.empty() && IsCall && II && getLangOpts().implicitFunctionsAllowed()) {
+    if (diagnoseRemovedHIPAtomicBuiltin(*this, NameLoc, II))
+      return ExprError();
     NamedDecl *D = ImplicitlyDefineFunction(NameLoc, *II, S);
     if (D) R.addDecl(D);
   }

@@ -6450,11 +6450,10 @@ def warn_unavailable_def : Warning<
 def warn_deprecated_builtin : Warning<
   "builtin %0 is deprecated; use %1 instead">,
   InGroup<DeprecatedBuiltins>;
-def warn_hip_deprecated_builtin : Warning<
-  "builtin %0 is deprecated; use %1 instead">,
-  InGroup<HipDeprecatedBuiltins>;
 def warn_deprecated_builtin_no_suggestion : Warning<"builtin %0 is deprecated">,
   InGroup<DeprecatedBuiltins>;
+def err_hip_atomic_builtin_unsupported : Error<
+  "builtin %0 is unsupported; use '%1' instead">;
 def err_unavailable : Error<"%0 is unavailable">;
 def err_property_method_unavailable :
     Error<"property access is using %0 method which is unavailable">;

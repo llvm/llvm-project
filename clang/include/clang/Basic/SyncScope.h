@@ -47,12 +47,6 @@ enum class SyncScope {
   ClusterScope,
   WavefrontScope,
   SingleScope,
-  HIPSingleThread,
-  HIPWavefront,
-  HIPWorkgroup,
-  HIPCluster,
-  HIPAgent,
-  HIPSystem,
   OpenCLWorkGroup,
   OpenCLDevice,
   OpenCLAllSVMDevices,
@@ -74,18 +68,6 @@ inline llvm::StringRef getAsString(SyncScope S) {
     return "wavefront_scope";
   case SyncScope::SingleScope:
     return "single_scope";
-  case SyncScope::HIPSingleThread:
-    return "hip_singlethread";
-  case SyncScope::HIPWavefront:
-    return "hip_wavefront";
-  case SyncScope::HIPWorkgroup:
-    return "hip_workgroup";
-  case SyncScope::HIPCluster:
-    return "hip_cluster";
-  case SyncScope::HIPAgent:
-    return "hip_agent";
-  case SyncScope::HIPSystem:
-    return "hip_system";
   case SyncScope::OpenCLWorkGroup:
     return "opencl_workgroup";
   case SyncScope::OpenCLDevice:
@@ -99,7 +81,7 @@ inline llvm::StringRef getAsString(SyncScope S) {
 }
 
 /// Defines the kind of atomic scope models.
-enum class AtomicScopeModelKind { None, OpenCL, HIP, Generic };
+enum class AtomicScopeModelKind { None, OpenCL, Generic };
 
 /// Defines the interface for sync scope model.
 class AtomicScopeModel {
@@ -175,68 +157,6 @@ public:
   }
 };
 
-/// Defines the sync scope model for HIP.
-class AtomicScopeHIPModel : public AtomicScopeModel {
-public:
-  /// The enum values match the pre-defined macros
-  /// __HIP_MEMORY_SCOPE_*, which are used to define memory_scope_*
-  /// enums in hip-c.h.
-  /// These may be present in pch files or bitcode so preserve existing values
-  /// when adding a new ID.
-  enum ID {
-    SingleThread = 1,
-    Wavefront = 2,
-    Workgroup = 3,
-    Agent = 4,
-    System = 5,
-    Cluster = 6,
-    End,
-    Last = End - 1,
-    Count = Last
-  };
-
-  AtomicScopeHIPModel() {}
-
-  SyncScope map(unsigned S) const override {
-    switch (static_cast<ID>(S)) {
-    case SingleThread:
-      return SyncScope::HIPSingleThread;
-    case Wavefront:
-      return SyncScope::HIPWavefront;
-    case Workgroup:
-      return SyncScope::HIPWorkgroup;
-    case Cluster:
-      return SyncScope::HIPCluster;
-    case Agent:
-      return SyncScope::HIPAgent;
-    case System:
-      return SyncScope::HIPSystem;
-    case End:
-      break;
-    }
-    llvm_unreachable("Invalid language sync scope value");
-  }
-
-  bool isValid(unsigned S) const override {
-    return S >= static_cast<unsigned>(SingleThread) &&
-           S <= static_cast<unsigned>(Last);
-  }
-
-  ArrayRef<unsigned> getRuntimeValues() const override {
-    static const unsigned Scopes[] = {
-        static_cast<unsigned>(SingleThread), static_cast<unsigned>(Wavefront),
-        static_cast<unsigned>(Workgroup),    static_cast<unsigned>(Cluster),
-        static_cast<unsigned>(System),       static_cast<unsigned>(Agent)};
-    static_assert(sizeof(Scopes) / sizeof(Scopes[0]) == Count,
-                  "Does not include all sync scopes");
-    return llvm::ArrayRef(Scopes);
-  }
-
-  unsigned getFallBackValue() const override {
-    return static_cast<unsigned>(System);
-  }
-};
-
 /// Defines the generic atomic scope model.
 class AtomicScopeGenericModel : public AtomicScopeModel {
 public:
@@ -302,8 +222,6 @@ AtomicScopeModel::create(AtomicScopeModelKind K) {
     return std::unique_ptr<AtomicScopeModel>{};
   case AtomicScopeModelKind::OpenCL:
     return std::make_unique<AtomicScopeOpenCLModel>();
-  case AtomicScopeModelKind::HIP:
-    return std::make_unique<AtomicScopeHIPModel>();
   case AtomicScopeModelKind::Generic:
     return std::make_unique<AtomicScopeGenericModel>();
   }
