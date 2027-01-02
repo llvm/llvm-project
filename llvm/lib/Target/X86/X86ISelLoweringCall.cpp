@@ -1749,6 +1749,7 @@ SDValue X86TargetLowering::LowerFormalArguments(
   // Assign locations to all of the incoming arguments.
   SmallVector<CCValAssign, 16> ArgLocs;
   CCState CCInfo(CallConv, IsVarArg, MF, ArgLocs, *DAG.getContext());
+  CCInfo.setAnalyzingFormalArguments();
 
   // Allocate shadow area for Win64.
   if (IsWin64)
