@@ -397,7 +397,7 @@ FunctionPropertiesStatisticsPass::run(Function &F,
 }
 
 FunctionPropertiesUpdater::FunctionPropertiesUpdater(
-    FunctionPropertiesInfo &FPI, CallBase &CB)
+    FunctionPropertiesInfo &FPI, CallBase &CB, const DominatorTree &DT)
     : FPI(FPI), CallSiteBB(*CB.getParent()), Caller(*CallSiteBB.getParent()) {
   assert(isa<CallInst>(CB) || isa<InvokeInst>(CB));
   // For BBs that are likely to change, we subtract from feature totals their
@@ -413,13 +413,11 @@ FunctionPropertiesUpdater::FunctionPropertiesUpdater(
 
   // The users of the value returned by call instruction can change
   // leading to the change in embeddings being computed, when used.
-  // We conservatively add the BBs with such uses to LikelyToChangeBBs.
+  // We conservatively treat the BBs with such uses like successors.
+  // Unreachable BBs were never accounted for.
   for (const Instruction *User : CB.users())
-    CallUsers.insert(User->getParent());
-  // CallSiteBB can be removed from CallUsers if present, it's taken care
-  // separately.
-  CallUsers.erase(&CallSiteBB);
-  LikelyToChangeBBs.insert_range(CallUsers);
+    if (DT.isReachableFromEntry(User->getParent()))
+      Successors.insert(User->getParent());
 
   // The successors may become unreachable in the case of `invoke` inlining.
   // We track successors separately, too, because they form a boundary, together
@@ -533,9 +531,6 @@ void FunctionPropertiesUpdater::finish(FunctionAnalysisManager &FAM) const {
 
   if (&CallSiteBB != &*Caller.begin())
     Reinclude.insert(&*Caller.begin());
-
-  // Reinclude the BBs which use the values returned by call instruction
-  Reinclude.insert_range(CallUsers);
 
   // Distribute the successors to the 2 buckets.
   for (const auto *Succ : Successors)

@@ -209,7 +209,8 @@ public:
 /// inlining.
 class FunctionPropertiesUpdater {
 public:
-  LLVM_ABI FunctionPropertiesUpdater(FunctionPropertiesInfo &FPI, CallBase &CB);
+  LLVM_ABI FunctionPropertiesUpdater(FunctionPropertiesInfo &FPI, CallBase &CB,
+                                     const DominatorTree &DT);
 
   LLVM_ABI void finish(FunctionAnalysisManager &FAM) const;
   bool finishAndTest(FunctionAnalysisManager &FAM) const {
@@ -228,8 +229,8 @@ private:
 
   DominatorTree &getUpdatedDominatorTree(FunctionAnalysisManager &FAM) const;
 
+  // Also holds the BBs that use the value returned by the call.
   DenseSet<const BasicBlock *> Successors;
-  DenseSet<const BasicBlock *> CallUsers;
 
   // Edges we might potentially need to remove from the dominator tree.
   SmallVector<DominatorTree::UpdateType, 2> DomTreeUpdates;
