@@ -24852,8 +24852,10 @@ Value *BoUpSLP::gather(
   SmallVector<int> Mask(VL.size());
   std::iota(Mask.begin(), Mask.end(), 0);
   Value *OriginalRoot = Root;
+  // The shuffles of the vector scalars have masks of their elements, not of the
+  // lanes.
   if (auto *SV = dyn_cast_if_present<ShuffleVectorInst>(Root);
-      SV && isa<PoisonValue>(SV->getOperand(1)) &&
+      SV && !ScalarTy->isVectorTy() && isa<PoisonValue>(SV->getOperand(1)) &&
       SV->getOperand(0)->getType() == VecTy) {
     Root = SV->getOperand(0);
     Mask.assign(SV->getShuffleMask().begin(), SV->getShuffleMask().end());
