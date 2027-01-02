@@ -355,6 +355,23 @@ func.func @transfer_read_write_1d_mask_scalable(%A : memref<?xf32>, %base : inde
   return %f: vector<[5]xf32>
 }
 
+// CHECK-LABEL: func @transfer_read_write_1d_masked
+// CHECK: %[[mask1:.*]] = arith.constant dense<[false, false, true, false, true]>
+// CHECK: %[[cmpi:.*]] = arith.cmpi sgt
+// CHECK: %[[mask2:.*]] = arith.andi %[[cmpi]], %[[mask1]]
+// CHECK: %[[r:.*]] = llvm.intr.masked.load(%{{.*}}, %[[mask2]]
+// CHECK: %[[cmpi_1:.*]] = arith.cmpi sgt
+// CHECK: %[[mask3:.*]] = arith.andi %[[cmpi_1]], %[[mask1]]
+// CHECK: llvm.intr.masked.store(%[[r]], %{{.*}}, %[[mask3]])
+// CHECK: return %[[r]]
+func.func @transfer_read_write_1d_masked(%A : memref<?xf32>, %base : index) -> vector<5xf32> {
+  %m = arith.constant dense<[0, 0, 1, 0, 1]> : vector<5xi1>
+  %f7 = arith.constant 7.0: f32
+  %f = vector.mask %m { vector.transfer_read %A[%base], %f7 : memref<?xf32>, vector<5xf32> } : vector<5xi1> -> vector<5xf32>
+  vector.mask %m { vector.transfer_write %f, %A[%base] : vector<5xf32>, memref<?xf32> } : vector<5xi1>
+  return %f: vector<5xf32>
+}
+
 // -----
 
 // Can't lower xfer_read/xfer_write on tensors, but this shouldn't crash

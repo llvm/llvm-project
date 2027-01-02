@@ -76,19 +76,14 @@ static VectorType getXferMaskType(OpTy xferOp) {
   return mask ? cast<VectorType>(mask.getType()) : VectorType();
 }
 
-/// Apply `mask` to the new transfer op `newXferOp` in the same form as on
-/// `xferOp`: as a vector.mask if `xferOp` is masked by one, or as the mask
-/// operand otherwise. Return the op that replaces the transfer op, i.e., the
-/// vector.mask or the transfer op itself.
+/// Wrap the new transfer op `newXferOp` in a vector.mask with `mask`, if
+/// any. Return the op that replaces the transfer op, i.e., the vector.mask or
+/// the transfer op itself.
 template <typename OpTy>
-static Operation *applyXferMask(OpBuilder &b, OpTy xferOp, OpTy newXferOp,
-                                Value mask) {
+static Operation *applyXferMask(OpBuilder &b, OpTy newXferOp, Value mask) {
   if (!mask)
     return newXferOp;
-  if (xferOp.isMasked())
-    return vector::maskOperation(b, newXferOp, mask);
-  newXferOp.getMaskMutable().assign(mask);
-  return newXferOp;
+  return vector::maskOperation(b, newXferOp, mask);
 }
 
 /// Patterns that inherit from this struct have access to
@@ -476,7 +471,7 @@ struct Strategy<TransferReadOp> {
 
     maybeApplyPassLabel(b, newXferOp, options.targetRank);
 
-    Operation *newRootOp = applyXferMask(b, xferOp, newXferOp, mask);
+    Operation *newRootOp = applyXferMask(b, newXferOp, mask);
     memref::StoreOp::create(b, loc, newRootOp->getResult(0), buffer,
                             storeIndices);
     return newXferOp;
@@ -569,7 +564,7 @@ struct Strategy<TransferWriteOp> {
 
     maybeApplyPassLabel(b, newXferOp, options.targetRank);
 
-    applyXferMask(b, xferOp, newXferOp, mask);
+    applyXferMask(b, newXferOp, mask);
     return newXferOp;
   }
 
@@ -1249,8 +1244,7 @@ struct ScalableTransposeTransferWriteConversion
           auto newWriteOp = vector::TransferWriteOp::create(
               b, loc, sliceVec, dest, xferIndices,
               ArrayRef<bool>(writeOp.getInBoundsValues()).drop_front());
-          Operation *maskedWriteOp =
-              applyXferMask(b, writeOp, newWriteOp, sliceMask);
+          Operation *maskedWriteOp = applyXferMask(b, newWriteOp, sliceMask);
 
           // Yield from the loop.
           scf::YieldOp::create(b, loc,
@@ -1432,8 +1426,7 @@ struct UnrollTransferReadConversion
                 AffineMapAttr::get(unpackedPermutationMap(b, xferOp)),
                 xferOp.getPadding(), Value(), inBoundsAttr);
 
-            Value valToInser =
-                applyXferMask(b, xferOp, newXferOp, mask)->getResult(0);
+            Value valToInser = applyXferMask(b, newXferOp, mask)->getResult(0);
             if (newXferVecType.getRank() == 0) {
               // vector.insert does not accept rank-0 as the non-indexed
               // argument. Extract the scalar before inserting.
@@ -1587,7 +1580,7 @@ struct UnrollTransferWriteConversion
                 b, loc, sourceType, xferVec, source, xferIndices,
                 AffineMapAttr::get(unpackedPermutationMap(b, xferOp)), Value(),
                 inBoundsAttr);
-            Operation *maskedXferOp = applyXferMask(b, xferOp, newXferOp, mask);
+            Operation *maskedXferOp = applyXferMask(b, newXferOp, mask);
 
             return isTensorOp(xferOp) ? maskedXferOp->getResult(0) : Value();
           },

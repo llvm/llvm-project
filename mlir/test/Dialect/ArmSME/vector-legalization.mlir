@@ -155,8 +155,8 @@ func.func @transfer_read_i16_scalable_8x16_masked(%src: memref<?x?xi16>, %dim0: 
   // CHECK-DAG: %[[RIGHT_DIM_1:.*]] = arith.addi %[[DIM1]], %[[MINUS_8_VSCALE]] : index
   // CHECK-DAG: %[[LEFT_MASK:.*]] = vector.create_mask %[[DIM0]], %[[DIM1]] : vector<[8]x[8]xi1>
   // CHECK-DAG: %[[RIGHT_MASK:.*]] = vector.create_mask %[[DIM0]], %[[RIGHT_DIM_1]] : vector<[8]x[8]xi1>
-  // CHECK-DAG: %[[LEFT:.*]] = vector.transfer_read %[[SRC]][%[[C0]], %[[C0]]], %[[C0_I16]], %[[LEFT_MASK]] {in_bounds = [true, true]} : memref<?x?xi16>, vector<[8]x[8]xi16>
-  // CHECK-DAG: %[[RIGHT:.*]] = vector.transfer_read %[[SRC]][%[[C0]], %[[C8_VSCALE]]], %[[C0_I16]], %[[RIGHT_MASK]] {in_bounds = [true, true]} : memref<?x?xi16>, vector<[8]x[8]xi16>
+  // CHECK-DAG: %[[LEFT:.*]] = vector.mask %[[LEFT_MASK]] { vector.transfer_read %[[SRC]][%[[C0]], %[[C0]]], %[[C0_I16]] {in_bounds = [true, true]} : memref<?x?xi16>, vector<[8]x[8]xi16>
+  // CHECK-DAG: %[[RIGHT:.*]] = vector.mask %[[RIGHT_MASK]] { vector.transfer_read %[[SRC]][%[[C0]], %[[C8_VSCALE]]], %[[C0_I16]] {in_bounds = [true, true]} : memref<?x?xi16>, vector<[8]x[8]xi16>
   // CHECK-NEXT: return %[[LEFT]], %[[RIGHT]] : vector<[8]x[8]xi16>, vector<[8]x[8]xi16>
   %c0 = arith.constant 0 : index
   %pad = arith.constant 0 : i16
@@ -228,20 +228,18 @@ func.func @transfer_write_f32_scalable_8x8_masked(%dest: memref<?x?xf32>, %dim0:
   // CHECK-NEXT:   %[[UPPER_SLICE_MASK:.*]] = vector.extract %[[MASK]][%[[I]]] : vector<[8]xi1> from vector<[8]x[8]xi1>
   // CHECK-NEXT:   %[[TILE_0_SLICE_MASK:.*]] = vector.scalable.extract %[[UPPER_SLICE_MASK]][0] : vector<[4]xi1> from vector<[8]xi1>
   // CHECK-NEXT:   %[[TILE_0_SLICE:.*]] = vector.extract %[[TILE_0]][%[[I]]] : vector<[4]xf32> from vector<[4]x[4]xf32>
-  // CHECK-NEXT:   vector.transfer_write %[[TILE_0_SLICE]], %[[DEST]][%[[I]], %[[C0]]], %[[TILE_0_SLICE_MASK]] {in_bounds = [true]} : vector<[4]xf32>, memref<?x?xf32>
+  // CHECK-NEXT:   vector.mask %[[TILE_0_SLICE_MASK]] { vector.transfer_write %[[TILE_0_SLICE]], %[[DEST]][%[[I]], %[[C0]]] {in_bounds = [true]} : vector<[4]xf32>, memref<?x?xf32>
   // CHECK-NEXT:   %[[TILE_1_SLICE_MASK:.*]] = vector.scalable.extract %[[UPPER_SLICE_MASK]][4] : vector<[4]xi1> from vector<[8]xi1>
   // CHECK-NEXT:   %[[TILE_1_SLICE:.*]] = vector.extract %[[TILE_1]][%[[I]]] : vector<[4]xf32> from vector<[4]x[4]xf32>
-  // CHECK-NEXT:   vector.transfer_write %[[TILE_1_SLICE]], %[[DEST]][%[[I]], %[[C4_VSCALE]]], %[[TILE_1_SLICE_MASK]] {in_bounds = [true]} : vector<[4]xf32>, memref<?x?xf32>
+  // CHECK-NEXT:   vector.mask %[[TILE_1_SLICE_MASK]] { vector.transfer_write %[[TILE_1_SLICE]], %[[DEST]][%[[I]], %[[C4_VSCALE]]] {in_bounds = [true]} : vector<[4]xf32>, memref<?x?xf32>
   // CHECK-NEXT:   %[[LOWER_SLICE_I:.*]] = arith.addi %[[C4_VSCALE]], %[[I]] : index
   // CHECK-NEXT:   %[[LOWER_SLICE_MASK:.*]] = vector.extract %[[MASK]][%[[LOWER_SLICE_I]]] : vector<[8]xi1> from vector<[8]x[8]xi1>
   // CHECK-NEXT:   %[[TILE_2_SLICE_MASK:.*]] = vector.scalable.extract %[[LOWER_SLICE_MASK]][0] : vector<[4]xi1> from vector<[8]xi1>
   // CHECK-NEXT:   %[[TILE_2_SLICE:.*]] = vector.extract %[[TILE_2]][%[[I]]] : vector<[4]xf32> from vector<[4]x[4]xf32>
-  // CHECK-NEXT:   vector.transfer_write %[[TILE_2_SLICE]], %[[DEST]][%[[LOWER_SLICE_I]], %[[C0]]], %[[TILE_2_SLICE_MASK]] {in_bounds = [true]} : vector<[4]xf32>, memref<?x?xf32>
+  // CHECK-NEXT:   vector.mask %[[TILE_2_SLICE_MASK]] { vector.transfer_write %[[TILE_2_SLICE]], %[[DEST]][%[[LOWER_SLICE_I]], %[[C0]]] {in_bounds = [true]} : vector<[4]xf32>, memref<?x?xf32>
   // CHECK-NEXT:   %[[TILE_3_SLICE_MASK:.*]] = vector.scalable.extract %[[LOWER_SLICE_MASK]][4] : vector<[4]xi1> from vector<[8]xi1>
   // CHECK-NEXT:   %[[TILE_3_SLICE:.*]] = vector.extract %[[TILE_3]][%[[I]]] : vector<[4]xf32> from vector<[4]x[4]xf32>
-  // CHECK-NEXT:   vector.transfer_write %[[TILE_3_SLICE:.*]], %[[DEST]][%[[LOWER_SLICE_I]], %[[C4_VSCALE]]], %[[TILE_3_SLICE_MASK]] {in_bounds = [true]} : vector<[4]xf32>, memref<?x?xf32>
-  // CHECK-NEXT: }
-  // CHECK-NOT: vector.mask
+  // CHECK-NEXT:   vector.mask %[[TILE_3_SLICE_MASK]] { vector.transfer_write %[[TILE_3_SLICE:.*]], %[[DEST]][%[[LOWER_SLICE_I]], %[[C4_VSCALE]]] {in_bounds = [true]} : vector<[4]xf32>, memref<?x?xf32>
   %c0 = arith.constant 0 : index
   %mask = vector.create_mask %dim0, %dim1 : vector<[8]x[8]xi1>
   vector.mask %mask { vector.transfer_write %vec, %dest[%c0, %c0] {in_bounds = [true, true]} : vector<[8]x[8]xf32>, memref<?x?xf32> } : vector<[8]x[8]xi1>
@@ -262,14 +260,12 @@ func.func @transfer_write_f32_scalable_8x8_masked(%dest: memref<?x?xf32>, %dim0:
 // CHECK-SAME:                                                      %[[TILE_2:[a-z0-9]+]]: vector<[4]x[4]xf32>,
 // CHECK-SAME:                                                      %[[TILE_3:[a-z0-9]+]]: vector<[4]x[4]xf32>)
 func.func @transfer_write_f32_scalable_8x8_tensor_masked(%dest: tensor<?x?xf32>, %dim0: index, %dim1: index, %vec: vector<[8]x[8]xf32>) -> tensor<?x?xf32> {
-  // CHECK-NOT: vector.mask
   // CHECK: %[[MASK_0:.*]] = vector.create_mask %[[DIM_0]], %[[DIM_1]] : vector<[4]x[4]xi1>
-  // CHECK: %[[W_0:.*]] = vector.transfer_write %[[TILE_0]], %[[DEST]]{{.*}}, %[[MASK_0]] : vector<[4]x[4]xf32>, tensor<?x?xf32>
-  // CHECK: %[[W_1:.*]] = vector.transfer_write %[[TILE_1]], %[[W_0]]{{.*}} : vector<[4]x[4]xf32>, tensor<?x?xf32>
-  // CHECK: %[[W_2:.*]] = vector.transfer_write %[[TILE_2]], %[[W_1]]{{.*}} : vector<[4]x[4]xf32>, tensor<?x?xf32>
-  // CHECK: %[[W_3:.*]] = vector.transfer_write %[[TILE_3]], %[[W_2]]{{.*}} : vector<[4]x[4]xf32>, tensor<?x?xf32>
+  // CHECK: %[[W_0:.*]] = vector.mask %[[MASK_0]] { vector.transfer_write %[[TILE_0]], %[[DEST]]{{.*}} : vector<[4]x[4]xf32>, tensor<?x?xf32>
+  // CHECK: %[[W_1:.*]] = vector.mask %{{.*}} { vector.transfer_write %[[TILE_1]], %[[W_0]]{{.*}} : vector<[4]x[4]xf32>, tensor<?x?xf32>
+  // CHECK: %[[W_2:.*]] = vector.mask %{{.*}} { vector.transfer_write %[[TILE_2]], %[[W_1]]{{.*}} : vector<[4]x[4]xf32>, tensor<?x?xf32>
+  // CHECK: %[[W_3:.*]] = vector.mask %{{.*}} { vector.transfer_write %[[TILE_3]], %[[W_2]]{{.*}} : vector<[4]x[4]xf32>, tensor<?x?xf32>
   // CHECK: return %[[W_3]] : tensor<?x?xf32>
-  // CHECK-NOT: vector.mask
   %c0 = arith.constant 0 : index
   %mask = vector.create_mask %dim0, %dim1 : vector<[8]x[8]xi1>
   %0 = vector.mask %mask { vector.transfer_write %vec, %dest[%c0, %c0] : vector<[8]x[8]xf32>, tensor<?x?xf32> } : vector<[8]x[8]xi1> -> tensor<?x?xf32>
@@ -483,8 +479,8 @@ func.func @lift_illegal_transpose_to_memory_with_mask(%dim0: index, %dim1: index
   // CHECK-DAG: %[[CAST:.*]] = memref.cast %[[READ_SUBVIEW]]
   // CHECK-DAG: %[[TRANSPOSE:.*]] = memref.transpose %[[CAST]]
   // CHECK-DAG: %[[MASK:.*]] = vector.create_mask %[[DIM1]], %[[DIM0]] : vector<4x[8]xi1>
-  // CHECK:     %[[LEGAL_READ:.*]] = vector.transfer_read %[[TRANSPOSE]]
-  // CHECK-SAME:                       %[[MASK]] : memref<?x?xf32, strided<[?, ?], offset: ?>>, vector<4x[8]xf32>
+  // CHECK:     %[[LEGAL_READ:.*]] = vector.mask %[[MASK]] { vector.transfer_read %[[TRANSPOSE]]
+  // CHECK-SAME:                       : memref<?x?xf32, strided<[?, ?], offset: ?>>, vector<4x[8]xf32>
   // CHECK-NEXT: return %[[LEGAL_READ]]
   %pad = arith.constant 0.0 : f32
   %mask = vector.create_mask %dim0, %dim1 : vector<[8]x4xi1>
@@ -566,7 +562,7 @@ func.func @transpose_store_scalable_via_za(%vec: vector<2x[4]xf32>, %dest: memre
   // CHECK-NEXT: %[[VSCALE:.*]] = vector.vscale
   // CHECK-NEXT: %[[C4_VSCALE:.*]] = arith.muli %[[VSCALE]], %[[C4]] : index
   // CHECK-NEXT: %[[MASK:.*]] = vector.create_mask %[[C4_VSCALE]], %[[C2]] : vector<[4]x[4]xi1>
-  // CHECK-NEXT: vector.transfer_write %[[RES]], %[[DEST]][%[[I]], %[[J]]], %[[MASK]] {in_bounds = [true, true], permutation_map = #[[$TRANSPOSE_MAP_0]]} : vector<[4]x[4]xf32>, memref<?x?xf32>
+  // CHECK-NEXT: vector.mask %[[MASK]] { vector.transfer_write %[[RES]], %[[DEST]][%[[I]], %[[J]]] {in_bounds = [true, true], permutation_map = #[[$TRANSPOSE_MAP_0]]} : vector<[4]x[4]xf32>, memref<?x?xf32>
   %tr = vector.transpose %vec, [1, 0] : vector<2x[4]xf32> to vector<[4]x2xf32>
   vector.transfer_write %tr, %dest[%i, %j] {in_bounds = [true, true]} : vector<[4]x2xf32>,  memref<?x?xf32>
   return
@@ -594,7 +590,7 @@ func.func @transpose_store_scalable_via_za_with_mask(%vec: vector<2x[4]xf32>, %d
   // CHECK: %[[C2:.*]] = arith.constant 2 : index
   // CHECK: %[[MIN:.*]] = index.mins %[[B]], %[[C2]]
   // CHECK: %[[MASK:.*]] = vector.create_mask %[[A]], %[[MIN]] : vector<[4]x[4]xi1>
-  // CHECK: vector.transfer_write {{.*}} %[[MASK]] {{.*}} : vector<[4]x[4]xf32>, memref<?x?xf32>
+  // CHECK: vector.mask %[[MASK]] { vector.transfer_write {{.*}} : vector<[4]x[4]xf32>, memref<?x?xf32>
   %c0 = arith.constant 0 : index
   %mask = vector.create_mask %a, %b : vector<[4]x2xi1>
   %tr = vector.transpose %vec, [1, 0] : vector<2x[4]xf32> to vector<[4]x2xf32>
@@ -608,12 +604,10 @@ func.func @transpose_store_scalable_via_za_with_mask(%vec: vector<2x[4]xf32>, %d
 // CHECK-SAME:                                               %[[A:[a-z0-9]+]]: index,
 // CHECK-SAME:                                               %[[B:[a-z0-9]+]]: index)
 func.func @transpose_store_scalable_via_za_masked(%vec: vector<2x[4]xf32>, %dest: memref<?x?xf32>, %a: index, %b: index) {
-  // CHECK-NOT: vector.mask
   // CHECK: %[[C2:.*]] = arith.constant 2 : index
   // CHECK: %[[MIN:.*]] = index.mins %[[B]], %[[C2]]
   // CHECK: %[[MASK:.*]] = vector.create_mask %[[A]], %[[MIN]] : vector<[4]x[4]xi1>
-  // CHECK: vector.transfer_write {{.*}} %[[MASK]] {{.*}} : vector<[4]x[4]xf32>, memref<?x?xf32>
-  // CHECK-NOT: vector.mask
+  // CHECK: vector.mask %[[MASK]] { vector.transfer_write {{.*}} : vector<[4]x[4]xf32>, memref<?x?xf32>
   %c0 = arith.constant 0 : index
   %mask = vector.create_mask %a, %b : vector<[4]x2xi1>
   %tr = vector.transpose %vec, [1, 0] : vector<2x[4]xf32> to vector<[4]x2xf32>
@@ -637,13 +631,13 @@ func.func @transpose_store_scalable_via_za_multi_tile(%vec: vector<8x[4]xf32>, %
   // CHECK: %[[VSCALE:.*]] = vector.vscale
   // CHECK: %[[C4_VSCALE:.*]] = arith.muli %[[VSCALE]], %[[C4]] : index
   // CHECK: %[[MASK:.*]] = vector.create_mask %c4_vscale, %c4 : vector<[4]x[4]xi1>
-  // CHECK: vector.transfer_write %[[TILE_0]], %[[DEST]][%[[I]], %[[J]]], %[[MASK]] {{.*}} : vector<[4]x[4]xf32>, memref<?x?xf32>
+  // CHECK: vector.mask %[[MASK]] { vector.transfer_write %[[TILE_0]], %[[DEST]][%[[I]], %[[J]]] {{.*}} : vector<[4]x[4]xf32>, memref<?x?xf32>
 
   // <skip 3x other extract+insert chain>
   // CHECK: %[[V7:.*]] = vector.extract %arg0[7] : vector<[4]xf32> from vector<8x[4]xf32>
   // CHECK: %[[TILE_1:.*]] = vector.insert %[[V7]], %{{.*}} [3] : vector<[4]xf32> into vector<[4]x[4]xf32>
   // CHECK: %[[J_OFFSET:.*]] = arith.addi %[[J]], %[[C4]] : index
-  // CHECK: vector.transfer_write %[[TILE_1]], %[[DEST]][%[[I]], %[[J_OFFSET]]], %[[MASK]] {{.*}} : vector<[4]x[4]xf32>, memref<?x?xf32>
+  // CHECK: vector.mask %[[MASK]] { vector.transfer_write %[[TILE_1]], %[[DEST]][%[[I]], %[[J_OFFSET]]] {{.*}} : vector<[4]x[4]xf32>, memref<?x?xf32>
   %tr = vector.transpose %vec, [1, 0] : vector<8x[4]xf32> to vector<[4]x8xf32>
   vector.transfer_write %tr, %dest[%i, %j] {in_bounds = [true, true]} : vector<[4]x8xf32>,  memref<?x?xf32>
   return

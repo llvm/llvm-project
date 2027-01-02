@@ -722,7 +722,7 @@ func.func @transfer_read_array_of_scalable(%arg0: memref<3x?xf32>) -> vector<3x[
 // CHECK:           %[[UNPACK_MASK:.*]] = vector.type_cast %[[ALLOCA_MASK]] : memref<vector<3x[4]xi1>> to memref<3xvector<[4]xi1>>
 // CHECK:           scf.for %[[VAL_11:.*]] = %[[C0]] to %[[C3]] step %[[C1]] {
 // CHECK:             %[[MASK_SLICE:.*]] = memref.load %[[UNPACK_MASK]]{{\[}}%[[VAL_11]]] : memref<3xvector<[4]xi1>>
-// CHECK:             %[[READ_SLICE:.*]] = vector.transfer_read %[[ARG]]{{\[}}%[[VAL_11]], %[[C0]]], %[[PADDING]], %[[MASK_SLICE]] {in_bounds = [true]} : memref<3x?xf32>, vector<[4]xf32>
+// CHECK:             %[[READ_SLICE:.*]] = vector.mask %[[MASK_SLICE]] { vector.transfer_read %[[ARG]]{{\[}}%[[VAL_11]], %[[C0]]], %[[PADDING]] {in_bounds = [true]} : memref<3x?xf32>, vector<[4]xf32>
 // CHECK:             memref.store %[[READ_SLICE]], %[[UNPACK_VECTOR]]{{\[}}%[[VAL_11]]] : memref<3xvector<[4]xf32>>
 // CHECK:           }
 // CHECK:           %[[RESULT:.*]] = memref.load %[[ALLOCA_VEC]][] : memref<vector<3x[4]xf32>>
@@ -757,7 +757,7 @@ func.func @transfer_write_array_of_scalable(%vec: vector<3x[4]xf32>, %arg0: memr
 // CHECK:           scf.for %[[VAL_11:.*]] = %[[C0]] to %[[C3]] step %[[C1]] {
 // CHECK:             %[[MASK_SLICE:.*]] = memref.load %[[UNPACK_VECTOR]]{{\[}}%[[VAL_11]]] : memref<3xvector<[4]xf32>>
 // CHECK:             %[[VECTOR_SLICE:.*]] = memref.load %[[UNPACK_MASK]]{{\[}}%[[VAL_11]]] : memref<3xvector<[4]xi1>>
-// CHECK:             vector.transfer_write %[[MASK_SLICE]], %[[MEMREF]]{{\[}}%[[VAL_11]], %[[C0]]], %[[VECTOR_SLICE]] {in_bounds = [true]} : vector<[4]xf32>, memref<3x?xf32>
+// CHECK:             vector.mask %[[VECTOR_SLICE]] { vector.transfer_write %[[MASK_SLICE]], %[[MEMREF]]{{\[}}%[[VAL_11]], %[[C0]]] {in_bounds = [true]} : vector<[4]xf32>, memref<3x?xf32>
 // CHECK:           }
 // CHECK:           return
 // CHECK:         }
@@ -906,7 +906,7 @@ func.func @scalable_transpose_store_dynamic_mask(%vec: vector<4x[4]xf32>, %dest:
 // FULL-UNROLL:           %[[UB:.*]] = arith.minsi %[[A]], %[[C4_VSCALE]] : index
 // FULL-UNROLL:           %[[SLICE_MASK:.*]] = vector.create_mask %[[B]] : vector<4xi1>
 // FULL-UNROLL:           scf.for %{{.*}} to %[[UB]]
-// FULL-UNROLL:             vector.transfer_write {{.*}}, %[[SLICE_MASK]]
+// FULL-UNROLL:             vector.mask %[[SLICE_MASK]] { vector.transfer_write {{.*}}
 
 // -----
 
@@ -925,7 +925,7 @@ func.func @scalable_transpose_store_constant_mask(%vec: vector<4x[4]xf32>, %dest
 // FULL-UNROLL:           %[[UB:.*]] = arith.minsi %[[MASK_SIZE]], %[[C4_VSCALE]] : index
 // FULL-UNROLL:           %[[SLICE_MASK:.*]] = vector.create_mask %[[C3]] : vector<4xi1>
 // FULL-UNROLL:           scf.for %{{.*}} to %[[UB]]
-// FULL-UNROLL:             vector.transfer_write {{.*}}, %[[SLICE_MASK]]
+// FULL-UNROLL:             vector.mask %[[SLICE_MASK]] { vector.transfer_write {{.*}}
 
 // -----
 
