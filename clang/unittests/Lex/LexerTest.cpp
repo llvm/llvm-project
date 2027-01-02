@@ -77,7 +77,7 @@ protected:
                               ArrayRef<tok::TokenKind> ExpectedTokens) {
     auto toks = Lex(Source);
     EXPECT_EQ(ExpectedTokens.size(), toks.size());
-    for (unsigned i = 0, e = ExpectedTokens.size(); i != e; ++i) {
+    for (unsigned i = 0; i < ExpectedTokens.size() && i < toks.size(); ++i) {
       EXPECT_EQ(ExpectedTokens[i], toks[i].getKind());
     }
 
