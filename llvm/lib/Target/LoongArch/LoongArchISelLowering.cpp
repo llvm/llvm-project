@@ -3920,15 +3920,20 @@ static SDValue lowerBUILD_VECTORAsBroadCastLoad(BuildVectorSDNode *BVOp,
     IdentitySrc = BVOp->getOperand(0);
   }
 
-  // make sure that this load is valid and only has one user.
-  if (!IsIdeneity || !IdentitySrc || !BVOp->isOnlyUserOf(IdentitySrc.getNode()))
+  // Make sure that this load is valid and that its loaded value is only used by
+  // this BUILD_VECTOR. Users of its chain are fine, they are rewired below.
+  if (!IsIdeneity || !IdentitySrc || !IdentitySrc->hasNUsesOfValue(NumOps, 0))
     return SDValue();
 
   auto *LN = cast<LoadSDNode>(IdentitySrc);
   auto ExtType = LN->getExtensionType();
 
-  if ((ExtType == ISD::EXTLOAD || ExtType == ISD::NON_EXTLOAD) &&
-      VT.getScalarSizeInBits() == LN->getMemoryVT().getScalarSizeInBits()) {
+  if (LN->isSimple() &&
+      (ExtType == ISD::EXTLOAD || ExtType == ISD::NON_EXTLOAD) &&
+      VT.getScalarSizeInBits() == LN->getMemoryVT().getScalarSizeInBits() &&
+      DAG.getTargetLoweringInfo().allowsMemoryAccessForAlignment(
+          *DAG.getContext(), DAG.getDataLayout(), LN->getMemoryVT(),
+          *LN->getMemOperand())) {
     // Indexed loads and stores are not supported on LoongArch.
     assert(LN->isUnindexed() && "Unexpected indexed load.");
 
@@ -3936,7 +3941,9 @@ static SDValue lowerBUILD_VECTORAsBroadCastLoad(BuildVectorSDNode *BVOp,
     // The offset operand of unindexed load is always undefined, so there is
     // no need to pass it to VLDREPL.
     SDValue Ops[] = {LN->getChain(), LN->getBasePtr()};
-    SDValue BCast = DAG.getNode(LoongArchISD::VLDREPL, DL, Tys, Ops);
+    SDValue BCast =
+        DAG.getMemIntrinsicNode(LoongArchISD::VLDREPL, DL, Tys, Ops,
+                                LN->getMemoryVT(), LN->getMemOperand());
     DAG.ReplaceAllUsesOfValueWith(SDValue(LN, 1), BCast.getValue(1));
     return BCast;
   }

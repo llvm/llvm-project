@@ -13,7 +13,17 @@ define <4 x i32> @vldrepl_w_align1(ptr %ptr) {
 ;
 ; NO-UAL-LABEL: vldrepl_w_align1:
 ; NO-UAL:       # %bb.0:
-; NO-UAL-NEXT:    vldrepl.w $vr0, $a0, 0
+; NO-UAL-NEXT:    ld.bu $a1, $a0, 1
+; NO-UAL-NEXT:    ld.bu $a2, $a0, 0
+; NO-UAL-NEXT:    ld.bu $a3, $a0, 2
+; NO-UAL-NEXT:    ld.b $a0, $a0, 3
+; NO-UAL-NEXT:    slli.d $a1, $a1, 8
+; NO-UAL-NEXT:    or $a1, $a1, $a2
+; NO-UAL-NEXT:    slli.d $a2, $a3, 16
+; NO-UAL-NEXT:    slli.d $a0, $a0, 24
+; NO-UAL-NEXT:    or $a0, $a0, $a2
+; NO-UAL-NEXT:    or $a0, $a0, $a1
+; NO-UAL-NEXT:    vreplgr2vr.w $vr0, $a0
 ; NO-UAL-NEXT:    ret
   %tmp = load i32, ptr %ptr, align 1
   %tmp1 = insertelement <4 x i32> poison, i32 %tmp, i32 0
@@ -24,8 +34,7 @@ define <4 x i32> @vldrepl_w_align1(ptr %ptr) {
 define void @vldrepl_w_align1_chain(ptr %ptr, ptr %dst) {
 ; UAL-LABEL: vldrepl_w_align1_chain:
 ; UAL:       # %bb.0:
-; UAL-NEXT:    ld.w $a0, $a0, 0
-; UAL-NEXT:    vreplgr2vr.w $vr0, $a0
+; UAL-NEXT:    vldrepl.w $vr0, $a0, 0
 ; UAL-NEXT:    vst $vr0, $a1, 0
 ; UAL-NEXT:    ret
 ;
@@ -54,8 +63,7 @@ define void @vldrepl_w_align1_chain(ptr %ptr, ptr %dst) {
 define void @vldrepl_d_dbl_align4_chain(ptr %ptr, ptr %dst) {
 ; UAL-LABEL: vldrepl_d_dbl_align4_chain:
 ; UAL:       # %bb.0:
-; UAL-NEXT:    fld.d $fa0, $a0, 0
-; UAL-NEXT:    vreplvei.d $vr0, $vr0, 0
+; UAL-NEXT:    vldrepl.d $vr0, $a0, 0
 ; UAL-NEXT:    vst $vr0, $a1, 0
 ; UAL-NEXT:    ret
 ;
@@ -80,15 +88,13 @@ define void @vldrepl_d_dbl_align4_chain(ptr %ptr, ptr %dst) {
 define void @vldrepl_w_align4_chain(ptr %ptr, ptr %dst) {
 ; UAL-LABEL: vldrepl_w_align4_chain:
 ; UAL:       # %bb.0:
-; UAL-NEXT:    ld.w $a0, $a0, 0
-; UAL-NEXT:    vreplgr2vr.w $vr0, $a0
+; UAL-NEXT:    vldrepl.w $vr0, $a0, 0
 ; UAL-NEXT:    vst $vr0, $a1, 0
 ; UAL-NEXT:    ret
 ;
 ; NO-UAL-LABEL: vldrepl_w_align4_chain:
 ; NO-UAL:       # %bb.0:
-; NO-UAL-NEXT:    ld.w $a0, $a0, 0
-; NO-UAL-NEXT:    vreplgr2vr.w $vr0, $a0
+; NO-UAL-NEXT:    vldrepl.w $vr0, $a0, 0
 ; NO-UAL-NEXT:    vst $vr0, $a1, 0
 ; NO-UAL-NEXT:    ret
   %tmp = load i32, ptr %ptr, align 4
