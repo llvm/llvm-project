@@ -461,6 +461,18 @@ bool InlineAsmLowering::lowerInlineAsm(
         const TargetRegisterClass *RC =
             Def.isVirtual() ? MRI->getRegClass(Def) : OpInfo.RegClass;
         assert(RC && "Expected a register class for matching constraint");
+        // The class of a physreg may not be allocatable, e.g. for a read-only
+        // register. As SelectionDAG does, use the class for the value type
+        // instead.
+        if (!RC->isAllocatable()) {
+          MVT VT = OpInfo.ConstraintVT;
+          if (!VT.isValid() || !TLI->isTypeLegal(VT)) {
+            LLVM_DEBUG(dbgs() << "No allocatable register class for the tied "
+                                 "input of a physical register\n");
+            return false;
+          }
+          RC = TLI->getRegClassFor(VT);
+        }
 
         // Materialize `In` in a new vreg that has a register class that matches
         // the register class of `Def`.

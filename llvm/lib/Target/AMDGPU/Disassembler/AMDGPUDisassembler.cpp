@@ -434,6 +434,46 @@ DECODE_OPERAND_REG_8(AReg_256)
 DECODE_OPERAND_REG_8(AReg_512)
 DECODE_OPERAND_REG_8(AReg_1024)
 
+// Decode the register-only source of SOP1 instructions such as s_movrels_b32
+// and s_setpc_b64. Unlike other SGPR sources, these cannot be an inline
+// constant, a literal or src_lds_direct, and must not consume a literal dword.
+static DecodeStatus decodeSOP1RegOnlySrc(MCInst &Inst, uint64_t Imm,
+                                         unsigned OpWidth,
+                                         const MCDisassembler *Decoder) {
+  using namespace AMDGPU::EncValues;
+  if (!isUInt<8>(Imm) ||
+      (INLINE_INTEGER_C_MIN <= Imm && Imm <= INLINE_INTEGER_C_MAX) ||
+      (INLINE_FLOATING_C_MIN <= Imm && Imm <= INLINE_FLOATING_C_MAX) ||
+      Imm == LITERAL64_CONST || Imm == LITERAL_CONST)
+    return MCDisassembler::Fail;
+  auto DAsm = static_cast<const AMDGPUDisassembler *>(Decoder);
+  MCOperand Op = DAsm->decodeSrcOp(Inst, OpWidth, Imm);
+  if (!Op.isReg() || Op.getReg() == AMDGPU::LDS_DIRECT)
+    return MCDisassembler::Fail;
+  return addOperand(Inst, Op);
+}
+
+// The 32-bit aperture registers have no assembler syntax as SOP1 sources
+// (src_shared_base and friends name the 64-bit registers), so don't decode
+// them.
+static DecodeStatus
+DecodeSReg_32_EncodableRegisterClass(MCInst &Inst, uint64_t Imm,
+                                     uint64_t /*Addr*/,
+                                     const MCDisassembler *Decoder) {
+  // src_shared_base_lo, src_shared_limit_lo, src_private_base_lo and
+  // src_private_limit_lo.
+  if (Imm >= 235 && Imm <= 238)
+    return MCDisassembler::Fail;
+  return decodeSOP1RegOnlySrc(Inst, Imm, 32, Decoder);
+}
+
+static DecodeStatus
+DecodeSReg_64_EncodableRegisterClass(MCInst &Inst, uint64_t Imm,
+                                     uint64_t /*Addr*/,
+                                     const MCDisassembler *Decoder) {
+  return decodeSOP1RegOnlySrc(Inst, Imm, 64, Decoder);
+}
+
 static DecodeStatus DecodeVGPR_16RegisterClass(MCInst &Inst, uint64_t Imm,
                                                uint64_t /*Addr*/,
                                                const MCDisassembler *Decoder) {
@@ -2321,8 +2361,14 @@ MCOperand AMDGPUDisassembler::decodeSpecialReg32(unsigned Val) const {
     return isGFX11Plus() ? createRegOperand(M0) : createRegOperand(SGPR_NULL);
   case 126: return createRegOperand(EXEC_LO);
   case 127: return createRegOperand(EXEC_HI);
-  case 230: return createRegOperand(SRC_FLAT_SCRATCH_BASE_LO);
-  case 231: return createRegOperand(SRC_FLAT_SCRATCH_BASE_HI);
+  case 230:
+    if (STI.hasFeature(AMDGPU::FeatureGloballyAddressableScratch))
+      return createRegOperand(SRC_FLAT_SCRATCH_BASE_LO);
+    break;
+  case 231:
+    if (STI.hasFeature(AMDGPU::FeatureGloballyAddressableScratch))
+      return createRegOperand(SRC_FLAT_SCRATCH_BASE_HI);
+    break;
   case 235: return createRegOperand(SRC_SHARED_BASE_LO);
   case 236: return createRegOperand(SRC_SHARED_LIMIT_LO);
   case 237:
@@ -2376,7 +2422,10 @@ MCOperand AMDGPUDisassembler::decodeSpecialReg64(unsigned Val) const {
       return createRegOperand(SGPR_NULL);
     break;
   case 126: return createRegOperand(EXEC);
-  case 230: return createRegOperand(SRC_FLAT_SCRATCH_BASE_LO);
+  case 230:
+    if (STI.hasFeature(AMDGPU::FeatureGloballyAddressableScratch))
+      return createRegOperand(SRC_FLAT_SCRATCH_BASE_LO);
+    break;
   case 235: return createRegOperand(SRC_SHARED_BASE);
   case 236: return createRegOperand(SRC_SHARED_LIMIT);
   case 237:
