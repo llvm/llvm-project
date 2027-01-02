@@ -606,6 +606,8 @@ Sema::ActOnDependentMemberExpr(Expr *BaseExpr, QualType BaseType,
                                          return Arg.getArgument().isDependent();
                                        })));
 
+  DependentMemberNames.insert(NameInfo.getName());
+
   // Get the type being accessed in BaseType.  If this is an arrow, the BaseExpr
   // must have pointer type, and the accessed type is the pointee.
   return CXXDependentScopeMemberExpr::Create(
@@ -1883,7 +1885,8 @@ Sema::BuildFieldReferenceExpr(Expr *BaseExpr, bool IsArrow,
   };
 
   // Implicit special members should not mark fields as used.
-  if (!isDefaultedSpecialMember(CurContext))
+  bool MarksFieldUsed = !isDefaultedSpecialMember(CurContext);
+  if (MarksFieldUsed)
     UnusedPrivateFields.remove(Field);
 
   ExprResult Base = PerformObjectMemberConversion(BaseExpr, SS.getScopeRep(),
@@ -1902,10 +1905,17 @@ Sema::BuildFieldReferenceExpr(Expr *BaseExpr, bool IsArrow,
     }
   }
 
-  return BuildMemberExpr(
+  MemberExpr *ME = BuildMemberExpr(
       Base.get(), IsArrow, OpLoc, SS.getWithLocInContext(Context),
       /*TemplateKWLoc=*/SourceLocation(), Field, FoundDecl,
       /*HadMultipleCandidates=*/false, MemberNameInfo, MemberType, VK, OK);
+  // Assume a read. IgnoredValueConversions drops this if it is only a write.
+  if (MarksFieldUsed) {
+    if (auto It = ButSetPrivateFields.find(Field);
+        It != ButSetPrivateFields.end())
+      It->second.Reads.insert(ME);
+  }
+  return ME;
 }
 
 ExprResult

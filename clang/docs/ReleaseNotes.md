@@ -800,6 +800,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   allowing it to be disabled independently with `-Wno-unused-but-set-global`.
   (#GH148361)
 
+- Added `-Wunused-but-set-private-field`, which diagnoses private fields that
+  are assigned but never read. Like `-Wunused-private-field`, it only applies
+  when the definitions of all member functions and friends of the class are
+  visible. It is part of `-Wunused`.
+
 - Added `-Wlifetime-safety` to enable lifetime safety analysis,
   a CFG-based intra-procedural analysis that detects use-after-free and related
   temporal safety bugs. See the

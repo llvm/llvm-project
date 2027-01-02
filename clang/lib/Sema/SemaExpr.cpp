@@ -2548,7 +2548,7 @@ Sema::BuildDeclRefExpr(ValueDecl *D, QualType Ty, ExprValueKind VK,
   if (const auto *IFD = dyn_cast<IndirectFieldDecl>(D))
     FD = IFD->getAnonField();
   if (FD) {
-    UnusedPrivateFields.remove(FD);
+    markPrivateFieldUsed(FD);
     // Just in case we're building an illegal pointer-to-member.
     if (FD->isBitField())
       E->setObjectKind(OK_BitField);
@@ -2876,6 +2876,7 @@ recoverFromMSUnqualifiedLookup(Sema &S, ASTContext &Context,
   auto DB = S.Diag(Loc, diag::ext_undeclared_unqual_id_with_dependent_base);
   DB << NameInfo.getName() << RD;
 
+  S.DependentMemberNames.insert(NameInfo.getName());
   if (!ThisType.isNull()) {
     DB << FixItHint::CreateInsertion(Loc, "this->");
     return CXXDependentScopeMemberExpr::Create(
@@ -17387,6 +17388,7 @@ ExprResult Sema::BuildBuiltinOffsetOf(SourceLocation BuiltinLoc,
       // We have the offset of a field, but we can't look into the dependent
       // type. Just record the identifier of the field.
       Comps.push_back(OffsetOfNode(D.getBeginLoc(), Name, D.getEndLoc()));
+      DependentMemberNames.insert(Name);
       CurrentType = Context.DependentTy;
       continue;
     }
@@ -17442,6 +17444,9 @@ ExprResult Sema::BuildBuiltinOffsetOf(SourceLocation BuiltinLoc,
             << Name << RD << SourceRange(D.getBeginLoc(), D.getEndLoc());
       return ExprError();
     }
+
+    // The field can be read through its offset.
+    markPrivateFieldUsed(MemberDecl);
 
     // C99 7.17p3:
     //   (If the specified member is a bit-field, the behavior is undefined.)

@@ -1000,6 +1000,7 @@ Sema::LookupInlineAsmVarDeclField(Expr *E, StringRef Member,
     DeclarationNameInfo NameInfo;
     NameInfo.setLoc(AsmLoc);
     NameInfo.setName(&Context.Idents.get(Member));
+    DependentMemberNames.insert(NameInfo.getName());
     return CXXDependentScopeMemberExpr::Create(
         Context, E, T, /*IsArrow=*/false, AsmLoc, NestedNameSpecifierLoc(),
         SourceLocation(),

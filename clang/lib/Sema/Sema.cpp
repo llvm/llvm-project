@@ -1721,11 +1721,11 @@ void Sema::ActOnEndOfTranslationUnit() {
       Diag(D.Loc, D.PD);
   }
 
+  RecordCompleteMap RecordsComplete;
+  RecordCompleteMap MNCComplete;
   if (!Diags.isIgnored(diag::warn_unused_private_field, SourceLocation())) {
     // FIXME: Load additional unused private field candidates from the external
     // source.
-    RecordCompleteMap RecordsComplete;
-    RecordCompleteMap MNCComplete;
     for (const NamedDecl *D : UnusedPrivateFields) {
       const CXXRecordDecl *RD = dyn_cast<CXXRecordDecl>(D->getDeclContext());
       if (RD && !RD->isUnion() && !D->hasAttr<UnusedAttr>() &&
@@ -1734,6 +1734,17 @@ void Sema::ActOnEndOfTranslationUnit() {
               << D->getDeclName();
       }
     }
+  }
+
+  for (const auto &[FD, Uses] : ButSetPrivateFields) {
+    if (!Uses.IsSet || !Uses.Reads.empty() ||
+        DependentMemberNames.contains(FD->getDeclName()))
+      continue;
+    const auto *RD = dyn_cast<CXXRecordDecl>(FD->getDeclContext());
+    if (RD && !RD->isUnion() && !FD->hasAttr<UnusedAttr>() &&
+        IsRecordFullyDefined(RD, RecordsComplete, MNCComplete))
+      Diag(FD->getLocation(), diag::warn_unused_but_set_private_field)
+          << FD->getDeclName();
   }
 
   if (!Diags.isIgnored(diag::warn_mismatched_delete_new, SourceLocation())) {

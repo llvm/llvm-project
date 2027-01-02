@@ -3516,6 +3516,25 @@ static bool IsUnusedPrivateField(const FieldDecl *FD) {
   return false;
 }
 
+/// Whether -Wunused-but-set-private-field should track \p FD. This follows the
+/// type restrictions of -Wunused-but-set-variable.
+static bool IsButSetPrivateFieldCandidate(const FieldDecl *FD) {
+  if (FD->getAccess() != AS_private || !FD->getDeclName() || FD->isImplicit() ||
+      FD->hasAttr<UnusedAttr>() || FD->getParent()->isDependentContext())
+    return false;
+
+  QualType T = FD->getType();
+  if (T->isReferenceType() || T->isDependentType() || T.isVolatileQualified() ||
+      HasAttribute<UnusedAttr>(T))
+    return false;
+
+  // Assigning to a retainable pointer can extend the lifetime of the object.
+  if (T->isObjCRetainableType())
+    return false;
+
+  return T->isScalarType() || HasAttribute<WarnUnusedAttr>(T);
+}
+
 NamedDecl *
 Sema::ActOnCXXMemberDeclarator(Scope *S, AccessSpecifier AS, Declarator &D,
                                MultiTemplateParamsArg TemplateParameterLists,
@@ -3814,6 +3833,11 @@ Sema::ActOnCXXMemberDeclarator(Scope *S, AccessSpecifier AS, Declarator &D,
       // effects and are not part of a dependent type declaration.
       UnusedPrivateFields.insert(FD);
     }
+
+    if (!Diags.isIgnored(diag::warn_unused_but_set_private_field,
+                         FD->getLocation()) &&
+        IsButSetPrivateFieldCandidate(FD))
+      ButSetPrivateFields.insert({FD, PrivateFieldUses()});
   }
 
   return Member;
@@ -7903,7 +7927,7 @@ void Sema::CheckExplicitlyDefaultedFunction(Scope *S, FunctionDecl *FD) {
     if (const CXXRecordDecl *RD =
             PT.getNonReferenceType()->getAsCXXRecordDecl()) {
       for (FieldDecl *Field : RD->fields()) {
-        UnusedPrivateFields.remove(Field);
+        markPrivateFieldUsed(Field);
       }
     }
   }
@@ -13903,6 +13927,7 @@ NamedDecl *Sema::BuildUsingDeclaration(
                                               IdentLoc, NameInfo.getName(),
                                               EllipsisLoc);
     } else {
+      DependentMemberNames.insert(NameInfo.getName());
       D = UnresolvedUsingValueDecl::Create(Context, CurContext, UsingLoc,
                                            QualifierLoc, NameInfo, EllipsisLoc);
     }
