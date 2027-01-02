@@ -2432,6 +2432,46 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
     config->staticLink = (arg->getOption().getID() == OPT_static);
   config->preload = args.hasArg(OPT_preload);
 
+  if (const Arg *arg = args.getLastArg(OPT_image_base)) {
+    // Note: args::getHex() parses into a signed 64-bit integer, which
+    // cannot represent kernel load addresses. Parse into uint64_t here.
+    StringRef addrStr = arg->getValue();
+    addrStr.consume_front_insensitive("0x");
+    if (to_integer(addrStr, config->imageBase, 16))
+      arg->claim();
+    else
+      error("-image_base: number expected, but got '" +
+            StringRef(arg->getValue()) + "'");
+  }
+  if (config->imageBase != 0 && !config->staticLink) {
+    // ld64 only honors -image_base for -static and -preload output; it
+    // warns and zeroes the address otherwise.
+    warn("-image_base is only implemented for -static output, ignoring");
+    config->imageBase = 0;
+  }
+
+  for (const Arg *arg : args.filtered(OPT_segaddr)) {
+    StringRef segName = arg->getValue(0);
+    StringRef addrStr = arg->getValue(1);
+    uint64_t address;
+    if (addrStr.getAsInteger(0, address)) {
+      error("-segaddr: failed to parse '" + addrStr + "' as number");
+      continue;
+    }
+    config->segmentStartAddresses.push_back({segName, address});
+  }
+
+  for (const Arg *arg : args.filtered(OPT_seg_page_size)) {
+    StringRef segName = arg->getValue(0);
+    StringRef sizeStr = arg->getValue(1);
+    uint64_t size;
+    if (sizeStr.getAsInteger(0, size)) {
+      error("-seg_page_size: failed to parse '" + sizeStr + "' as number");
+      continue;
+    }
+    config->segmentPageSizes.push_back({segName, size});
+  }
+
   if (const Arg *arg =
           args.getLastArg(OPT_flat_namespace, OPT_twolevel_namespace))
     config->namespaceKind = arg->getOption().getID() == OPT_twolevel_namespace
