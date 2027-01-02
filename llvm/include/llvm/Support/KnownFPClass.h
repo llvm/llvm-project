@@ -642,18 +642,19 @@ public:
 
   /// Propagate known class for fpext. \p DstMode and \p SrcMode are the
   /// denormal modes of the destination and source types.
-  LLVM_ABI static KnownFPClass
-  fpext(const KnownFPClass &KnownSrc, const fltSemantics &DstTy,
-        const fltSemantics &SrcTy, DenormalMode DstMode, DenormalMode SrcMode);
+  LLVM_ABI static KnownFPClass fpext(const KnownFPClass &KnownSrc,
+                                     const fltSemantics &DstTy,
+                                     const fltSemantics &SrcTy,
+                                     DenormalMode DstMode, DenormalMode SrcMode,
+                                     bool MayBeNSZ = true);
 
   /// Propagate known class for fptrunc and fptrunc_round. \p RM is the
   /// rounding mode of the conversion. \p DstMode and \p SrcMode are the
   /// denormal modes of the destination and source types.
-  LLVM_ABI static KnownFPClass fptrunc(const KnownFPClass &KnownSrc,
-                                       const fltSemantics &DstTy,
-                                       const fltSemantics &SrcTy,
-                                       RoundingMode RM, DenormalMode DstMode,
-                                       DenormalMode SrcMode);
+  LLVM_ABI static KnownFPClass
+  fptrunc(const KnownFPClass &KnownSrc, const fltSemantics &DstTy,
+          const fltSemantics &SrcTy, RoundingMode RM, DenormalMode DstMode,
+          DenormalMode SrcMode, bool MayBeNSZ = true);
 
   /// Propagate known class for rounding intrinsics (rint, nearbyint, round,
   /// roundeven). \p IsMultiUnitFPType if this is for a multi-unit

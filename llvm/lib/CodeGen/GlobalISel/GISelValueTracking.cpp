@@ -1336,10 +1336,15 @@ void GISelValueTracking::computeKnownFPClassForFPTrunc(
       fcNone)
     return;
 
+  const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+
   Register Val = MI.getOperand(1).getReg();
+  FPClassTest InterestedSrcs = InterestedClasses;
+  if (HasNSZ && (InterestedClasses & fcZero))
+    InterestedSrcs |= fcZero;
+
   KnownFPClass KnownSrc;
-  computeKnownFPClass(Val, DemandedElts, InterestedClasses, KnownSrc,
-                      Depth + 1);
+  computeKnownFPClass(Val, DemandedElts, InterestedSrcs, KnownSrc, Depth + 1);
 
   const fltSemantics &DstSem = getFltSemanticForLLT(
       MRI.getType(MI.getOperand(0).getReg()).getScalarType());
@@ -1353,7 +1358,7 @@ void GISelValueTracking::computeKnownFPClassForFPTrunc(
 
   Known = KnownFPClass::fptrunc(KnownSrc, DstSem, SrcSem, RM,
                                 MF.getDenormalMode(DstSem),
-                                MF.getDenormalMode(SrcSem));
+                                MF.getDenormalMode(SrcSem), HasNSZ);
 }
 
 void GISelValueTracking::computeKnownFPClass(Register R,
@@ -2239,10 +2244,15 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     break;
   }
   case TargetOpcode::G_FPEXT: {
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+
     Register Src = MI.getOperand(1).getReg();
+    FPClassTest InterestedSrcs = InterestedClasses;
+    if (HasNSZ && (InterestedClasses & fcZero))
+      InterestedSrcs |= fcZero;
+
     KnownFPClass KnownSrc;
-    computeKnownFPClass(Src, DemandedElts, InterestedClasses, KnownSrc,
-                        Depth + 1);
+    computeKnownFPClass(Src, DemandedElts, InterestedSrcs, KnownSrc, Depth + 1);
 
     LLT DstScalarTy = DstTy.getScalarType();
     const fltSemantics &DstSem = getFltSemanticForLLT(DstScalarTy);
@@ -2251,7 +2261,7 @@ void GISelValueTracking::computeKnownFPClass(Register R,
 
     Known = KnownFPClass::fpext(KnownSrc, DstSem, SrcSem,
                                 MF->getDenormalMode(DstSem),
-                                MF->getDenormalMode(SrcSem));
+                                MF->getDenormalMode(SrcSem), HasNSZ);
     break;
   }
   case TargetOpcode::G_FPTRUNC:

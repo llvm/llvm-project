@@ -486,7 +486,7 @@ define bfloat @ret_fptrunc_f32_bf16_nonorm(float nofpclass(norm) %x) {
 ;-------------------------------------------------------------------------------
 
 define float @ret_fptrunc_f64_f32_nsz__qnan_pzero(double nofpclass(snan inf nzero sub norm) %arg) {
-; CHECK-LABEL: define nofpclass(snan inf nzero sub norm) float @ret_fptrunc_f64_f32_nsz__qnan_pzero
+; CHECK-LABEL: define nofpclass(snan inf sub norm) float @ret_fptrunc_f64_f32_nsz__qnan_pzero
 ; CHECK-SAME: (double nofpclass(snan inf nzero sub norm) [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[RESULT:%.*]] = fptrunc nsz double [[ARG]] to float
 ; CHECK-NEXT:    ret float [[RESULT]]
@@ -496,7 +496,7 @@ define float @ret_fptrunc_f64_f32_nsz__qnan_pzero(double nofpclass(snan inf nzer
 }
 
 define float @ret_fptrunc_f64_f32_nsz__qnan_nzero(double nofpclass(snan inf pzero sub norm) %arg) {
-; CHECK-LABEL: define nofpclass(snan inf pzero sub norm) float @ret_fptrunc_f64_f32_nsz__qnan_nzero
+; CHECK-LABEL: define nofpclass(snan inf sub norm) float @ret_fptrunc_f64_f32_nsz__qnan_nzero
 ; CHECK-SAME: (double nofpclass(snan inf pzero sub norm) [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[RESULT:%.*]] = fptrunc nsz double [[ARG]] to float
 ; CHECK-NEXT:    ret float [[RESULT]]
@@ -506,7 +506,7 @@ define float @ret_fptrunc_f64_f32_nsz__qnan_nzero(double nofpclass(snan inf pzer
 }
 
 define bfloat @ret_fptrunc_f32_bf16_nsz__qnan_psub__ieee_dynamic(float nofpclass(snan inf zero nsub norm) %arg) #2 {
-; CHECK-LABEL: define nofpclass(snan inf nzero nsub nnorm) bfloat @ret_fptrunc_f32_bf16_nsz__qnan_psub__ieee_dynamic
+; CHECK-LABEL: define nofpclass(snan inf nsub nnorm) bfloat @ret_fptrunc_f32_bf16_nsz__qnan_psub__ieee_dynamic
 ; CHECK-SAME: (float nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR3:[0-9]+]] {
 ; CHECK-NEXT:    [[RESULT:%.*]] = fptrunc nsz float [[ARG]] to bfloat
 ; CHECK-NEXT:    ret bfloat [[RESULT]]
@@ -526,7 +526,7 @@ define bfloat @ret_fptrunc_f32_bf16_nsz__qnan_nsub__ieee_daz(float nofpclass(sna
 }
 
 define bfloat @ret_fptrunc_f32_bf16_nsz__qnan_psub__ftz_ieee(float nofpclass(snan inf zero nsub norm) %arg) #4 {
-; CHECK-LABEL: define nofpclass(snan inf nzero nsub nnorm) bfloat @ret_fptrunc_f32_bf16_nsz__qnan_psub__ftz_ieee
+; CHECK-LABEL: define nofpclass(snan inf nsub nnorm) bfloat @ret_fptrunc_f32_bf16_nsz__qnan_psub__ftz_ieee
 ; CHECK-SAME: (float nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR5:[0-9]+]] {
 ; CHECK-NEXT:    [[RESULT:%.*]] = fptrunc nsz float [[ARG]] to bfloat
 ; CHECK-NEXT:    ret bfloat [[RESULT]]

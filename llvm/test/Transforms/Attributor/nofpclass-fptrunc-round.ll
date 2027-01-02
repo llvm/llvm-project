@@ -374,9 +374,9 @@ define bfloat @ret_fptrunc_round_rna_f32_bf16__nsub__ftpz_ieee(float nofpclass(n
 ;-------------------------------------------------------------------------------
 
 define float @ret_fptrunc_round_rtn_f64_f32_nsz__qnan_pzero(double nofpclass(snan inf nzero sub norm) %arg) {
-; CHECK-LABEL: define nofpclass(snan inf nzero sub norm) float @ret_fptrunc_round_rtn_f64_f32_nsz__qnan_pzero(
+; CHECK-LABEL: define nofpclass(snan inf sub norm) float @ret_fptrunc_round_rtn_f64_f32_nsz__qnan_pzero(
 ; CHECK-SAME: double nofpclass(snan inf nzero sub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan inf nzero sub norm) float @llvm.fptrunc.round.f32.f64(double nofpclass(snan inf nzero sub norm) [[ARG]], metadata !"round.downward") #[[ATTR8]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan inf sub norm) float @llvm.fptrunc.round.f32.f64(double nofpclass(snan inf nzero sub norm) [[ARG]], metadata !"round.downward") #[[ATTR8]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call nsz float @llvm.fptrunc.round.f32.f64(double %arg, metadata !"round.downward")
@@ -384,9 +384,9 @@ define float @ret_fptrunc_round_rtn_f64_f32_nsz__qnan_pzero(double nofpclass(sna
 }
 
 define float @ret_fptrunc_round_rtn_f64_f32_nsz__qnan_nzero(double nofpclass(snan inf pzero sub norm) %arg) {
-; CHECK-LABEL: define nofpclass(snan inf pzero sub norm) float @ret_fptrunc_round_rtn_f64_f32_nsz__qnan_nzero(
+; CHECK-LABEL: define nofpclass(snan inf sub norm) float @ret_fptrunc_round_rtn_f64_f32_nsz__qnan_nzero(
 ; CHECK-SAME: double nofpclass(snan inf pzero sub norm) [[ARG:%.*]]) #[[ATTR0]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan inf pzero sub norm) float @llvm.fptrunc.round.f32.f64(double nofpclass(snan inf pzero sub norm) [[ARG]], metadata !"round.downward") #[[ATTR8]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan inf sub norm) float @llvm.fptrunc.round.f32.f64(double nofpclass(snan inf pzero sub norm) [[ARG]], metadata !"round.downward") #[[ATTR8]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call nsz float @llvm.fptrunc.round.f32.f64(double %arg, metadata !"round.downward")
@@ -394,9 +394,9 @@ define float @ret_fptrunc_round_rtn_f64_f32_nsz__qnan_nzero(double nofpclass(sna
 }
 
 define bfloat @ret_fptrunc_round_rtn_f32_bf16_nsz__qnan_psub__ieee_dynamic(float nofpclass(snan inf zero nsub norm) %arg) denormal_fpenv(ieee|dynamic) {
-; CHECK-LABEL: define nofpclass(snan inf nzero nsub nnorm) bfloat @ret_fptrunc_round_rtn_f32_bf16_nsz__qnan_psub__ieee_dynamic(
+; CHECK-LABEL: define nofpclass(snan inf nsub nnorm) bfloat @ret_fptrunc_round_rtn_f32_bf16_nsz__qnan_psub__ieee_dynamic(
 ; CHECK-SAME: float nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR5:[0-9]+]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan inf nzero nsub nnorm) bfloat @llvm.fptrunc.round.bf16.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.downward") #[[ATTR8]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan inf nsub nnorm) bfloat @llvm.fptrunc.round.bf16.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.downward") #[[ATTR8]]
 ; CHECK-NEXT:    ret bfloat [[CALL]]
 ;
   %call = call nsz bfloat @llvm.fptrunc.round.bf16.f32(float %arg, metadata !"round.downward")
@@ -414,9 +414,9 @@ define bfloat @ret_fptrunc_round_rtn_f32_bf16_nsz__qnan_nsub__ieee_daz(float nof
 }
 
 define bfloat @ret_fptrunc_round_rtp_f32_bf16_nsz__qnan_psub__ftz_ieee(float nofpclass(snan inf zero nsub norm) %arg) denormal_fpenv(preservesign|ieee) {
-; CHECK-LABEL: define nofpclass(snan inf nzero nsub nnorm) bfloat @ret_fptrunc_round_rtp_f32_bf16_nsz__qnan_psub__ftz_ieee(
+; CHECK-LABEL: define nofpclass(snan inf nsub nnorm) bfloat @ret_fptrunc_round_rtp_f32_bf16_nsz__qnan_psub__ftz_ieee(
 ; CHECK-SAME: float nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR2]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan inf nzero nsub nnorm) bfloat @llvm.fptrunc.round.bf16.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.upward") #[[ATTR8]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan inf nsub nnorm) bfloat @llvm.fptrunc.round.bf16.f32(float nofpclass(snan inf zero nsub norm) [[ARG]], metadata !"round.upward") #[[ATTR8]]
 ; CHECK-NEXT:    ret bfloat [[CALL]]
 ;
   %call = call nsz bfloat @llvm.fptrunc.round.bf16.f32(float %arg, metadata !"round.upward")

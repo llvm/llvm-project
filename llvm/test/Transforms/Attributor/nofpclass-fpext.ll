@@ -757,7 +757,7 @@ define double @ret_fpext_f32_f64_nsz__no_zero(float nofpclass(zero) %arg) {
 }
 
 define double @ret_fpext_f32_f64_nsz__qnan_pzero(float nofpclass(snan inf nzero sub norm) %arg) {
-; CHECK-LABEL: define nofpclass(snan inf nzero sub norm) double @ret_fpext_f32_f64_nsz__qnan_pzero
+; CHECK-LABEL: define nofpclass(snan inf sub norm) double @ret_fpext_f32_f64_nsz__qnan_pzero
 ; CHECK-SAME: (float nofpclass(snan inf nzero sub norm) [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[RESULT:%.*]] = fpext nsz float [[ARG]] to double
 ; CHECK-NEXT:    ret double [[RESULT]]
@@ -767,7 +767,7 @@ define double @ret_fpext_f32_f64_nsz__qnan_pzero(float nofpclass(snan inf nzero 
 }
 
 define double @ret_fpext_f32_f64_nsz__qnan_nzero(float nofpclass(snan inf pzero sub norm) %arg) {
-; CHECK-LABEL: define nofpclass(snan inf pzero sub norm) double @ret_fpext_f32_f64_nsz__qnan_nzero
+; CHECK-LABEL: define nofpclass(snan inf sub norm) double @ret_fpext_f32_f64_nsz__qnan_nzero
 ; CHECK-SAME: (float nofpclass(snan inf pzero sub norm) [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[RESULT:%.*]] = fpext nsz float [[ARG]] to double
 ; CHECK-NEXT:    ret double [[RESULT]]
@@ -777,7 +777,7 @@ define double @ret_fpext_f32_f64_nsz__qnan_nzero(float nofpclass(snan inf pzero 
 }
 
 define double @ret_fpext_f32_f64_nsz__qnan_psub__ieee_dynamic(float nofpclass(snan inf zero nsub norm) %arg) #2 {
-; CHECK-LABEL: define nofpclass(snan inf nzero sub nnorm) double @ret_fpext_f32_f64_nsz__qnan_psub__ieee_dynamic
+; CHECK-LABEL: define nofpclass(snan inf sub nnorm) double @ret_fpext_f32_f64_nsz__qnan_psub__ieee_dynamic
 ; CHECK-SAME: (float nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR3:[0-9]+]] {
 ; CHECK-NEXT:    [[RESULT:%.*]] = fpext nsz float [[ARG]] to double
 ; CHECK-NEXT:    ret double [[RESULT]]
@@ -797,7 +797,7 @@ define double @ret_fpext_f32_f64_nsz__qnan_nsub__ieee_daz(float nofpclass(snan i
 }
 
 define float @ret_fpext_bf16_f32_nsz__qnan_psub__ftz_ieee(bfloat nofpclass(snan inf zero nsub norm) %arg) #4 {
-; CHECK-LABEL: define nofpclass(snan inf nzero nsub norm) float @ret_fpext_bf16_f32_nsz__qnan_psub__ftz_ieee
+; CHECK-LABEL: define nofpclass(snan inf nsub norm) float @ret_fpext_bf16_f32_nsz__qnan_psub__ftz_ieee
 ; CHECK-SAME: (bfloat nofpclass(snan inf zero nsub norm) [[ARG:%.*]]) #[[ATTR5:[0-9]+]] {
 ; CHECK-NEXT:    [[RESULT:%.*]] = fpext nsz bfloat [[ARG]] to float
 ; CHECK-NEXT:    ret float [[RESULT]]
