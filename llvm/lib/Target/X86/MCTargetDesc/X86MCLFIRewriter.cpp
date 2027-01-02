@@ -344,6 +344,16 @@ bool X86::X86MCLFIRewriter::isFSAccess(const MCInst &Inst) {
          findFSMemOperand(Inst, *InstInfo) >= 0;
 }
 
+// Return true if Inst uses at least one of %ah, %bh, %ch, and %dh.
+static bool hasHighByteReg(const MCInst &Inst) {
+  for (const MCOperand &Operand : Inst.getOperands()) {
+    if (Operand.isReg() && getX86MCRegisterClass(X86::GR8_ABCD_HRegClassID)
+                               .contains(Operand.getReg()))
+      return true;
+  }
+  return false;
+}
+
 // Rewrite %fs-segment memory accesses to use the virtual thread pointer stored
 // at TPOffset(%r15). The rewritten access is fed back through the rewriter so
 // that it is sandboxed like other memory accesses. Example rewrites:
@@ -364,6 +374,10 @@ bool X86::X86MCLFIRewriter::isFSAccess(const MCInst &Inst) {
 // movq %gs:8(%eax, %esi, 2), %rax
 void X86::X86MCLFIRewriter::rewriteFSAccess(const MCInst &Inst, MCStreamer &Out,
                                             const MCSubtargetInfo &STI) {
+  if (hasHighByteReg(Inst)) {
+    return error(Inst, "unsupported high-byte register for %fs access");
+  }
+
   int MemIdx = findFSMemOperand(Inst, *InstInfo);
   assert(MemIdx >= 0 && "expected an %fs memory operand");
 
