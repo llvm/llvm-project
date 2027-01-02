@@ -1146,7 +1146,7 @@ InstructionCost GCNTTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
     const unsigned ExtOps =
         UsesInt64 && SrcBits < 64 && !LoadExtends ? (IsSigned ? 2 : 1) : 0;
     if (FPTy->isBFloatTy()) {
-      if (SrcBits < 8 || (SrcBits > 32 && !UsesInt64))
+      if (SrcBits < 2 || (SrcBits > 32 && !UsesInt64))
         return BaseT::getCastInstrCost(Opcode, Dst, Src, CCH, CostKind, I);
 
       // Each integer is converted to f32 first.
@@ -1157,17 +1157,23 @@ InstructionCost GCNTTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
             Opcode, Dst->getWithNewType(Type::getFloatTy(Dst->getContext())),
             Src, CCH, CostKind, I);
 
-      // Native rounding can convert a pair. With 16 bit instructions the
-      // expansion extracts the low significand bit, adds the rounding bias,
-      // preserves NaNs and shifts the result. Without gfx9 instructions the two
-      // additions cannot use v_add3_u32.
-      InstructionCost RoundCost =
-          ST->hasBF16ConversionInsts()
-              ? InstructionCost(divideCeil(NElts, 2)) * getFullRateInstrCost()
-              : Scale(!ST->has16BitInsts() ? 1
-                      : ST->hasGFX9Insts() ? 6
-                                           : 7);
-      return FloatCost + RoundCost;
+      // Native rounding can convert a pair. Otherwise, with 16 bit
+      // instructions, the expansion extracts the low significand bit and adds
+      // the rounding bias (the result of an integer conversion is never a NaN),
+      // and without gfx9 instructions the two additions and the shift of the
+      // result are separate. Without 16 bit instructions the result is the high
+      // half of the f32. Pairs of halves are packed unless real true16 writes
+      // them in place.
+      if (ST->hasBF16ConversionInsts())
+        return FloatCost +
+               InstructionCost(divideCeil(NElts, 2)) * getFullRateInstrCost();
+      const bool PackPairs = ST->has16BitInsts() && ST->hasGFX9Insts() &&
+                             !ST->useRealTrue16Insts();
+      return FloatCost +
+             Scale(!ST->has16BitInsts() ? 1
+                   : ST->hasGFX9Insts() ? 2
+                                        : 4) +
+             InstructionCost(PackPairs * (NElts / 2)) * getFullRateInstrCost();
     }
 
     // No instruction converts from a 64 bit integer.
@@ -1181,10 +1187,35 @@ InstructionCost GCNTTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
       return Scale(ExtOps + (IsSigned ? 13 : 9));
     }
 
-    // A narrow vector source is converted lane by lane.
-    if (SrcBits >= 8 && SrcBits < 32 && isa<FixedVectorType>(Src)) {
+    // A 32 bit integer is converted to f32 or f64 by one instruction, and to
+    // f16 through f32. There is no packed form, so a vector is converted lane
+    // by lane.
+    if (SrcBits == 32) {
       if (FPTy->isDoubleTy())
-        return Scale(1 + (SrcBits < 16 && IsSigned && ST->has16BitInsts()), 1);
+        return Scale(0, 1);
+      if (FPTy->isFloatTy())
+        return Scale(1);
+      if (!isa<FixedVectorType>(Src))
+        return Scale(2);
+    }
+
+    // A vector source of at most 32 bits is converted lane by lane. With 16
+    // bit instructions a signed lane narrower than 16 bits is sign extended in
+    // two steps, except a byte without real true16, and without packed
+    // instructions each step is done lane by lane. With real true16 an
+    // unsigned lane narrower than 16 bits is masked and then zero extended,
+    // except a lane of at most a byte converted to f32.
+    const bool SignExtendTwice = IsSigned && SrcBits < 16 &&
+                                 ST->has16BitInsts() &&
+                                 (SrcBits != 8 || ST->useRealTrue16Insts());
+    const bool ZeroExtendTwice =
+        !IsSigned && SrcBits < 16 && ST->has16BitInsts() &&
+        ST->useRealTrue16Insts() && (SrcBits > 8 || FPTy->isDoubleTy());
+    const unsigned ExtendOps =
+        SignExtendTwice * (1 + !ST->hasVOP3PInsts()) + ZeroExtendTwice;
+    if (SrcBits >= 2 && SrcBits <= 32 && isa<FixedVectorType>(Src)) {
+      if (FPTy->isDoubleTy())
+        return Scale(1 + ExtendOps, 1);
       if (FPTy->isHalfTy()) {
         const InstructionCost PairCost =
             InstructionCost(NElts / 2) * getFullRateInstrCost();
@@ -1222,28 +1253,26 @@ InstructionCost GCNTTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
       if (SrcBits == 8 && !IsSigned)
         return BaseT::getCastInstrCost(Opcode, Dst, Src, CCH, CostKind, I);
       if (SrcBits < 16 && !IsSigned)
-        return Scale(2);
-      unsigned PerElt = ST->hasSDWA() && SrcBits <= 16 ? 1 : 2;
-      if (SrcBits < 16 && ST->has16BitInsts())
-        ++PerElt;
-      return Scale(PerElt);
+        return Scale(2 + ExtendOps);
+      // SDWA sign extends a byte or 16 bit lane for the conversion.
+      const unsigned PerElt = ST->hasSDWA() && SrcBits <= 16 ? 1 : 2;
+      return Scale(PerElt + ExtendOps);
     }
 
     // A narrow scalar source is extended before the conversion. An unsigned
     // byte is converted straight out of its register, and a signed one with
-    // SDWA. A source wider than a byte but narrower than 16 bits is masked
-    // or sign extended first. Without 16 bit instructions a half result is
-    // rounded from f32.
-    if (SrcBits >= 8 && SrcBits < 32) {
+    // SDWA. Any other source narrower than 16 bits is masked or sign extended
+    // first. Without 16 bit instructions a half result is rounded from f32.
+    if (SrcBits >= 2 && SrcBits < 32) {
       if (LoadExtends) {
         if (FPTy->isDoubleTy())
           return Scale(0, 1);
         return Scale(FPTy->isHalfTy() ? 2 : 1);
       }
-      const bool Narrow = SrcBits > 8 && SrcBits < 16;
+      const bool Narrow = SrcBits != 8 && SrcBits < 16;
       const bool SignExtend16 = IsSigned && Narrow && ST->has16BitInsts();
       if (FPTy->isDoubleTy())
-        return Scale(1 + 2 * SignExtend16, 1);
+        return Scale(1 + 2 * SignExtend16 + ZeroExtendTwice, 1);
       if (SrcBits > 16)
         return Scale(FPTy->isHalfTy() ? 3 : 2);
       if (FPTy->isHalfTy() && ST->has16BitInsts())
@@ -1252,7 +1281,7 @@ InstructionCost GCNTTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
                                                       : 1);
       const InstructionCost FloatCost =
           SignExtend16                ? Scale(ST->hasSDWA() ? 3 : 4)
-          : Narrow                    ? Scale(2)
+          : Narrow                    ? Scale(2 + ZeroExtendTwice)
           : SrcBits == 8 && !IsSigned ? Scale(1)
                                       : Scale(ST->hasSDWA() ? 1 : 2);
       return FPTy->isHalfTy() ? FloatCost + Scale(1) : FloatCost;
@@ -1266,8 +1295,8 @@ InstructionCost GCNTTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
     const bool IsSigned64 = IsSigned || (DstBits < 64 && NElts == 1);
     if (FPTy->isDoubleTy()) {
       // With native trunc/floor there are six FP64 operations. The expanded
-      // rounding sequence has seven, plus integer operations and constants.
-      return ST->haveRoundOpsF64() ? Scale(1, 6) : Scale(22, 7);
+      // rounding sequence has eight, plus integer operations.
+      return ST->haveRoundOpsF64() ? Scale(0, 6) : Scale(14, 8);
     }
     // The f32 expansion has one fma, which is quarter rate without fast FMA.
     const InstructionCost SlowFMACost =
@@ -1275,16 +1304,42 @@ InstructionCost GCNTTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
                             : NElts * (getQuarterRateInstrCost(CostKind) -
                                        getFullRateInstrCost());
     if (FPTy->isFloatTy())
-      return Scale(IsSigned64 ? 13 : 6) + SlowFMACost;
+      return Scale(IsSigned64 ? 11 : 6) + SlowFMACost;
     if (FPTy->isBFloatTy()) {
       // Unlike half, bf16 does not fit in i32. Extend to f32 and use the full
       // i64 expansion.
-      return Scale(1 + (IsSigned64 ? 13 : 6)) + SlowFMACost;
+      return Scale(1 + (IsSigned64 ? 11 : 6)) + SlowFMACost;
     }
-    return Scale(3);
+    // A half fits in i32: convert through f32 and sign extend.
+    return Scale(IsSigned64 ? 3 : 2);
   }
 
-  return BaseT::getCastInstrCost(Opcode, Dst, Src, CCH, CostKind, I);
+  if (DstBits > 32)
+    return BaseT::getCastInstrCost(Opcode, Dst, Src, CCH, CostKind, I);
+
+  // The conversion to a 32 bit integer is one instruction, at the FP64 rate
+  // from f64. A half is converted directly to a 16 bit integer with 16 bit
+  // instructions, and otherwise extended to f32 first, as is a bf16.
+  const bool FromDouble = FPTy->isDoubleTy();
+  const bool ToF32First =
+      FPTy->isBFloatTy() ||
+      (FPTy->isHalfTy() && (!ST->has16BitInsts() || DstBits > 16));
+  // An i1 result is a comparison of the source with the value that converts to
+  // true, at the same cost as a conversion.
+  const InstructionCost LaneCost = Scale(ToF32First + !FromDouble, FromDouble);
+  // With 16 bit instructions, vector lanes wider than a byte and at most 16
+  // bits wide are packed in pairs. An f32 pair is converted by one packed
+  // instruction on gfx11 and later. Real true16 writes the other conversions
+  // into either half. Otherwise each pair is packed.
+  if (NElts == 1 || !ST->has16BitInsts() || DstBits <= 8 || DstBits > 16)
+    return LaneCost;
+  const InstructionCost PairCost =
+      InstructionCost(NElts / 2) * getFullRateInstrCost();
+  if (!FromDouble && !FPTy->isHalfTy() &&
+      ST->getGeneration() >= AMDGPUSubtarget::GFX11)
+    return Scale(ToF32First) +
+           InstructionCost(divideCeil(NElts, 2)) * getFullRateInstrCost();
+  return LaneCost + (ST->useRealTrue16Insts() ? 0 : PairCost);
 }
 
 InstructionCost

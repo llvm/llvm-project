@@ -3,7 +3,7 @@
 ; RUN: opt -passes="print<cost-model>" -cost-kind=throughput -disable-output -mtriple=amdgpu8.03-amd-amdhsa < %s 2>&1 | FileCheck %s --check-prefixes=GFX8
 ; RUN: opt -passes="print<cost-model>" -cost-kind=throughput -disable-output -mtriple=amdgpu9.00-amd-amdhsa < %s 2>&1 | FileCheck %s --check-prefixes=GFX9
 ; RUN: opt -passes="print<cost-model>" -cost-kind=throughput -disable-output -mtriple=amdgpu9.00-amd-amdhsa -mattr=-sdwa < %s 2>&1 | FileCheck %s --check-prefixes=NOSDWA
-; RUN: opt -passes="print<cost-model>" -cost-kind=throughput -disable-output -mtriple=amdgpu11.00-amd-amdhsa < %s 2>&1 | FileCheck %s --check-prefixes=NOSDWA
+; RUN: opt -passes="print<cost-model>" -cost-kind=throughput -disable-output -mtriple=amdgpu11.00-amd-amdhsa < %s 2>&1 | FileCheck %s --check-prefixes=GFX11
 ; RUN: opt -passes="print<cost-model>" -cost-kind=throughput -disable-output -mtriple=amdgpu9.50-amd-amdhsa < %s 2>&1 | FileCheck %s --check-prefixes=GFX950
 ; RUN: opt -passes="print<cost-model>" -cost-kind=throughput -disable-output -mtriple=amdgpu12.50-amd-amdhsa < %s 2>&1 | FileCheck %s --check-prefixes=GFX1250
 ; RUN: opt -passes="print<cost-model>" -cost-kind=code-size -disable-output -mtriple=amdgpu6.01-amd-amdhsa < %s 2>&1 | FileCheck %s --check-prefixes=GFX6
@@ -34,67 +34,87 @@ define void @narrow_to_bfloat(<4 x i8> %a, <4 x i12> %b, <4 x i16> %c, <4 x i17>
 ; GFX6:  Cost Model: Found an estimated cost of 6 for instruction: %iu = uitofp <3 x i32> %i to <3 x bfloat>
 ;
 ; GFX8-LABEL: 'narrow_to_bfloat'
-; GFX8:  Cost Model: Found an estimated cost of 36 for instruction: %as = sitofp <4 x i8> %a to <4 x bfloat>
-; GFX8:  Cost Model: Found an estimated cost of 32 for instruction: %au = uitofp <4 x i8> %a to <4 x bfloat>
-; GFX8:  Cost Model: Found an estimated cost of 36 for instruction: %bs = sitofp <4 x i12> %b to <4 x bfloat>
-; GFX8:  Cost Model: Found an estimated cost of 36 for instruction: %bu = uitofp <4 x i12> %b to <4 x bfloat>
-; GFX8:  Cost Model: Found an estimated cost of 32 for instruction: %cs = sitofp <4 x i16> %c to <4 x bfloat>
-; GFX8:  Cost Model: Found an estimated cost of 32 for instruction: %cu = uitofp <4 x i16> %c to <4 x bfloat>
-; GFX8:  Cost Model: Found an estimated cost of 36 for instruction: %ds = sitofp <4 x i17> %d to <4 x bfloat>
-; GFX8:  Cost Model: Found an estimated cost of 36 for instruction: %du = uitofp <4 x i17> %d to <4 x bfloat>
-; GFX8:  Cost Model: Found an estimated cost of 36 for instruction: %es = sitofp <4 x i31> %e to <4 x bfloat>
-; GFX8:  Cost Model: Found an estimated cost of 36 for instruction: %eu = uitofp <4 x i31> %e to <4 x bfloat>
-; GFX8:  Cost Model: Found an estimated cost of 27 for instruction: %fs = sitofp <3 x i12> %f to <3 x bfloat>
-; GFX8:  Cost Model: Found an estimated cost of 27 for instruction: %fu = uitofp <3 x i12> %f to <3 x bfloat>
-; GFX8:  Cost Model: Found an estimated cost of 27 for instruction: %gs = sitofp <3 x i17> %g to <3 x bfloat>
-; GFX8:  Cost Model: Found an estimated cost of 27 for instruction: %gu = uitofp <3 x i17> %g to <3 x bfloat>
-; GFX8:  Cost Model: Found an estimated cost of 16 for instruction: %hs = sitofp <2 x i16> %h to <2 x bfloat>
-; GFX8:  Cost Model: Found an estimated cost of 16 for instruction: %hu = uitofp <2 x i16> %h to <2 x bfloat>
-; GFX8:  Cost Model: Found an estimated cost of 24 for instruction: %is = sitofp <3 x i32> %i to <3 x bfloat>
-; GFX8:  Cost Model: Found an estimated cost of 24 for instruction: %iu = uitofp <3 x i32> %i to <3 x bfloat>
+; GFX8:  Cost Model: Found an estimated cost of 20 for instruction: %as = sitofp <4 x i8> %a to <4 x bfloat>
+; GFX8:  Cost Model: Found an estimated cost of 20 for instruction: %au = uitofp <4 x i8> %a to <4 x bfloat>
+; GFX8:  Cost Model: Found an estimated cost of 28 for instruction: %bs = sitofp <4 x i12> %b to <4 x bfloat>
+; GFX8:  Cost Model: Found an estimated cost of 24 for instruction: %bu = uitofp <4 x i12> %b to <4 x bfloat>
+; GFX8:  Cost Model: Found an estimated cost of 20 for instruction: %cs = sitofp <4 x i16> %c to <4 x bfloat>
+; GFX8:  Cost Model: Found an estimated cost of 20 for instruction: %cu = uitofp <4 x i16> %c to <4 x bfloat>
+; GFX8:  Cost Model: Found an estimated cost of 24 for instruction: %ds = sitofp <4 x i17> %d to <4 x bfloat>
+; GFX8:  Cost Model: Found an estimated cost of 24 for instruction: %du = uitofp <4 x i17> %d to <4 x bfloat>
+; GFX8:  Cost Model: Found an estimated cost of 24 for instruction: %es = sitofp <4 x i31> %e to <4 x bfloat>
+; GFX8:  Cost Model: Found an estimated cost of 24 for instruction: %eu = uitofp <4 x i31> %e to <4 x bfloat>
+; GFX8:  Cost Model: Found an estimated cost of 21 for instruction: %fs = sitofp <3 x i12> %f to <3 x bfloat>
+; GFX8:  Cost Model: Found an estimated cost of 18 for instruction: %fu = uitofp <3 x i12> %f to <3 x bfloat>
+; GFX8:  Cost Model: Found an estimated cost of 18 for instruction: %gs = sitofp <3 x i17> %g to <3 x bfloat>
+; GFX8:  Cost Model: Found an estimated cost of 18 for instruction: %gu = uitofp <3 x i17> %g to <3 x bfloat>
+; GFX8:  Cost Model: Found an estimated cost of 10 for instruction: %hs = sitofp <2 x i16> %h to <2 x bfloat>
+; GFX8:  Cost Model: Found an estimated cost of 10 for instruction: %hu = uitofp <2 x i16> %h to <2 x bfloat>
+; GFX8:  Cost Model: Found an estimated cost of 15 for instruction: %is = sitofp <3 x i32> %i to <3 x bfloat>
+; GFX8:  Cost Model: Found an estimated cost of 15 for instruction: %iu = uitofp <3 x i32> %i to <3 x bfloat>
 ;
 ; GFX9-LABEL: 'narrow_to_bfloat'
-; GFX9:  Cost Model: Found an estimated cost of 32 for instruction: %as = sitofp <4 x i8> %a to <4 x bfloat>
-; GFX9:  Cost Model: Found an estimated cost of 28 for instruction: %au = uitofp <4 x i8> %a to <4 x bfloat>
-; GFX9:  Cost Model: Found an estimated cost of 32 for instruction: %bs = sitofp <4 x i12> %b to <4 x bfloat>
-; GFX9:  Cost Model: Found an estimated cost of 32 for instruction: %bu = uitofp <4 x i12> %b to <4 x bfloat>
-; GFX9:  Cost Model: Found an estimated cost of 28 for instruction: %cs = sitofp <4 x i16> %c to <4 x bfloat>
-; GFX9:  Cost Model: Found an estimated cost of 28 for instruction: %cu = uitofp <4 x i16> %c to <4 x bfloat>
-; GFX9:  Cost Model: Found an estimated cost of 32 for instruction: %ds = sitofp <4 x i17> %d to <4 x bfloat>
-; GFX9:  Cost Model: Found an estimated cost of 32 for instruction: %du = uitofp <4 x i17> %d to <4 x bfloat>
-; GFX9:  Cost Model: Found an estimated cost of 32 for instruction: %es = sitofp <4 x i31> %e to <4 x bfloat>
-; GFX9:  Cost Model: Found an estimated cost of 32 for instruction: %eu = uitofp <4 x i31> %e to <4 x bfloat>
-; GFX9:  Cost Model: Found an estimated cost of 24 for instruction: %fs = sitofp <3 x i12> %f to <3 x bfloat>
-; GFX9:  Cost Model: Found an estimated cost of 24 for instruction: %fu = uitofp <3 x i12> %f to <3 x bfloat>
-; GFX9:  Cost Model: Found an estimated cost of 24 for instruction: %gs = sitofp <3 x i17> %g to <3 x bfloat>
-; GFX9:  Cost Model: Found an estimated cost of 24 for instruction: %gu = uitofp <3 x i17> %g to <3 x bfloat>
-; GFX9:  Cost Model: Found an estimated cost of 14 for instruction: %hs = sitofp <2 x i16> %h to <2 x bfloat>
-; GFX9:  Cost Model: Found an estimated cost of 14 for instruction: %hu = uitofp <2 x i16> %h to <2 x bfloat>
-; GFX9:  Cost Model: Found an estimated cost of 21 for instruction: %is = sitofp <3 x i32> %i to <3 x bfloat>
-; GFX9:  Cost Model: Found an estimated cost of 21 for instruction: %iu = uitofp <3 x i32> %i to <3 x bfloat>
+; GFX9:  Cost Model: Found an estimated cost of 14 for instruction: %as = sitofp <4 x i8> %a to <4 x bfloat>
+; GFX9:  Cost Model: Found an estimated cost of 14 for instruction: %au = uitofp <4 x i8> %a to <4 x bfloat>
+; GFX9:  Cost Model: Found an estimated cost of 18 for instruction: %bs = sitofp <4 x i12> %b to <4 x bfloat>
+; GFX9:  Cost Model: Found an estimated cost of 18 for instruction: %bu = uitofp <4 x i12> %b to <4 x bfloat>
+; GFX9:  Cost Model: Found an estimated cost of 14 for instruction: %cs = sitofp <4 x i16> %c to <4 x bfloat>
+; GFX9:  Cost Model: Found an estimated cost of 14 for instruction: %cu = uitofp <4 x i16> %c to <4 x bfloat>
+; GFX9:  Cost Model: Found an estimated cost of 18 for instruction: %ds = sitofp <4 x i17> %d to <4 x bfloat>
+; GFX9:  Cost Model: Found an estimated cost of 18 for instruction: %du = uitofp <4 x i17> %d to <4 x bfloat>
+; GFX9:  Cost Model: Found an estimated cost of 18 for instruction: %es = sitofp <4 x i31> %e to <4 x bfloat>
+; GFX9:  Cost Model: Found an estimated cost of 18 for instruction: %eu = uitofp <4 x i31> %e to <4 x bfloat>
+; GFX9:  Cost Model: Found an estimated cost of 13 for instruction: %fs = sitofp <3 x i12> %f to <3 x bfloat>
+; GFX9:  Cost Model: Found an estimated cost of 13 for instruction: %fu = uitofp <3 x i12> %f to <3 x bfloat>
+; GFX9:  Cost Model: Found an estimated cost of 13 for instruction: %gs = sitofp <3 x i17> %g to <3 x bfloat>
+; GFX9:  Cost Model: Found an estimated cost of 13 for instruction: %gu = uitofp <3 x i17> %g to <3 x bfloat>
+; GFX9:  Cost Model: Found an estimated cost of 7 for instruction: %hs = sitofp <2 x i16> %h to <2 x bfloat>
+; GFX9:  Cost Model: Found an estimated cost of 7 for instruction: %hu = uitofp <2 x i16> %h to <2 x bfloat>
+; GFX9:  Cost Model: Found an estimated cost of 10 for instruction: %is = sitofp <3 x i32> %i to <3 x bfloat>
+; GFX9:  Cost Model: Found an estimated cost of 10 for instruction: %iu = uitofp <3 x i32> %i to <3 x bfloat>
 ;
 ; NOSDWA-LABEL: 'narrow_to_bfloat'
-; NOSDWA:  Cost Model: Found an estimated cost of 36 for instruction: %as = sitofp <4 x i8> %a to <4 x bfloat>
-; NOSDWA:  Cost Model: Found an estimated cost of 28 for instruction: %au = uitofp <4 x i8> %a to <4 x bfloat>
-; NOSDWA:  Cost Model: Found an estimated cost of 36 for instruction: %bs = sitofp <4 x i12> %b to <4 x bfloat>
-; NOSDWA:  Cost Model: Found an estimated cost of 32 for instruction: %bu = uitofp <4 x i12> %b to <4 x bfloat>
-; NOSDWA:  Cost Model: Found an estimated cost of 32 for instruction: %cs = sitofp <4 x i16> %c to <4 x bfloat>
-; NOSDWA:  Cost Model: Found an estimated cost of 32 for instruction: %cu = uitofp <4 x i16> %c to <4 x bfloat>
-; NOSDWA:  Cost Model: Found an estimated cost of 32 for instruction: %ds = sitofp <4 x i17> %d to <4 x bfloat>
-; NOSDWA:  Cost Model: Found an estimated cost of 32 for instruction: %du = uitofp <4 x i17> %d to <4 x bfloat>
-; NOSDWA:  Cost Model: Found an estimated cost of 32 for instruction: %es = sitofp <4 x i31> %e to <4 x bfloat>
-; NOSDWA:  Cost Model: Found an estimated cost of 32 for instruction: %eu = uitofp <4 x i31> %e to <4 x bfloat>
-; NOSDWA:  Cost Model: Found an estimated cost of 27 for instruction: %fs = sitofp <3 x i12> %f to <3 x bfloat>
-; NOSDWA:  Cost Model: Found an estimated cost of 24 for instruction: %fu = uitofp <3 x i12> %f to <3 x bfloat>
-; NOSDWA:  Cost Model: Found an estimated cost of 24 for instruction: %gs = sitofp <3 x i17> %g to <3 x bfloat>
-; NOSDWA:  Cost Model: Found an estimated cost of 24 for instruction: %gu = uitofp <3 x i17> %g to <3 x bfloat>
-; NOSDWA:  Cost Model: Found an estimated cost of 16 for instruction: %hs = sitofp <2 x i16> %h to <2 x bfloat>
-; NOSDWA:  Cost Model: Found an estimated cost of 16 for instruction: %hu = uitofp <2 x i16> %h to <2 x bfloat>
-; NOSDWA:  Cost Model: Found an estimated cost of 21 for instruction: %is = sitofp <3 x i32> %i to <3 x bfloat>
-; NOSDWA:  Cost Model: Found an estimated cost of 21 for instruction: %iu = uitofp <3 x i32> %i to <3 x bfloat>
+; NOSDWA:  Cost Model: Found an estimated cost of 18 for instruction: %as = sitofp <4 x i8> %a to <4 x bfloat>
+; NOSDWA:  Cost Model: Found an estimated cost of 14 for instruction: %au = uitofp <4 x i8> %a to <4 x bfloat>
+; NOSDWA:  Cost Model: Found an estimated cost of 22 for instruction: %bs = sitofp <4 x i12> %b to <4 x bfloat>
+; NOSDWA:  Cost Model: Found an estimated cost of 18 for instruction: %bu = uitofp <4 x i12> %b to <4 x bfloat>
+; NOSDWA:  Cost Model: Found an estimated cost of 18 for instruction: %cs = sitofp <4 x i16> %c to <4 x bfloat>
+; NOSDWA:  Cost Model: Found an estimated cost of 18 for instruction: %cu = uitofp <4 x i16> %c to <4 x bfloat>
+; NOSDWA:  Cost Model: Found an estimated cost of 18 for instruction: %ds = sitofp <4 x i17> %d to <4 x bfloat>
+; NOSDWA:  Cost Model: Found an estimated cost of 18 for instruction: %du = uitofp <4 x i17> %d to <4 x bfloat>
+; NOSDWA:  Cost Model: Found an estimated cost of 18 for instruction: %es = sitofp <4 x i31> %e to <4 x bfloat>
+; NOSDWA:  Cost Model: Found an estimated cost of 18 for instruction: %eu = uitofp <4 x i31> %e to <4 x bfloat>
+; NOSDWA:  Cost Model: Found an estimated cost of 16 for instruction: %fs = sitofp <3 x i12> %f to <3 x bfloat>
+; NOSDWA:  Cost Model: Found an estimated cost of 13 for instruction: %fu = uitofp <3 x i12> %f to <3 x bfloat>
+; NOSDWA:  Cost Model: Found an estimated cost of 13 for instruction: %gs = sitofp <3 x i17> %g to <3 x bfloat>
+; NOSDWA:  Cost Model: Found an estimated cost of 13 for instruction: %gu = uitofp <3 x i17> %g to <3 x bfloat>
+; NOSDWA:  Cost Model: Found an estimated cost of 9 for instruction: %hs = sitofp <2 x i16> %h to <2 x bfloat>
+; NOSDWA:  Cost Model: Found an estimated cost of 9 for instruction: %hu = uitofp <2 x i16> %h to <2 x bfloat>
+; NOSDWA:  Cost Model: Found an estimated cost of 10 for instruction: %is = sitofp <3 x i32> %i to <3 x bfloat>
+; NOSDWA:  Cost Model: Found an estimated cost of 10 for instruction: %iu = uitofp <3 x i32> %i to <3 x bfloat>
+;
+; GFX11-LABEL: 'narrow_to_bfloat'
+; GFX11:  Cost Model: Found an estimated cost of 20 for instruction: %as = sitofp <4 x i8> %a to <4 x bfloat>
+; GFX11:  Cost Model: Found an estimated cost of 12 for instruction: %au = uitofp <4 x i8> %a to <4 x bfloat>
+; GFX11:  Cost Model: Found an estimated cost of 20 for instruction: %bs = sitofp <4 x i12> %b to <4 x bfloat>
+; GFX11:  Cost Model: Found an estimated cost of 20 for instruction: %bu = uitofp <4 x i12> %b to <4 x bfloat>
+; GFX11:  Cost Model: Found an estimated cost of 16 for instruction: %cs = sitofp <4 x i16> %c to <4 x bfloat>
+; GFX11:  Cost Model: Found an estimated cost of 16 for instruction: %cu = uitofp <4 x i16> %c to <4 x bfloat>
+; GFX11:  Cost Model: Found an estimated cost of 16 for instruction: %ds = sitofp <4 x i17> %d to <4 x bfloat>
+; GFX11:  Cost Model: Found an estimated cost of 16 for instruction: %du = uitofp <4 x i17> %d to <4 x bfloat>
+; GFX11:  Cost Model: Found an estimated cost of 16 for instruction: %es = sitofp <4 x i31> %e to <4 x bfloat>
+; GFX11:  Cost Model: Found an estimated cost of 16 for instruction: %eu = uitofp <4 x i31> %e to <4 x bfloat>
+; GFX11:  Cost Model: Found an estimated cost of 15 for instruction: %fs = sitofp <3 x i12> %f to <3 x bfloat>
+; GFX11:  Cost Model: Found an estimated cost of 15 for instruction: %fu = uitofp <3 x i12> %f to <3 x bfloat>
+; GFX11:  Cost Model: Found an estimated cost of 12 for instruction: %gs = sitofp <3 x i17> %g to <3 x bfloat>
+; GFX11:  Cost Model: Found an estimated cost of 12 for instruction: %gu = uitofp <3 x i17> %g to <3 x bfloat>
+; GFX11:  Cost Model: Found an estimated cost of 8 for instruction: %hs = sitofp <2 x i16> %h to <2 x bfloat>
+; GFX11:  Cost Model: Found an estimated cost of 8 for instruction: %hu = uitofp <2 x i16> %h to <2 x bfloat>
+; GFX11:  Cost Model: Found an estimated cost of 9 for instruction: %is = sitofp <3 x i32> %i to <3 x bfloat>
+; GFX11:  Cost Model: Found an estimated cost of 9 for instruction: %iu = uitofp <3 x i32> %i to <3 x bfloat>
 ;
 ; GFX950-LABEL: 'narrow_to_bfloat'
-; GFX950:  Cost Model: Found an estimated cost of 10 for instruction: %as = sitofp <4 x i8> %a to <4 x bfloat>
+; GFX950:  Cost Model: Found an estimated cost of 6 for instruction: %as = sitofp <4 x i8> %a to <4 x bfloat>
 ; GFX950:  Cost Model: Found an estimated cost of 6 for instruction: %au = uitofp <4 x i8> %a to <4 x bfloat>
 ; GFX950:  Cost Model: Found an estimated cost of 10 for instruction: %bs = sitofp <4 x i12> %b to <4 x bfloat>
 ; GFX950:  Cost Model: Found an estimated cost of 10 for instruction: %bu = uitofp <4 x i12> %b to <4 x bfloat>
@@ -117,7 +137,7 @@ define void @narrow_to_bfloat(<4 x i8> %a, <4 x i12> %b, <4 x i16> %c, <4 x i17>
 ; GFX1250:  Cost Model: Found an estimated cost of 14 for instruction: %as = sitofp <4 x i8> %a to <4 x bfloat>
 ; GFX1250:  Cost Model: Found an estimated cost of 6 for instruction: %au = uitofp <4 x i8> %a to <4 x bfloat>
 ; GFX1250:  Cost Model: Found an estimated cost of 14 for instruction: %bs = sitofp <4 x i12> %b to <4 x bfloat>
-; GFX1250:  Cost Model: Found an estimated cost of 10 for instruction: %bu = uitofp <4 x i12> %b to <4 x bfloat>
+; GFX1250:  Cost Model: Found an estimated cost of 14 for instruction: %bu = uitofp <4 x i12> %b to <4 x bfloat>
 ; GFX1250:  Cost Model: Found an estimated cost of 10 for instruction: %cs = sitofp <4 x i16> %c to <4 x bfloat>
 ; GFX1250:  Cost Model: Found an estimated cost of 10 for instruction: %cu = uitofp <4 x i16> %c to <4 x bfloat>
 ; GFX1250:  Cost Model: Found an estimated cost of 10 for instruction: %ds = sitofp <4 x i17> %d to <4 x bfloat>
@@ -125,7 +145,7 @@ define void @narrow_to_bfloat(<4 x i8> %a, <4 x i12> %b, <4 x i16> %c, <4 x i17>
 ; GFX1250:  Cost Model: Found an estimated cost of 10 for instruction: %es = sitofp <4 x i31> %e to <4 x bfloat>
 ; GFX1250:  Cost Model: Found an estimated cost of 10 for instruction: %eu = uitofp <4 x i31> %e to <4 x bfloat>
 ; GFX1250:  Cost Model: Found an estimated cost of 11 for instruction: %fs = sitofp <3 x i12> %f to <3 x bfloat>
-; GFX1250:  Cost Model: Found an estimated cost of 8 for instruction: %fu = uitofp <3 x i12> %f to <3 x bfloat>
+; GFX1250:  Cost Model: Found an estimated cost of 11 for instruction: %fu = uitofp <3 x i12> %f to <3 x bfloat>
 ; GFX1250:  Cost Model: Found an estimated cost of 8 for instruction: %gs = sitofp <3 x i17> %g to <3 x bfloat>
 ; GFX1250:  Cost Model: Found an estimated cost of 8 for instruction: %gu = uitofp <3 x i17> %g to <3 x bfloat>
 ; GFX1250:  Cost Model: Found an estimated cost of 5 for instruction: %hs = sitofp <2 x i16> %h to <2 x bfloat>
@@ -168,40 +188,52 @@ define void @narrow_scalars_to_bfloat(i8 %a, i12 %b, i16 %c, i17 %d, i31 %e) {
 ; GFX6:  Cost Model: Found an estimated cost of 3 for instruction: %eu = uitofp i31 %e to bfloat
 ;
 ; GFX8-LABEL: 'narrow_scalars_to_bfloat'
-; GFX8:  Cost Model: Found an estimated cost of 8 for instruction: %as = sitofp i8 %a to bfloat
-; GFX8:  Cost Model: Found an estimated cost of 8 for instruction: %au = uitofp i8 %a to bfloat
-; GFX8:  Cost Model: Found an estimated cost of 10 for instruction: %bs = sitofp i12 %b to bfloat
-; GFX8:  Cost Model: Found an estimated cost of 9 for instruction: %bu = uitofp i12 %b to bfloat
-; GFX8:  Cost Model: Found an estimated cost of 8 for instruction: %cs = sitofp i16 %c to bfloat
-; GFX8:  Cost Model: Found an estimated cost of 8 for instruction: %cu = uitofp i16 %c to bfloat
-; GFX8:  Cost Model: Found an estimated cost of 9 for instruction: %ds = sitofp i17 %d to bfloat
-; GFX8:  Cost Model: Found an estimated cost of 9 for instruction: %du = uitofp i17 %d to bfloat
-; GFX8:  Cost Model: Found an estimated cost of 9 for instruction: %es = sitofp i31 %e to bfloat
-; GFX8:  Cost Model: Found an estimated cost of 9 for instruction: %eu = uitofp i31 %e to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 5 for instruction: %as = sitofp i8 %a to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 5 for instruction: %au = uitofp i8 %a to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 7 for instruction: %bs = sitofp i12 %b to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 6 for instruction: %bu = uitofp i12 %b to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 5 for instruction: %cs = sitofp i16 %c to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 5 for instruction: %cu = uitofp i16 %c to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 6 for instruction: %ds = sitofp i17 %d to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 6 for instruction: %du = uitofp i17 %d to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 6 for instruction: %es = sitofp i31 %e to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 6 for instruction: %eu = uitofp i31 %e to bfloat
 ;
 ; GFX9-LABEL: 'narrow_scalars_to_bfloat'
-; GFX9:  Cost Model: Found an estimated cost of 7 for instruction: %as = sitofp i8 %a to bfloat
-; GFX9:  Cost Model: Found an estimated cost of 7 for instruction: %au = uitofp i8 %a to bfloat
-; GFX9:  Cost Model: Found an estimated cost of 9 for instruction: %bs = sitofp i12 %b to bfloat
-; GFX9:  Cost Model: Found an estimated cost of 8 for instruction: %bu = uitofp i12 %b to bfloat
-; GFX9:  Cost Model: Found an estimated cost of 7 for instruction: %cs = sitofp i16 %c to bfloat
-; GFX9:  Cost Model: Found an estimated cost of 7 for instruction: %cu = uitofp i16 %c to bfloat
-; GFX9:  Cost Model: Found an estimated cost of 8 for instruction: %ds = sitofp i17 %d to bfloat
-; GFX9:  Cost Model: Found an estimated cost of 8 for instruction: %du = uitofp i17 %d to bfloat
-; GFX9:  Cost Model: Found an estimated cost of 8 for instruction: %es = sitofp i31 %e to bfloat
-; GFX9:  Cost Model: Found an estimated cost of 8 for instruction: %eu = uitofp i31 %e to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 3 for instruction: %as = sitofp i8 %a to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 3 for instruction: %au = uitofp i8 %a to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 5 for instruction: %bs = sitofp i12 %b to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 4 for instruction: %bu = uitofp i12 %b to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 3 for instruction: %cs = sitofp i16 %c to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 3 for instruction: %cu = uitofp i16 %c to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 4 for instruction: %ds = sitofp i17 %d to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 4 for instruction: %du = uitofp i17 %d to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 4 for instruction: %es = sitofp i31 %e to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 4 for instruction: %eu = uitofp i31 %e to bfloat
 ;
 ; NOSDWA-LABEL: 'narrow_scalars_to_bfloat'
-; NOSDWA:  Cost Model: Found an estimated cost of 8 for instruction: %as = sitofp i8 %a to bfloat
-; NOSDWA:  Cost Model: Found an estimated cost of 7 for instruction: %au = uitofp i8 %a to bfloat
-; NOSDWA:  Cost Model: Found an estimated cost of 10 for instruction: %bs = sitofp i12 %b to bfloat
-; NOSDWA:  Cost Model: Found an estimated cost of 8 for instruction: %bu = uitofp i12 %b to bfloat
-; NOSDWA:  Cost Model: Found an estimated cost of 8 for instruction: %cs = sitofp i16 %c to bfloat
-; NOSDWA:  Cost Model: Found an estimated cost of 8 for instruction: %cu = uitofp i16 %c to bfloat
-; NOSDWA:  Cost Model: Found an estimated cost of 8 for instruction: %ds = sitofp i17 %d to bfloat
-; NOSDWA:  Cost Model: Found an estimated cost of 8 for instruction: %du = uitofp i17 %d to bfloat
-; NOSDWA:  Cost Model: Found an estimated cost of 8 for instruction: %es = sitofp i31 %e to bfloat
-; NOSDWA:  Cost Model: Found an estimated cost of 8 for instruction: %eu = uitofp i31 %e to bfloat
+; NOSDWA:  Cost Model: Found an estimated cost of 4 for instruction: %as = sitofp i8 %a to bfloat
+; NOSDWA:  Cost Model: Found an estimated cost of 3 for instruction: %au = uitofp i8 %a to bfloat
+; NOSDWA:  Cost Model: Found an estimated cost of 6 for instruction: %bs = sitofp i12 %b to bfloat
+; NOSDWA:  Cost Model: Found an estimated cost of 4 for instruction: %bu = uitofp i12 %b to bfloat
+; NOSDWA:  Cost Model: Found an estimated cost of 4 for instruction: %cs = sitofp i16 %c to bfloat
+; NOSDWA:  Cost Model: Found an estimated cost of 4 for instruction: %cu = uitofp i16 %c to bfloat
+; NOSDWA:  Cost Model: Found an estimated cost of 4 for instruction: %ds = sitofp i17 %d to bfloat
+; NOSDWA:  Cost Model: Found an estimated cost of 4 for instruction: %du = uitofp i17 %d to bfloat
+; NOSDWA:  Cost Model: Found an estimated cost of 4 for instruction: %es = sitofp i31 %e to bfloat
+; NOSDWA:  Cost Model: Found an estimated cost of 4 for instruction: %eu = uitofp i31 %e to bfloat
+;
+; GFX11-LABEL: 'narrow_scalars_to_bfloat'
+; GFX11:  Cost Model: Found an estimated cost of 4 for instruction: %as = sitofp i8 %a to bfloat
+; GFX11:  Cost Model: Found an estimated cost of 3 for instruction: %au = uitofp i8 %a to bfloat
+; GFX11:  Cost Model: Found an estimated cost of 6 for instruction: %bs = sitofp i12 %b to bfloat
+; GFX11:  Cost Model: Found an estimated cost of 5 for instruction: %bu = uitofp i12 %b to bfloat
+; GFX11:  Cost Model: Found an estimated cost of 4 for instruction: %cs = sitofp i16 %c to bfloat
+; GFX11:  Cost Model: Found an estimated cost of 4 for instruction: %cu = uitofp i16 %c to bfloat
+; GFX11:  Cost Model: Found an estimated cost of 4 for instruction: %ds = sitofp i17 %d to bfloat
+; GFX11:  Cost Model: Found an estimated cost of 4 for instruction: %du = uitofp i17 %d to bfloat
+; GFX11:  Cost Model: Found an estimated cost of 4 for instruction: %es = sitofp i31 %e to bfloat
+; GFX11:  Cost Model: Found an estimated cost of 4 for instruction: %eu = uitofp i31 %e to bfloat
 ;
 ; GFX950-LABEL: 'narrow_scalars_to_bfloat'
 ; GFX950:  Cost Model: Found an estimated cost of 2 for instruction: %as = sitofp i8 %a to bfloat
@@ -219,7 +251,7 @@ define void @narrow_scalars_to_bfloat(i8 %a, i12 %b, i16 %c, i17 %d, i31 %e) {
 ; GFX1250:  Cost Model: Found an estimated cost of 3 for instruction: %as = sitofp i8 %a to bfloat
 ; GFX1250:  Cost Model: Found an estimated cost of 2 for instruction: %au = uitofp i8 %a to bfloat
 ; GFX1250:  Cost Model: Found an estimated cost of 5 for instruction: %bs = sitofp i12 %b to bfloat
-; GFX1250:  Cost Model: Found an estimated cost of 3 for instruction: %bu = uitofp i12 %b to bfloat
+; GFX1250:  Cost Model: Found an estimated cost of 4 for instruction: %bu = uitofp i12 %b to bfloat
 ; GFX1250:  Cost Model: Found an estimated cost of 3 for instruction: %cs = sitofp i16 %c to bfloat
 ; GFX1250:  Cost Model: Found an estimated cost of 3 for instruction: %cu = uitofp i16 %c to bfloat
 ; GFX1250:  Cost Model: Found an estimated cost of 3 for instruction: %ds = sitofp i17 %d to bfloat
@@ -247,19 +279,24 @@ define void @loaded_scalars_to_bfloat(ptr addrspace(1) %p) {
 ; GFX6:  Cost Model: Found an estimated cost of 3 for instruction: %cs = sitofp i16 %c to bfloat
 ;
 ; GFX8-LABEL: 'loaded_scalars_to_bfloat'
-; GFX8:  Cost Model: Found an estimated cost of 8 for instruction: %as = sitofp i24 %a to bfloat
-; GFX8:  Cost Model: Found an estimated cost of 8 for instruction: %bu = uitofp i24 %b to bfloat
-; GFX8:  Cost Model: Found an estimated cost of 8 for instruction: %cs = sitofp i16 %c to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 5 for instruction: %as = sitofp i24 %a to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 5 for instruction: %bu = uitofp i24 %b to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 5 for instruction: %cs = sitofp i16 %c to bfloat
 ;
 ; GFX9-LABEL: 'loaded_scalars_to_bfloat'
-; GFX9:  Cost Model: Found an estimated cost of 7 for instruction: %as = sitofp i24 %a to bfloat
-; GFX9:  Cost Model: Found an estimated cost of 7 for instruction: %bu = uitofp i24 %b to bfloat
-; GFX9:  Cost Model: Found an estimated cost of 7 for instruction: %cs = sitofp i16 %c to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 3 for instruction: %as = sitofp i24 %a to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 3 for instruction: %bu = uitofp i24 %b to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 3 for instruction: %cs = sitofp i16 %c to bfloat
 ;
 ; NOSDWA-LABEL: 'loaded_scalars_to_bfloat'
-; NOSDWA:  Cost Model: Found an estimated cost of 7 for instruction: %as = sitofp i24 %a to bfloat
-; NOSDWA:  Cost Model: Found an estimated cost of 7 for instruction: %bu = uitofp i24 %b to bfloat
-; NOSDWA:  Cost Model: Found an estimated cost of 8 for instruction: %cs = sitofp i16 %c to bfloat
+; NOSDWA:  Cost Model: Found an estimated cost of 3 for instruction: %as = sitofp i24 %a to bfloat
+; NOSDWA:  Cost Model: Found an estimated cost of 3 for instruction: %bu = uitofp i24 %b to bfloat
+; NOSDWA:  Cost Model: Found an estimated cost of 4 for instruction: %cs = sitofp i16 %c to bfloat
+;
+; GFX11-LABEL: 'loaded_scalars_to_bfloat'
+; GFX11:  Cost Model: Found an estimated cost of 3 for instruction: %as = sitofp i24 %a to bfloat
+; GFX11:  Cost Model: Found an estimated cost of 3 for instruction: %bu = uitofp i24 %b to bfloat
+; GFX11:  Cost Model: Found an estimated cost of 4 for instruction: %cs = sitofp i16 %c to bfloat
 ;
 ; GFX950-LABEL: 'loaded_scalars_to_bfloat'
 ; GFX950:  Cost Model: Found an estimated cost of 2 for instruction: %as = sitofp i24 %a to bfloat
@@ -287,19 +324,24 @@ define void @loaded_wide_scalars_to_bfloat(ptr addrspace(1) %p) {
 ; GFX6:  Cost Model: Found an estimated cost of 15 for instruction: %cs = sitofp i48 %c to bfloat
 ;
 ; GFX8-LABEL: 'loaded_wide_scalars_to_bfloat'
-; GFX8:  Cost Model: Found an estimated cost of 19 for instruction: %as = sitofp i40 %a to bfloat
-; GFX8:  Cost Model: Found an estimated cost of 15 for instruction: %bu = uitofp i56 %b to bfloat
-; GFX8:  Cost Model: Found an estimated cost of 21 for instruction: %cs = sitofp i48 %c to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 16 for instruction: %as = sitofp i40 %a to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 12 for instruction: %bu = uitofp i56 %b to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 18 for instruction: %cs = sitofp i48 %c to bfloat
 ;
 ; GFX9-LABEL: 'loaded_wide_scalars_to_bfloat'
-; GFX9:  Cost Model: Found an estimated cost of 18 for instruction: %as = sitofp i40 %a to bfloat
-; GFX9:  Cost Model: Found an estimated cost of 14 for instruction: %bu = uitofp i56 %b to bfloat
-; GFX9:  Cost Model: Found an estimated cost of 20 for instruction: %cs = sitofp i48 %c to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 14 for instruction: %as = sitofp i40 %a to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 10 for instruction: %bu = uitofp i56 %b to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 16 for instruction: %cs = sitofp i48 %c to bfloat
 ;
 ; NOSDWA-LABEL: 'loaded_wide_scalars_to_bfloat'
-; NOSDWA:  Cost Model: Found an estimated cost of 18 for instruction: %as = sitofp i40 %a to bfloat
-; NOSDWA:  Cost Model: Found an estimated cost of 14 for instruction: %bu = uitofp i56 %b to bfloat
-; NOSDWA:  Cost Model: Found an estimated cost of 20 for instruction: %cs = sitofp i48 %c to bfloat
+; NOSDWA:  Cost Model: Found an estimated cost of 14 for instruction: %as = sitofp i40 %a to bfloat
+; NOSDWA:  Cost Model: Found an estimated cost of 10 for instruction: %bu = uitofp i56 %b to bfloat
+; NOSDWA:  Cost Model: Found an estimated cost of 16 for instruction: %cs = sitofp i48 %c to bfloat
+;
+; GFX11-LABEL: 'loaded_wide_scalars_to_bfloat'
+; GFX11:  Cost Model: Found an estimated cost of 14 for instruction: %as = sitofp i40 %a to bfloat
+; GFX11:  Cost Model: Found an estimated cost of 10 for instruction: %bu = uitofp i56 %b to bfloat
+; GFX11:  Cost Model: Found an estimated cost of 16 for instruction: %cs = sitofp i48 %c to bfloat
 ;
 ; GFX950-LABEL: 'loaded_wide_scalars_to_bfloat'
 ; GFX950:  Cost Model: Found an estimated cost of 13 for instruction: %as = sitofp i40 %a to bfloat
@@ -328,22 +370,28 @@ define void @loaded_constant_scalars_to_bfloat(ptr addrspace(4) %p, ptr addrspac
 ; GFX6:  Cost Model: Found an estimated cost of 9 for instruction: %du = uitofp i48 %d to bfloat
 ;
 ; GFX8-LABEL: 'loaded_constant_scalars_to_bfloat'
-; GFX8:  Cost Model: Found an estimated cost of 9 for instruction: %as = sitofp i24 %a to bfloat
-; GFX8:  Cost Model: Found an estimated cost of 8 for instruction: %bs = sitofp i24 %b to bfloat
-; GFX8:  Cost Model: Found an estimated cost of 16 for instruction: %cu = uitofp i48 %c to bfloat
-; GFX8:  Cost Model: Found an estimated cost of 15 for instruction: %du = uitofp i48 %d to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 6 for instruction: %as = sitofp i24 %a to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 5 for instruction: %bs = sitofp i24 %b to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 13 for instruction: %cu = uitofp i48 %c to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 12 for instruction: %du = uitofp i48 %d to bfloat
 ;
 ; GFX9-LABEL: 'loaded_constant_scalars_to_bfloat'
-; GFX9:  Cost Model: Found an estimated cost of 8 for instruction: %as = sitofp i24 %a to bfloat
-; GFX9:  Cost Model: Found an estimated cost of 7 for instruction: %bs = sitofp i24 %b to bfloat
-; GFX9:  Cost Model: Found an estimated cost of 15 for instruction: %cu = uitofp i48 %c to bfloat
-; GFX9:  Cost Model: Found an estimated cost of 14 for instruction: %du = uitofp i48 %d to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 4 for instruction: %as = sitofp i24 %a to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 3 for instruction: %bs = sitofp i24 %b to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 11 for instruction: %cu = uitofp i48 %c to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 10 for instruction: %du = uitofp i48 %d to bfloat
 ;
 ; NOSDWA-LABEL: 'loaded_constant_scalars_to_bfloat'
-; NOSDWA:  Cost Model: Found an estimated cost of 8 for instruction: %as = sitofp i24 %a to bfloat
-; NOSDWA:  Cost Model: Found an estimated cost of 7 for instruction: %bs = sitofp i24 %b to bfloat
-; NOSDWA:  Cost Model: Found an estimated cost of 15 for instruction: %cu = uitofp i48 %c to bfloat
-; NOSDWA:  Cost Model: Found an estimated cost of 14 for instruction: %du = uitofp i48 %d to bfloat
+; NOSDWA:  Cost Model: Found an estimated cost of 4 for instruction: %as = sitofp i24 %a to bfloat
+; NOSDWA:  Cost Model: Found an estimated cost of 3 for instruction: %bs = sitofp i24 %b to bfloat
+; NOSDWA:  Cost Model: Found an estimated cost of 11 for instruction: %cu = uitofp i48 %c to bfloat
+; NOSDWA:  Cost Model: Found an estimated cost of 10 for instruction: %du = uitofp i48 %d to bfloat
+;
+; GFX11-LABEL: 'loaded_constant_scalars_to_bfloat'
+; GFX11:  Cost Model: Found an estimated cost of 4 for instruction: %as = sitofp i24 %a to bfloat
+; GFX11:  Cost Model: Found an estimated cost of 3 for instruction: %bs = sitofp i24 %b to bfloat
+; GFX11:  Cost Model: Found an estimated cost of 11 for instruction: %cu = uitofp i48 %c to bfloat
+; GFX11:  Cost Model: Found an estimated cost of 10 for instruction: %du = uitofp i48 %d to bfloat
 ;
 ; GFX950-LABEL: 'loaded_constant_scalars_to_bfloat'
 ; GFX950:  Cost Model: Found an estimated cost of 3 for instruction: %as = sitofp i24 %a to bfloat
@@ -374,16 +422,20 @@ define void @loaded_buffer_scalars_to_bfloat(ptr addrspace(7) %p, ptr addrspace(
 ; GFX6:  Cost Model: Found an estimated cost of 10 for instruction: %bu = uitofp i48 %b to bfloat
 ;
 ; GFX8-LABEL: 'loaded_buffer_scalars_to_bfloat'
-; GFX8:  Cost Model: Found an estimated cost of 9 for instruction: %as = sitofp i24 %a to bfloat
-; GFX8:  Cost Model: Found an estimated cost of 16 for instruction: %bu = uitofp i48 %b to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 6 for instruction: %as = sitofp i24 %a to bfloat
+; GFX8:  Cost Model: Found an estimated cost of 13 for instruction: %bu = uitofp i48 %b to bfloat
 ;
 ; GFX9-LABEL: 'loaded_buffer_scalars_to_bfloat'
-; GFX9:  Cost Model: Found an estimated cost of 8 for instruction: %as = sitofp i24 %a to bfloat
-; GFX9:  Cost Model: Found an estimated cost of 15 for instruction: %bu = uitofp i48 %b to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 4 for instruction: %as = sitofp i24 %a to bfloat
+; GFX9:  Cost Model: Found an estimated cost of 11 for instruction: %bu = uitofp i48 %b to bfloat
 ;
 ; NOSDWA-LABEL: 'loaded_buffer_scalars_to_bfloat'
-; NOSDWA:  Cost Model: Found an estimated cost of 8 for instruction: %as = sitofp i24 %a to bfloat
-; NOSDWA:  Cost Model: Found an estimated cost of 15 for instruction: %bu = uitofp i48 %b to bfloat
+; NOSDWA:  Cost Model: Found an estimated cost of 4 for instruction: %as = sitofp i24 %a to bfloat
+; NOSDWA:  Cost Model: Found an estimated cost of 11 for instruction: %bu = uitofp i48 %b to bfloat
+;
+; GFX11-LABEL: 'loaded_buffer_scalars_to_bfloat'
+; GFX11:  Cost Model: Found an estimated cost of 4 for instruction: %as = sitofp i24 %a to bfloat
+; GFX11:  Cost Model: Found an estimated cost of 11 for instruction: %bu = uitofp i48 %b to bfloat
 ;
 ; GFX950-LABEL: 'loaded_buffer_scalars_to_bfloat'
 ; GFX950:  Cost Model: Found an estimated cost of 3 for instruction: %as = sitofp i24 %a to bfloat
