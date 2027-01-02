@@ -642,3 +642,28 @@ for.cond.cleanup:
 
 declare i32 @func(i32)
 
+; CHECK-LABEL: @samesign(
+define void @samesign() {
+entry:
+  br label %outer
+
+outer:
+  %i = phi i4 [ 0, %entry ], [ %i.inc, %outer.latch ]
+  br label %inner
+
+inner:
+  %j = phi i4 [ 0, %outer ], [ %j.inc, %inner ]
+  %j.inc = add nuw i4 %j, 1
+  %icmp = icmp ne i4 %j.inc, 4
+  br i1 %icmp, label %inner, label %outer.latch
+
+outer.latch:
+  %i.inc = add nuw i4 %i, 1
+  %ocmp = icmp samesign ne i4 %i.inc, 2
+  br i1 %ocmp, label %outer, label %exit
+
+exit:
+  ret void
+; CHECK: %ocmp = icmp ne i32 %indvar.next2, %flatten.tripcount
+}
+
