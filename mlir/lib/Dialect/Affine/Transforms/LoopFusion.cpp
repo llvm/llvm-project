@@ -12,6 +12,7 @@
 
 #include "mlir/Dialect/Affine/Transforms/Passes.h"
 
+#include "mlir/Analysis/AliasAnalysis.h"
 #include "mlir/Dialect/Affine/Analysis/AffineStructures.h"
 #include "mlir/Dialect/Affine/Analysis/LoopAnalysis.h"
 #include "mlir/Dialect/Affine/Analysis/Utils.h"
@@ -929,6 +930,24 @@ public:
         if (isa<AffineForOp>(srcNode->op) && srcNode->op->getNumResults() > 0)
           continue;
 
+        // Skip if 'srcNode' accesses a memref defined inside it that aliases
+        // another memref accessed in the block.
+        if (mdg->hasAliasedMemRefDefinedInside(srcId)) {
+          LDBG() << "Can't fuse: src loop nest accesses an aliasing memref "
+                 << "defined inside it";
+          continue;
+        }
+
+        // Skip if 'srcNode' and 'dstNode' depend on each other through two
+        // distinct memref values that alias. The computation slice and the
+        // fusion legality checks below only account for dependences on the
+        // same memref value.
+        if (mdg->hasDependenceThroughAliases(srcId, dstId)) {
+          LDBG() << "Can't fuse: src and dst loop nests depend on each other "
+                 << "through aliasing memrefs";
+          continue;
+        }
+
         DenseSet<Value> producerConsumerMemrefs;
         gatherProducerConsumerMemrefs(srcId, dstId, *mdg,
                                       producerConsumerMemrefs);
@@ -990,7 +1009,7 @@ public:
           FusionResult result =
               affine::canFuseLoops(srcAffineForOp, dstAffineForOp,
                                    /*dstLoopDepth=*/i + numSurroundingLoops,
-                                   &depthSliceUnions[i - 1], strategy);
+                                   &depthSliceUnions[i - 1], *mdg, strategy);
           if (result.value == FusionResult::Success) {
             maxLegalFusionDepth = i;
             LDBG() << "Found valid slice for depth: " << i;
@@ -1249,7 +1268,7 @@ public:
         FusionResult result =
             affine::canFuseLoops(sibAffineForOp, dstAffineForOp,
                                  /*dstLoopDepth=*/i + numSurroundingLoops,
-                                 &depthSliceUnions[i - 1], strategy);
+                                 &depthSliceUnions[i - 1], *mdg, strategy);
 
         if (result.value == FusionResult::Success)
           maxLegalFusionDepth = i;
@@ -1363,6 +1382,10 @@ public:
     auto canFuseWithSibNode = [&](Node *sibNode, Value memref) {
       // Skip if 'sibNode' doesn't load from 'memref'.
       if (sibNode->getLoadOpCount(memref) == 0)
+        return false;
+      // Skip if 'sibNode' accesses a memref defined inside it that aliases
+      // another memref accessed in the block.
+      if (mdg->hasAliasedMemRefDefinedInside(sibNode->id))
         return false;
       // Skip if there exists a path of dependent edges between
       // 'sibNode' and 'dstNode'.
@@ -1512,7 +1535,7 @@ public:
 /// Run fusion on `block`.
 void LoopFusion::runOnBlock(Block *block) {
   MemRefDependenceGraph g(*block);
-  if (!g.init()) {
+  if (!g.init(getAnalysis<AliasAnalysis>())) {
     LDBG() << "MDG init failed";
     return;
   }

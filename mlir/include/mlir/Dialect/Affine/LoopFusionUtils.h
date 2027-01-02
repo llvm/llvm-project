@@ -26,6 +26,7 @@ class Operation;
 namespace affine {
 class AffineForOp;
 struct ComputationSliceState;
+struct MemRefDependenceGraph;
 
 struct FusionResult {
   enum ResultEnum {
@@ -103,12 +104,12 @@ private:
 /// loop nest rooted at 'dstForOp' at 'dstLoopDepth'. Returns FusionResult
 /// 'Success' if fusion of the src/dst loop nests is feasible (i.e. they are
 /// in the same block and dependences would not be violated). Otherwise
-/// returns a FusionResult explaining why fusion is not feasible.
-/// NOTE: This function is not feature complete and should only be used in
-/// testing.
+/// returns a FusionResult explaining why fusion is not feasible. `mdg` is the
+/// memref dependence graph of the block holding 'srcForOp', with a node for
+/// each loop nest in that block.
 FusionResult
 canFuseLoops(AffineForOp srcForOp, AffineForOp dstForOp, unsigned dstLoopDepth,
-             ComputationSliceState *srcSlice,
+             ComputationSliceState *srcSlice, const MemRefDependenceGraph &mdg,
              FusionStrategy fusionStrategy = FusionStrategy::Generic);
 
 /// Fuses 'srcForOp' into 'dstForOp' with destination loop block insertion

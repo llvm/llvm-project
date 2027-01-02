@@ -293,6 +293,7 @@ FusionResult mlir::affine::canFuseLoops(AffineForOp srcForOp,
                                         AffineForOp dstForOp,
                                         unsigned dstLoopDepth,
                                         ComputationSliceState *srcSlice,
+                                        const MemRefDependenceGraph &mdg,
                                         FusionStrategy fusionStrategy) {
   // Return 'failure' if 'dstLoopDepth == 0'.
   if (dstLoopDepth == 0) {
@@ -331,6 +332,19 @@ FusionResult mlir::affine::canFuseLoops(AffineForOp srcForOp,
   if (!gatherLoadsAndStores(forOpB, opsB)) {
     LDBG() << "Fusing loops with affine.if unsupported";
     return FusionResult::FailPrecondition;
+  }
+
+  const MemRefDependenceGraph::Node *nodeA = mdg.getForOpNode(forOpA);
+  const MemRefDependenceGraph::Node *nodeB = mdg.getForOpNode(forOpB);
+  assert(&mdg.block == forOpA->getBlock() && nodeA && nodeB &&
+         "expected the MDG of the loop nests' block");
+
+  // Return 'failure' if the loop nests depend on each other through a memory
+  // access by an op other than an affine read or write. The dependence and
+  // slice computations below only account for affine accesses.
+  if (mdg.hasDependenceThroughNonAffineAccesses(nodeA->id, nodeB->id)) {
+    LDBG() << "Fusion would violate dependences through non-affine accesses";
+    return FusionResult::FailFusionDependence;
   }
 
   // Return 'failure' if fusing loops at depth 'dstLoopDepth' wouldn't preserve

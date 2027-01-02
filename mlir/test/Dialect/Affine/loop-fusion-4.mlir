@@ -1014,3 +1014,488 @@ func.func @producer_store_under_affine_parallel() {
   }
   return
 }
+
+// -----
+
+// Exercises fix for https://github.com/llvm/llvm-project/issues/49433. The
+// first loop nest can't be fused into the third one past the second one, which
+// updates %A through its alias %B.
+
+// ALL-LABEL: func @cast_fusion
+// ALL:      %[[A:.*]] = memref.alloc() : memref<5xf32>
+// ALL-NEXT: %[[B:.*]] = memref.cast %[[A]]
+// ALL-NEXT: %[[C:.*]] = memref.alloc() : memref<5xf32>
+// ALL:      affine.for
+// ALL-NEXT:   affine.load
+// ALL-NEXT:   affine.store %{{.*}}, %[[A]]
+// ALL-NEXT: }
+// ALL-NEXT: affine.for
+// ALL-NEXT:   affine.load %[[B]]
+// ALL-NEXT:   arith.mulf
+// ALL-NEXT:   affine.store %{{.*}}, %[[B]]
+// ALL-NEXT: }
+// ALL-NEXT: affine.for
+// ALL-NEXT:   affine.load %[[A]]
+// ALL-NEXT:   arith.addf
+// ALL-NEXT:   affine.store %{{.*}}, %[[C]]
+// ALL-NEXT: }
+func.func @cast_fusion(%arg5: memref<5xf32>) {
+  %A = memref.alloc() : memref<5xf32>
+  %B = memref.cast %A : memref<5xf32> to memref<?xf32>
+  %C = memref.alloc() : memref<5xf32>
+  %cst = arith.constant 1.2 : f32
+
+  affine.for %arg0 = 0 to 5 {
+    %a = affine.load %arg5[%arg0] : memref<5xf32>
+    affine.store %a, %A[%arg0] : memref<5xf32>
+  }
+  affine.for %arg0 = 0 to 5 {
+    %a = affine.load %B[%arg0] : memref<?xf32>
+    %b = arith.mulf %a, %cst : f32
+    affine.store %b, %B[%arg0] : memref<?xf32>
+  }
+  affine.for %arg0 = 0 to 5 {
+    %a = affine.load %A[%arg0] : memref<5xf32>
+    %b = arith.addf %a, %cst : f32
+    affine.store %b, %C[%arg0] : memref<5xf32>
+  }
+  return
+}
+
+// -----
+
+// Exercises fix for https://github.com/llvm/llvm-project/issues/218696. The
+// first loop nest can't be fused into the second one past the memref.copy,
+// which writes to %alloc through its subview.
+
+// ALL-LABEL: func @fill_then_copy_into_subview
+// ALL:      %[[ALLOC:.*]] = memref.alloc() : memref<10x10xf32>
+// ALL-NEXT: affine.for
+// ALL-NEXT:   affine.for
+// ALL-NEXT:     affine.store %{{.*}}, %[[ALLOC]]
+// ALL-NEXT:   }
+// ALL-NEXT: }
+// ALL-NEXT: %[[SUBVIEW:.*]] = memref.subview %[[ALLOC]]
+// ALL-NEXT: memref.copy %{{.*}}, %[[SUBVIEW]]
+// ALL-NEXT: affine.for
+// ALL-NEXT:   affine.for
+// ALL-NEXT:     affine.load %[[ALLOC]]
+// ALL-NEXT:     arith.addf
+// ALL-NEXT:     affine.store
+// ALL-NEXT:   }
+// ALL-NEXT: }
+func.func @fill_then_copy_into_subview(%src: memref<8x8xf32>, %out: memref<10x10xf32>) {
+  %zero = arith.constant 0.0 : f32
+  %one = arith.constant 1.0 : f32
+  %alloc = memref.alloc() : memref<10x10xf32>
+  affine.for %i = 0 to 10 {
+    affine.for %j = 0 to 10 {
+      affine.store %zero, %alloc[%i, %j] : memref<10x10xf32>
+    }
+  }
+  %subview = memref.subview %alloc[1, 1] [8, 8] [1, 1] : memref<10x10xf32> to memref<8x8xf32, strided<[10, 1], offset: 11>>
+  memref.copy %src, %subview : memref<8x8xf32> to memref<8x8xf32, strided<[10, 1], offset: 11>>
+  affine.for %i = 0 to 10 {
+    affine.for %j = 0 to 10 {
+      %v = affine.load %alloc[%i, %j] : memref<10x10xf32>
+      %w = arith.addf %v, %one : f32
+      affine.store %w, %out[%i, %j] : memref<10x10xf32>
+    }
+  }
+  return
+}
+
+// -----
+
+// Exercises fix for https://github.com/llvm/llvm-project/issues/236555. The
+// first loop nest is fused into the second one, but the fused loop nest has to
+// stay before the memref.load, which reads %buf through its subview.
+
+// ALL-LABEL: func @fused_nest_before_load_through_subview
+// ALL:      %[[SUBVIEW:.*]] = memref.subview
+// ALL-NEXT: affine.for
+// ALL-NEXT:   affine.load
+// ALL-NEXT:   affine.store
+// ALL-NEXT:   affine.load
+// ALL-NEXT:   arith.addf
+// ALL-NEXT:   affine.store
+// ALL-NEXT: }
+// ALL-NEXT: memref.load %[[SUBVIEW]]
+func.func @fused_nest_before_load_through_subview(%in: memref<4xf32>, %buf: memref<4xf32>, %out: memref<4xf32>) -> f32 {
+  affine.for %i = 0 to 4 {
+    %v = affine.load %in[%i] : memref<4xf32>
+    affine.store %v, %buf[%i] : memref<4xf32>
+  }
+  %c0 = arith.constant 0 : index
+  %sv = memref.subview %buf[1] [2] [1] : memref<4xf32> to memref<2xf32, strided<[1], offset: 1>>
+  %x = memref.load %sv[%c0] : memref<2xf32, strided<[1], offset: 1>>
+  affine.for %i = 0 to 4 {
+    %v = affine.load %buf[%i] : memref<4xf32>
+    %w = arith.addf %v, %v : f32
+    affine.store %w, %out[%i] : memref<4xf32>
+  }
+  return %x : f32
+}
+
+// -----
+
+// The consumer reads, through %b, elements of %a that the producer writes in
+// later iterations. The loop nests can't be fused: the consumer would read
+// these elements before they are written.
+
+// PRODUCER-CONSUMER-LABEL: func @producer_consumer_dependence_through_alias
+func.func @producer_consumer_dependence_through_alias(%in: memref<10xf32>, %out: memref<10xf32>) {
+  %a = memref.alloc() : memref<10xf32>
+  %b = memref.cast %a : memref<10xf32> to memref<?xf32>
+  affine.for %i = 0 to 10 {
+    %v = affine.load %in[%i] : memref<10xf32>
+    affine.store %v, %a[%i] : memref<10xf32>
+  }
+  affine.for %i = 0 to 10 {
+    %u = affine.load %a[%i] : memref<10xf32>
+    %v = affine.load %b[9 - %i] : memref<?xf32>
+    %w = arith.addf %u, %v : f32
+    affine.store %w, %out[%i] : memref<10xf32>
+  }
+  // PRODUCER-CONSUMER:      affine.for
+  // PRODUCER-CONSUMER-NEXT:   affine.load
+  // PRODUCER-CONSUMER-NEXT:   affine.store
+  // PRODUCER-CONSUMER-NEXT: }
+  // PRODUCER-CONSUMER-NEXT: affine.for
+  // PRODUCER-CONSUMER-NEXT:   affine.load
+  // PRODUCER-CONSUMER-NEXT:   affine.load
+  // PRODUCER-CONSUMER-NEXT:   arith.addf
+  // PRODUCER-CONSUMER-NEXT:   affine.store
+  // PRODUCER-CONSUMER-NEXT: }
+  return
+}
+
+// -----
+
+// The second loop nest reads, through %b, elements of %a that the first one
+// writes in later iterations. The loop nests can't be fused as siblings.
+
+// SIBLING-MAXIMAL-LABEL: func @sibling_dependence_through_alias
+func.func @sibling_dependence_through_alias(%in: memref<10xf32>, %out: memref<10xf32>) {
+  %a = memref.alloc() : memref<10xf32>
+  %b = memref.cast %a : memref<10xf32> to memref<?xf32>
+  affine.for %i = 0 to 10 {
+    %v = affine.load %in[%i] : memref<10xf32>
+    affine.store %v, %a[%i] : memref<10xf32>
+  }
+  affine.for %i = 0 to 10 {
+    %u = affine.load %in[%i] : memref<10xf32>
+    %v = affine.load %b[9 - %i] : memref<?xf32>
+    %w = arith.addf %u, %v : f32
+    affine.store %w, %out[%i] : memref<10xf32>
+  }
+  // SIBLING-MAXIMAL:      affine.for
+  // SIBLING-MAXIMAL-NEXT:   affine.load
+  // SIBLING-MAXIMAL-NEXT:   affine.store
+  // SIBLING-MAXIMAL-NEXT: }
+  // SIBLING-MAXIMAL-NEXT: affine.for
+  // SIBLING-MAXIMAL-NEXT:   affine.load
+  // SIBLING-MAXIMAL-NEXT:   affine.load
+  // SIBLING-MAXIMAL-NEXT:   arith.addf
+  // SIBLING-MAXIMAL-NEXT:   affine.store
+  // SIBLING-MAXIMAL-NEXT: }
+  return
+}
+
+// -----
+
+// The first loop nest writes to %t through a cast defined inside it, and the
+// third loop nest reads %t. The first loop nest isn't fused into the second
+// one, which is fused into the third one.
+
+// PRODUCER-CONSUMER-LABEL: func @producer_with_alias_defined_inside
+func.func @producer_with_alias_defined_inside(%in: memref<8xf32>, %out: memref<8xf32>, %t: memref<8xf32>) {
+  %a = memref.alloc() : memref<8xf32>
+  %m = memref.alloc() : memref<8xf32>
+  affine.for %i = 0 to 8 {
+    %tv = memref.cast %t : memref<8xf32> to memref<?xf32>
+    %v = affine.load %in[%i] : memref<8xf32>
+    affine.store %v, %a[%i] : memref<8xf32>
+    affine.store %v, %tv[%i] : memref<?xf32>
+  }
+  affine.for %i = 0 to 8 {
+    %v = affine.load %a[%i] : memref<8xf32>
+    affine.store %v, %m[%i] : memref<8xf32>
+  }
+  affine.for %i = 0 to 8 {
+    %v = affine.load %t[%i] : memref<8xf32>
+    %w = affine.load %m[%i] : memref<8xf32>
+    %x = arith.addf %v, %w : f32
+    affine.store %x, %out[%i] : memref<8xf32>
+  }
+  // PRODUCER-CONSUMER:      affine.for
+  // PRODUCER-CONSUMER-NEXT:   memref.cast
+  // PRODUCER-CONSUMER-NEXT:   affine.load
+  // PRODUCER-CONSUMER-NEXT:   affine.store
+  // PRODUCER-CONSUMER-NEXT:   affine.store
+  // PRODUCER-CONSUMER-NEXT: }
+  // PRODUCER-CONSUMER-NEXT: affine.for
+  // PRODUCER-CONSUMER-NEXT:   affine.load
+  // PRODUCER-CONSUMER-NEXT:   affine.store
+  // PRODUCER-CONSUMER-NEXT:   affine.load
+  // PRODUCER-CONSUMER-NEXT:   affine.load
+  // PRODUCER-CONSUMER-NEXT:   arith.addf
+  // PRODUCER-CONSUMER-NEXT:   affine.store
+  // PRODUCER-CONSUMER-NEXT: }
+  return
+}
+
+// -----
+
+// The first loop nest writes to %t through a cast defined inside it, and the
+// third loop nest reads %t. The first loop nest isn't fused into the second one
+// as a sibling; the second one is fused into the first one instead.
+
+// SIBLING-MAXIMAL-LABEL: func @sibling_with_alias_defined_inside
+func.func @sibling_with_alias_defined_inside(%in: memref<8xf32>, %out0: memref<8xf32>, %out1: memref<8xf32>, %t: memref<8xf32>) {
+  affine.for %i = 0 to 8 {
+    %tv = memref.cast %t : memref<8xf32> to memref<?xf32>
+    %v = affine.load %in[%i] : memref<8xf32>
+    affine.store %v, %tv[%i] : memref<?xf32>
+  }
+  affine.for %i = 0 to 8 {
+    %v = affine.load %in[%i] : memref<8xf32>
+    affine.store %v, %out0[%i] : memref<8xf32>
+  }
+  affine.for %i = 0 to 8 {
+    %v = affine.load %t[%i] : memref<8xf32>
+    affine.store %v, %out1[%i] : memref<8xf32>
+  }
+  // SIBLING-MAXIMAL:      affine.for
+  // SIBLING-MAXIMAL-NEXT:   memref.cast
+  // SIBLING-MAXIMAL-NEXT:   affine.load
+  // SIBLING-MAXIMAL-NEXT:   affine.store
+  // SIBLING-MAXIMAL-NEXT:   affine.load
+  // SIBLING-MAXIMAL-NEXT:   affine.store
+  // SIBLING-MAXIMAL-NEXT: }
+  // SIBLING-MAXIMAL-NEXT: affine.for
+  // SIBLING-MAXIMAL-NEXT:   affine.load
+  // SIBLING-MAXIMAL-NEXT:   affine.store
+  // SIBLING-MAXIMAL-NEXT: }
+  return
+}
+
+// -----
+
+// The producer passes %comm to a call, which may access any part of it, in
+// every iteration. The consumer reads %comm after all those calls, so the two
+// nests aren't fused. See https://github.com/llvm/llvm-project/issues/211591.
+
+// PRODUCER-CONSUMER-MAXIMAL-LABEL: func @call_in_producer
+// PRODUCER-CONSUMER-MAXIMAL:      affine.for %{{.*}} = 0 to 16 {
+// PRODUCER-CONSUMER-MAXIMAL:        func.call @opaque
+// PRODUCER-CONSUMER-MAXIMAL-NEXT: }
+// PRODUCER-CONSUMER-MAXIMAL-NEXT: affine.for %{{.*}} = 0 to 16 {
+// PRODUCER-CONSUMER-MAXIMAL-NOT:    func.call
+// PRODUCER-CONSUMER-MAXIMAL:      }
+func.func private @opaque(memref<32xf64>)
+func.func @call_in_producer(%in: memref<32xf64>, %comm: memref<32xf64>, %out: memref<32xf64>) {
+  affine.for %i = 0 to 16 {
+    %a = affine.load %in[%i] : memref<32xf64>
+    %b = arith.addf %a, %a : f64
+    affine.store %b, %comm[%i] : memref<32xf64>
+    func.call @opaque(%comm) : (memref<32xf64>) -> ()
+  }
+  affine.for %j = 0 to 16 {
+    %c = affine.load %comm[%j] : memref<32xf64>
+    %d = arith.addf %c, %c : f64
+    affine.store %d, %out[%j] : memref<32xf64>
+  }
+  return
+}
+
+// -----
+
+// The producer writes %b through a memref.store, and the consumer reads %b in
+// reverse order. So the two nests aren't fused.
+
+// PRODUCER-CONSUMER-MAXIMAL-LABEL: func @store_in_producer
+// PRODUCER-CONSUMER-MAXIMAL:      affine.for %{{.*}} = 0 to 10 {
+// PRODUCER-CONSUMER-MAXIMAL:        memref.store
+// PRODUCER-CONSUMER-MAXIMAL-NEXT: }
+// PRODUCER-CONSUMER-MAXIMAL-NEXT: affine.for %{{.*}} = 0 to 10 {
+// PRODUCER-CONSUMER-MAXIMAL-NOT:    memref.store
+// PRODUCER-CONSUMER-MAXIMAL:      }
+func.func @store_in_producer(%in: memref<10xf32>, %out: memref<10xf32>) {
+  %a = memref.alloc() : memref<10xf32>
+  %b = memref.alloc() : memref<10xf32>
+  affine.for %i = 0 to 10 {
+    %v = affine.load %in[%i] : memref<10xf32>
+    affine.store %v, %a[%i] : memref<10xf32>
+    memref.store %v, %b[%i] : memref<10xf32>
+  }
+  affine.for %i = 0 to 10 {
+    %u = affine.load %a[%i] : memref<10xf32>
+    %v = affine.load %b[9 - %i] : memref<10xf32>
+    %w = arith.addf %u, %v : f32
+    affine.store %w, %out[%i] : memref<10xf32>
+  }
+  return
+}
+
+// -----
+
+// The consumer reads the producer's result at the same position, and a second
+// time in a row whose number it loads from memory. That row may be one that the
+// producer computes later. So the two nests aren't fused.
+
+// PRODUCER-CONSUMER-MAXIMAL-LABEL: func @load_at_run_time_position
+// PRODUCER-CONSUMER-MAXIMAL:      affine.for %{{.*}} = 0 to 16 {
+// PRODUCER-CONSUMER-MAXIMAL:        math.exp
+// PRODUCER-CONSUMER-MAXIMAL:      affine.for %{{.*}} = 0 to 16 {
+// PRODUCER-CONSUMER-MAXIMAL-NOT:    math.exp
+// PRODUCER-CONSUMER-MAXIMAL:        memref.load
+func.func @load_at_run_time_position(%x: memref<16x256xf32>, %row: memref<1xi64>, %out: memref<16x256xf32>) {
+  %exps = memref.alloc() : memref<16x256xf32>
+  affine.for %i = 0 to 16 {
+    affine.for %j = 0 to 256 {
+      %0 = affine.load %x[%i, %j] : memref<16x256xf32>
+      %1 = math.exp %0 : f32
+      affine.store %1, %exps[%i, %j] : memref<16x256xf32>
+    }
+  }
+  affine.for %i = 0 to 16 {
+    affine.for %j = 0 to 256 {
+      %0 = affine.load %exps[%i, %j] : memref<16x256xf32>
+      %1 = affine.load %row[0] : memref<1xi64>
+      %2 = arith.index_cast %1 : i64 to index
+      %3 = memref.load %exps[%2, %j] : memref<16x256xf32>
+      %4 = arith.subf %0, %3 : f32
+      affine.store %4, %out[%i, %j] : memref<16x256xf32>
+    }
+  }
+  return
+}
+
+// -----
+
+// Both nests print with vector.print, whose write effect isn't on any memref.
+// Fusing the nests would interleave their outputs. So they aren't fused.
+
+// PRODUCER-CONSUMER-MAXIMAL-LABEL: func @test_print
+// PRODUCER-CONSUMER-MAXIMAL:      affine.for %{{.*}} = 0 to 4 {
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   affine.store
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   vector.print
+// PRODUCER-CONSUMER-MAXIMAL-NEXT: }
+// PRODUCER-CONSUMER-MAXIMAL-NEXT: affine.for %{{.*}} = 0 to 4 {
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   affine.load
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   vector.print
+// PRODUCER-CONSUMER-MAXIMAL-NEXT: }
+func.func @test_print(%v: f32) {
+  %a = memref.alloc() : memref<4xf32>
+  affine.for %i = 0 to 4 {
+    affine.store %v, %a[%i] : memref<4xf32>
+    vector.print %v : f32
+  }
+  affine.for %i = 0 to 4 {
+    %x = affine.load %a[%i] : memref<4xf32>
+    vector.print %x : f32
+  }
+  return
+}
+
+// -----
+
+// Both nests read %a and print with vector.print, whose write effect isn't on
+// any memref. Fusing the nests would interleave their outputs. So they aren't
+// fused.
+
+// SIBLING-MAXIMAL-LABEL: func @print_in_sibling_nests
+// SIBLING-MAXIMAL:      affine.for %{{.*}} = 0 to 10 {
+// SIBLING-MAXIMAL-NEXT:   affine.load
+// SIBLING-MAXIMAL-NEXT:   vector.print
+// SIBLING-MAXIMAL-NEXT:   affine.store
+// SIBLING-MAXIMAL-NEXT: }
+// SIBLING-MAXIMAL-NEXT: affine.for %{{.*}} = 0 to 10 {
+// SIBLING-MAXIMAL-NEXT:   affine.load
+// SIBLING-MAXIMAL-NEXT:   vector.print
+// SIBLING-MAXIMAL-NEXT:   affine.store
+// SIBLING-MAXIMAL-NEXT: }
+func.func @print_in_sibling_nests(%a: memref<10xf32>, %b: memref<10xf32>, %c: memref<10xf32>) {
+  affine.for %i = 0 to 10 {
+    %v = affine.load %a[%i] : memref<10xf32>
+    vector.print %v : f32
+    affine.store %v, %b[%i] : memref<10xf32>
+  }
+  affine.for %i = 0 to 10 {
+    %v = affine.load %a[%i] : memref<10xf32>
+    vector.print %v : f32
+    affine.store %v, %c[%i] : memref<10xf32>
+  }
+  return
+}
+
+// -----
+
+// The consumer reads %b, which the producer writes, in reverse order through
+// its alias %c with a memref.load. So the two nests aren't fused.
+
+// PRODUCER-CONSUMER-MAXIMAL-LABEL: func @load_from_alias_in_consumer
+// PRODUCER-CONSUMER-MAXIMAL:      %[[C:.*]] = memref.cast %[[B:.*]] :
+// PRODUCER-CONSUMER-MAXIMAL-NEXT: affine.for %{{.*}} = 0 to 10 {
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   affine.load
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   affine.store
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   affine.store %{{.*}}, %[[B]]
+// PRODUCER-CONSUMER-MAXIMAL-NEXT: }
+// PRODUCER-CONSUMER-MAXIMAL-NEXT: affine.for %{{.*}} = 0 to 10 {
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   affine.load
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   affine.apply
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   memref.load %[[C]]
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   arith.addf
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   affine.store
+// PRODUCER-CONSUMER-MAXIMAL-NEXT: }
+func.func @load_from_alias_in_consumer(%in: memref<10xf32>, %out: memref<10xf32>) {
+  %a = memref.alloc() : memref<10xf32>
+  %b = memref.alloc() : memref<10xf32>
+  %c = memref.cast %b : memref<10xf32> to memref<?xf32>
+  affine.for %i = 0 to 10 {
+    %v = affine.load %in[%i] : memref<10xf32>
+    affine.store %v, %a[%i] : memref<10xf32>
+    affine.store %v, %b[%i] : memref<10xf32>
+  }
+  affine.for %i = 0 to 10 {
+    %u = affine.load %a[%i] : memref<10xf32>
+    %j = affine.apply affine_map<(d0) -> (9 - d0)>(%i)
+    %v = memref.load %c[%j] : memref<?xf32>
+    %w = arith.addf %u, %v : f32
+    affine.store %w, %out[%i] : memref<10xf32>
+  }
+  return
+}
+
+// -----
+
+// The producer reads %b in reverse order, and the consumer writes %b through
+// its alias %c with a memref.store. So the two nests aren't fused.
+
+// PRODUCER-CONSUMER-MAXIMAL-LABEL: func @store_to_alias_in_consumer
+// PRODUCER-CONSUMER-MAXIMAL:      %[[C:.*]] = memref.cast %[[B:.*]] :
+// PRODUCER-CONSUMER-MAXIMAL-NEXT: affine.for %{{.*}} = 0 to 10 {
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   affine.load %[[B]]
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   affine.store
+// PRODUCER-CONSUMER-MAXIMAL-NEXT: }
+// PRODUCER-CONSUMER-MAXIMAL-NEXT: affine.for %{{.*}} = 0 to 10 {
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   affine.load
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   memref.store %{{.*}}, %[[C]]
+// PRODUCER-CONSUMER-MAXIMAL-NEXT:   affine.store
+// PRODUCER-CONSUMER-MAXIMAL-NEXT: }
+func.func @store_to_alias_in_consumer(%out: memref<10xf32>) {
+  %a = memref.alloc() : memref<10xf32>
+  %b = memref.alloc() : memref<10xf32>
+  %c = memref.cast %b : memref<10xf32> to memref<?xf32>
+  affine.for %i = 0 to 10 {
+    %v = affine.load %b[9 - %i] : memref<10xf32>
+    affine.store %v, %a[%i] : memref<10xf32>
+  }
+  affine.for %i = 0 to 10 {
+    %u = affine.load %a[%i] : memref<10xf32>
+    memref.store %u, %c[%i] : memref<?xf32>
+    affine.store %u, %out[%i] : memref<10xf32>
+  }
+  return
+}

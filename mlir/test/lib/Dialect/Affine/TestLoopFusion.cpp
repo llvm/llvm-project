@@ -11,6 +11,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "mlir/Analysis/AliasAnalysis.h"
 #include "mlir/Dialect/Affine/Analysis/Utils.h"
 #include "mlir/Dialect/Affine/IR/AffineOps.h"
 #include "mlir/Dialect/Affine/LoopFusionUtils.h"
@@ -57,15 +58,17 @@ struct TestLoopFusion
 } // namespace
 
 // Run fusion dependence check on 'loops[i]' and 'loops[j]' at loop depths
-// in range ['loopDepth' + 1, 'maxLoopDepth'].
+// in range ['loopDepth' + 1, 'maxLoopDepth'], where 'mdg' is the memref
+// dependence graph of the block holding 'srcForOp'.
 // Emits a remark on 'loops[i]' if a fusion-preventing dependence exists.
 // Returns false as IR is not transformed.
 static bool testDependenceCheck(AffineForOp srcForOp, AffineForOp dstForOp,
-                                unsigned i, unsigned j, unsigned loopDepth,
+                                const MemRefDependenceGraph &mdg, unsigned i,
+                                unsigned j, unsigned loopDepth,
                                 unsigned maxLoopDepth) {
   ComputationSliceState sliceUnion;
   for (unsigned d = loopDepth + 1; d <= maxLoopDepth; ++d) {
-    FusionResult result = canFuseLoops(srcForOp, dstForOp, d, &sliceUnion);
+    FusionResult result = canFuseLoops(srcForOp, dstForOp, d, &sliceUnion, mdg);
     if (result.value == FusionResult::FailBlockDependence) {
       srcForOp->emitRemark("block-level dependence preventing"
                            " fusion of loop nest ")
@@ -108,16 +111,18 @@ static std::string getSliceStr(const ComputationSliceState &sliceUnion) {
 }
 
 /// Computes fusion slice union on 'loops[i]' and 'loops[j]' at loop depths
-/// in range ['loopDepth' + 1, 'maxLoopDepth'].
+/// in range ['loopDepth' + 1, 'maxLoopDepth'], where 'mdg' is the memref
+/// dependence graph of the block holding 'forOpA'.
 /// Emits a string representation of the slice union as a remark on 'loops[j]'
 /// and marks this as incorrect slice if the slice is invalid. Returns false as
 /// IR is not transformed.
 static bool testSliceComputation(AffineForOp forOpA, AffineForOp forOpB,
-                                 unsigned i, unsigned j, unsigned loopDepth,
+                                 const MemRefDependenceGraph &mdg, unsigned i,
+                                 unsigned j, unsigned loopDepth,
                                  unsigned maxLoopDepth) {
   for (unsigned d = loopDepth + 1; d <= maxLoopDepth; ++d) {
     ComputationSliceState sliceUnion;
-    FusionResult result = canFuseLoops(forOpA, forOpB, d, &sliceUnion);
+    FusionResult result = canFuseLoops(forOpA, forOpB, d, &sliceUnion, mdg);
     if (result.value == FusionResult::Success) {
       forOpB->emitRemark("slice (")
           << " src loop: " << i << ", dst loop: " << j << ", depth: " << d
@@ -132,16 +137,18 @@ static bool testSliceComputation(AffineForOp forOpA, AffineForOp forOpB,
 }
 
 // Attempts to fuse 'forOpA' into 'forOpB' at loop depths in range
-// ['loopDepth' + 1, 'maxLoopDepth'].
+// ['loopDepth' + 1, 'maxLoopDepth'], where 'mdg' is the memref dependence graph
+// of the block holding 'forOpA'.
 // Returns true if loops were successfully fused, false otherwise. This tests
 // `fuseLoops` and `canFuseLoops` utilities.
 static bool testLoopFusionUtilities(AffineForOp forOpA, AffineForOp forOpB,
+                                    const MemRefDependenceGraph &mdg,
                                     unsigned i, unsigned j, unsigned loopDepth,
                                     unsigned maxLoopDepth) {
   for (unsigned d = loopDepth + 1; d <= maxLoopDepth; ++d) {
     ComputationSliceState sliceUnion;
     // This check isn't a sufficient one, but necessary.
-    FusionResult result = canFuseLoops(forOpA, forOpB, d, &sliceUnion);
+    FusionResult result = canFuseLoops(forOpA, forOpB, d, &sliceUnion, mdg);
     if (result.value != FusionResult::Success)
       continue;
     fuseLoops(forOpA, forOpB, sliceUnion);
@@ -154,14 +161,31 @@ static bool testLoopFusionUtilities(AffineForOp forOpA, AffineForOp forOpB,
   return false;
 }
 
-using LoopFunc = function_ref<bool(AffineForOp, AffineForOp, unsigned, unsigned,
-                                   unsigned, unsigned)>;
+using LoopFunc =
+    function_ref<bool(AffineForOp, AffineForOp, const MemRefDependenceGraph &,
+                      unsigned, unsigned, unsigned, unsigned)>;
 
-// Run tests on all combinations of src/dst loop nests in 'depthToLoops'.
+// Run tests on all combinations of src/dst loop nests in 'depthToLoops'. 'fn'
+// is passed the memref dependence graph of the block holding the src loop
+// nest, built using 'aliasAnalysis'. Src loop nests in a block the graph can't
+// be built for are skipped.
 // If 'return_on_change' is true, returns on first invocation of 'fn' which
 // returns true.
 static bool iterateLoops(ArrayRef<SmallVector<AffineForOp, 2>> depthToLoops,
-                         LoopFunc fn, bool returnOnChange = false) {
+                         AliasAnalysis &aliasAnalysis, LoopFunc fn,
+                         bool returnOnChange = false) {
+  // The memref dependence graph of each block holding a src loop nest, built on
+  // first use, or null if it can't be built.
+  DenseMap<Block *, std::unique_ptr<MemRefDependenceGraph>> mdgs;
+  auto getMDG = [&](Block *block) -> const MemRefDependenceGraph * {
+    auto [it, inserted] = mdgs.try_emplace(block);
+    if (inserted) {
+      auto mdg = std::make_unique<MemRefDependenceGraph>(*block);
+      if (mdg->init(aliasAnalysis))
+        it->second = std::move(mdg);
+    }
+    return it->second.get();
+  };
   bool changed = false;
   for (unsigned loopDepth = 0, end = depthToLoops.size(); loopDepth < end;
        ++loopDepth) {
@@ -169,9 +193,11 @@ static bool iterateLoops(ArrayRef<SmallVector<AffineForOp, 2>> depthToLoops,
     unsigned numLoops = loops.size();
     for (unsigned j = 0; j < numLoops; ++j) {
       for (unsigned k = 0; k < numLoops; ++k) {
-        if (j != k)
-          changed |=
-              fn(loops[j], loops[k], j, k, loopDepth, depthToLoops.size());
+        if (j != k) {
+          if (const MemRefDependenceGraph *mdg = getMDG(loops[j]->getBlock()))
+            changed |= fn(loops[j], loops[k], *mdg, j, k, loopDepth,
+                          depthToLoops.size());
+        }
         if (changed && returnOnChange)
           return true;
       }
@@ -181,6 +207,7 @@ static bool iterateLoops(ArrayRef<SmallVector<AffineForOp, 2>> depthToLoops,
 }
 
 void TestLoopFusion::runOnOperation() {
+  AliasAnalysis &aliasAnalysis = getAnalysis<AliasAnalysis>();
   std::vector<SmallVector<AffineForOp, 2>> depthToLoops;
   if (clTestLoopFusionUtilities) {
     // Run loop fusion until a fixed point is reached.
@@ -190,7 +217,7 @@ void TestLoopFusion::runOnOperation() {
       gatherLoops(getOperation(), depthToLoops);
 
       // Try to fuse all combinations of src/dst loop nests in 'depthToLoops'.
-    } while (iterateLoops(depthToLoops, testLoopFusionUtilities,
+    } while (iterateLoops(depthToLoops, aliasAnalysis, testLoopFusionUtilities,
                           /*returnOnChange=*/true));
     return;
   }
@@ -200,9 +227,9 @@ void TestLoopFusion::runOnOperation() {
 
   // Run tests on all combinations of src/dst loop nests in 'depthToLoops'.
   if (clTestDependenceCheck)
-    iterateLoops(depthToLoops, testDependenceCheck);
+    iterateLoops(depthToLoops, aliasAnalysis, testDependenceCheck);
   if (clTestSliceComputation)
-    iterateLoops(depthToLoops, testSliceComputation);
+    iterateLoops(depthToLoops, aliasAnalysis, testSliceComputation);
 }
 
 namespace mlir {

@@ -22,6 +22,7 @@
 #include <optional>
 
 namespace mlir {
+class AliasAnalysis;
 class Block;
 class Location;
 class Operation;
@@ -129,11 +130,12 @@ public:
     unsigned id;
     // The SSA value on which this edge represents a dependence.
     // If the value is a memref, then the dependence is between graph nodes
-    // which contain accesses to the same memref 'value'. If the value is a
-    // non-memref value, then the dependence is between a graph node which
-    // defines an SSA value and another graph node which uses the SSA value
-    // (e.g. a constant or load operation defining a value which is used inside
-    // a loop nest).
+    // which contain accesses to the same memref 'value', or between a source
+    // node accessing 'value' and a destination node accessing a memref that
+    // aliases 'value'. If the value is a non-memref value, then the dependence
+    // is between a graph node which defines an SSA value and another graph
+    // node which uses the SSA value (e.g. a constant or load operation defining
+    // a value which is used inside a loop nest).
     Value value;
   };
 
@@ -148,6 +150,9 @@ public:
   // Map from memref to a count on the dependence edges associated with that
   // memref.
   DenseMap<Value, unsigned> memrefEdgeCount;
+  // Map from a memref accessed in the block to the other memrefs accessed in
+  // the block that must or partially alias it.
+  DenseMap<Value, SmallVector<Value, 2>> memrefAliases;
   // The next unique identifier to use for newly created graph nodes.
   unsigned nextNodeId = 0;
 
@@ -163,7 +168,14 @@ public:
   // conflicting affine memory accesses lead to a dependence check; otherwise, a
   // pair of conflicting affine memory accesses (where one of them is a store
   // and they are to the same memref) always leads to an edge (conservatively).
-  bool init(bool fullAffineDependences = true);
+  // `aliasAnalysis` is used to find the distinct memrefs accessed in the block
+  // that must or partially alias. A pair of accesses to two such memrefs, one
+  // of which is a write or a free, always leads to an edge. Memrefs that only
+  // may alias, such as two memref function arguments, are assumed not to alias
+  // just like affine dependence analysis does. Accesses through unranked
+  // memrefs, such as a call taking a memref cast to an unranked one, aren't
+  // accounted for.
+  bool init(AliasAnalysis &aliasAnalysis, bool fullAffineDependences = true);
 
   // Returns the graph node for 'id'.
   const Node *getNode(unsigned id) const;
@@ -208,8 +220,32 @@ public:
   // operations that the edges connected are expected to be from the same block.
   bool hasDependencePath(unsigned srcId, unsigned dstId) const;
 
+  // Returns true if nodes 'srcId' and 'dstId' access two distinct memref values
+  // that must or partially alias, where at least one of the two accesses is a
+  // write or a free. Affine dependence analysis and computation slicing don't
+  // account for dependences through such accesses.
+  bool hasDependenceThroughAliases(unsigned srcId, unsigned dstId) const;
+
+  // Returns true if nodes 'idA' and 'idB' depend on each other through a memory
+  // access by an op other than an affine read or write, such as a memref.load
+  // or a call: on the memref of a memory edge between the two nodes, or on one
+  // that aliases it, one of the nodes writes to or frees it through such an op,
+  // or one of them writes to it through an affine write and the other one reads
+  // it through such an op. An op with a read or write effect on no value, such
+  // as vector.print, may access any memory and has no edges; it conflicts with
+  // any access in the other node, where one of the two is a write. Affine
+  // dependence analysis and computation slicing don't account for dependences
+  // through such accesses.
+  bool hasDependenceThroughNonAffineAccesses(unsigned idA, unsigned idB) const;
+
+  // Returns true if node 'id' accesses a memref defined inside it that must or
+  // partially aliases another memref accessed in the block. Fusing such a node
+  // into another one would erase or clone that memref, which the edges and
+  // `memrefAliases` refer to.
+  bool hasAliasedMemRefDefinedInside(unsigned id) const;
+
   // Returns the input edge count for node 'id' and 'memref' from src nodes
-  // which access 'memref' with a store operation.
+  // which store to 'memref' or to a memref that aliases 'memref'.
   unsigned getIncomingMemRefAccesses(unsigned id, Value memref) const;
 
   // Returns the output edge count for node 'id' and 'memref' (if non-null),
