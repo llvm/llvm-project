@@ -5,6 +5,7 @@
 foo:
   ldd r2, Y+2
   ldd r0, Y+0
+  ldd r24, Y+63
 
   ldd r9, Z+12
   ldd r7, Z+30
@@ -13,6 +14,7 @@ foo:
 
 ; CHECK: ldd r2, Y+2                  ; encoding: [0x2a,0x80]
 ; CHECK: ldd r0, Y+0                  ; encoding: [0x08,0x80]
+; CHECK: ldd r24, Y+63                ; encoding: [0x8f,0xad]
 
 ; CHECK: ldd r9, Z+12                 ; encoding: [0x94,0x84]
 ; CHECK: ldd r7, Z+30                 ; encoding: [0x76,0x8c]
@@ -21,5 +23,6 @@ foo:
 
 ; INST: ldd r2, Y+2
 ; INST: ldd r0, Y+0
+; INST: ldd r24, Y+63
 ; INST: ldd r9, Z+12
 ; INST: ldd r7, Z+30

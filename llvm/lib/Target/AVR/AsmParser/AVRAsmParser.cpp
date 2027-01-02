@@ -602,12 +602,16 @@ ParseStatus AVRAsmParser::parseMemriOperand(OperandVector &Operands) {
   MCExpr const *Expression;
   MCRegister Reg;
 
-  // Parse register.
+  // Parse the base register.
   {
     Reg = parseRegister();
-
-    if (!Reg)
+    if (!Reg) {
+      Error(Parser.getTok().getLoc(), "expected a register");
       return ParseStatus::Failure;
+    } else if (Reg != AVR::R29R28 && Reg != AVR::R31R30) {
+      Error(Parser.getTok().getLoc(), "expected Y or Z as base register");
+      return ParseStatus::Failure;
+    }
 
     S = SMLoc::getFromPointer(Parser.getTok().getLoc().getPointer() - 1);
     Parser.Lex(); // Eat register token.
@@ -619,6 +623,15 @@ ParseStatus AVRAsmParser::parseMemriOperand(OperandVector &Operands) {
       return ParseStatus::Failure;
 
     E = SMLoc::getFromPointer(Parser.getTok().getLoc().getPointer() - 1);
+  }
+
+  // Check the range of the offset.
+  if (const MCConstantExpr *CE = dyn_cast<MCConstantExpr>(Expression)) {
+    int64_t Off = CE->getValue();
+    if (!isUInt<6>(Off)) {
+      Error(E, "expected offset in range [0, 63]");
+      return ParseStatus::Failure;
+    }
   }
 
   Operands.push_back(AVROperand::CreateMemri(Reg, Expression, S, E));
@@ -674,12 +687,10 @@ bool AVRAsmParser::parseInstruction(ParseInstructionInfo &Info,
     if (ParseRes.isSuccess())
       continue;
 
-    if (ParseRes.isFailure()) {
-      SMLoc Loc = getLexer().getLoc();
-      Parser.eatToEndOfStatement();
-
-      return Error(Loc, "failed to parse register and immediate pair");
-    }
+    // The operand parser has already reported the error. We bail out so the
+    // generic parser can print it and recover.
+    if (ParseRes.isFailure())
+      return true;
 
     // These specific operands should be treated as addresses/symbols/labels,
     // other than registers.

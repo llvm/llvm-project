@@ -150,7 +150,7 @@ unsigned AVRMCCodeEmitter::encodeMemri(const MCInst &MI, unsigned OpNo,
 
   switch (RegOp.getReg().id()) {
   default:
-    Ctx.reportError(MI.getLoc(), "Expected either Y or Z register");
+    Ctx.reportError(MI.getLoc(), "expected Y or Z as base register");
     return 0;
   case AVR::R31R30:
     RegBit = 0;
@@ -163,7 +163,12 @@ unsigned AVRMCCodeEmitter::encodeMemri(const MCInst &MI, unsigned OpNo,
   int8_t OffsetBits;
 
   if (OffsetOp.isImm()) {
-    OffsetBits = OffsetOp.getImm();
+    int64_t OffVal = OffsetOp.getImm();
+    if (!isUInt<6>(OffVal)) {
+      Ctx.reportError(MI.getLoc(), "expected offset in range [0, 63]");
+      return 0;
+    }
+    OffsetBits = OffVal;
   } else if (OffsetOp.isExpr()) {
     OffsetBits = 0;
     addFixup(Fixups, 0, OffsetOp.getExpr(), AVR::fixup_6);
