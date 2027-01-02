@@ -55,9 +55,7 @@ void FloatOverflow(float f, double d) {
 void UIntTruncation(unsigned _BitInt(35) E, unsigned int i, unsigned long long ll) {
 
   i = E;
-  // CHECK: %[[LOADE:.+]] = load i64
-  // CHECK: %[[E1:.+]] = trunc i64 %[[LOADE]] to i35
-  // CHECK: %[[STOREDV:.+]] = zext i35 %[[E1]] to i64
+  // CHECK: %[[STOREDV:.+]] = zext i35 %E to i64
   // CHECK: store i64 %[[STOREDV]], ptr %[[EADDR:.+]]
   // CHECK: %[[LOADE2:.+]] = load i64, ptr %[[EADDR]]
   // CHECK: %[[LOADEDV:.+]] = trunc i64 %[[LOADE2]] to i35
@@ -80,9 +78,7 @@ void UIntTruncation(unsigned _BitInt(35) E, unsigned int i, unsigned long long l
 void IntTruncation(_BitInt(35) E, unsigned _BitInt(42) UE, int i, unsigned j) {
 
   j = E;
-  // CHECK: %[[LOADE:.+]] = load i64
-  // CHECK: %[[E1:.+]] = trunc i64 %[[LOADE]] to i35
-  // CHECK: %[[STOREDV:.+]] = sext i35 %[[E1]] to i64
+  // CHECK: %[[STOREDV:.+]] = sext i35 %E to i64
   // CHECK: store i64 %[[STOREDV]], ptr %[[EADDR:.+]]
   // CHECK: %[[LOADE2:.+]] = load i64, ptr %[[EADDR]]
   // CHECK: %[[LOADEDV:.+]] = trunc i64 %[[LOADE2]] to i35
@@ -131,10 +127,7 @@ void IntTruncation(_BitInt(35) E, unsigned _BitInt(42) UE, int i, unsigned j) {
 // CHECK: define{{.*}} void @_Z15SignChangeCheckDU39_DB39_
 void SignChangeCheck(unsigned _BitInt(39) UE, _BitInt(39) E) {
   UE = E;
-  // CHECK: %[[LOADEU:.+]] = load i64
-  // CHECK: %[[LOADE:.+]] = load i64
-  // CHECK: %[[LOADEDV:.+]] = trunc i64 %[[LOADE]] to i39
-  // CHECK: %[[STOREDV:.+]] = sext i39 %[[LOADEDV]] to i64
+  // CHECK: %[[STOREDV:.+]] = sext i39 %E to i64
   // CHECK: store i64 %[[STOREDV]], ptr %[[EADDR:.+]]
   // CHECK: %[[LOADE2:.+]] = load i64, ptr %[[EADDR]]
   // CHECK: %[[LOADEDV2:.+]] = trunc i64 %[[LOADE2]] to i39

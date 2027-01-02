@@ -1038,6 +1038,38 @@ TEST_F(X86TargetInfoTest, IntArgExtension) {
        {SmallIntABICompatKind::Platform, SmallIntABICompatKind::Clang23,
         SmallIntABICompatKind::Both})
     expectDirectInteger(ClassifyArg(I32, Kind, FI, TI), 32);
+
+  // _BitInt(N) for N < 32 follow SmallIntABICompatKind.
+  const ABIType *BitInt13 =
+      TB.getIntegerType(13, llvm::Align(2), /*IsSigned=*/true,
+                        /*IsBitInt=*/true);
+  expectDirectInteger(
+      ClassifyArg(BitInt13, SmallIntABICompatKind::Platform, FI, TI), 13);
+  expectExtendInteger(
+      ClassifyArg(BitInt13, SmallIntABICompatKind::Clang23, FI, TI), BitInt13,
+      /*IsSigned=*/true);
+  expectConservativeExtendInteger(
+      ClassifyArg(BitInt13, SmallIntABICompatKind::Both, FI, TI), BitInt13,
+      /*IsSigned=*/true);
+
+  // _BitInt(N) for N >= 32 < 64 is passed directly.
+  const ABIType *BitInt40 =
+      TB.getIntegerType(40, llvm::Align(8), /*IsSigned=*/false,
+                        /*IsBitInt=*/true);
+  expectDirectInteger(
+      ClassifyArg(BitInt40, SmallIntABICompatKind::Both, FI, TI), 40);
+  // _BitInt(128) is passed directly.
+  const ABIType *BitInt128 =
+      TB.getIntegerType(128, llvm::Align(8), /*IsSigned=*/false,
+                        /*IsBitInt=*/true);
+  expectDirectInteger(
+      ClassifyArg(BitInt128, SmallIntABICompatKind::Both, FI, TI), 128);
+  // _BitInt(N) > 128 is passed indirectly.
+  const ABIType *BitInt129 =
+      TB.getIntegerType(129, llvm::Align(8), /*IsSigned=*/false,
+                        /*IsBitInt=*/true);
+  EXPECT_TRUE(
+      ClassifyArg(BitInt129, SmallIntABICompatKind::Both, FI, TI).isIndirect());
 }
 
 } // namespace
