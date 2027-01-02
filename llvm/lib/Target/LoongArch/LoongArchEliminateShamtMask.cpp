@@ -63,22 +63,43 @@ static bool runImpl(MachineFunction &MF) {
 
   for (MachineBasicBlock &MBB : MF) {
     for (MachineInstr &MI : make_early_inc_range(MBB)) {
-      if (MI.getOpcode() != LoongArch::ANDI)
+      Register ShamtReg;
+      Register MaskSrcReg;
+      unsigned TrailingOnes;
+      switch (MI.getOpcode()) {
+      default:
         continue;
-
-      MachineOperand &ShamtMO = MI.getOperand(0);
-      MachineOperand &MaskSrcMO = MI.getOperand(1);
-      MachineOperand &MaskImmMO = MI.getOperand(2);
-      if (!ShamtMO.isReg() || !MaskSrcMO.isReg() || !MaskImmMO.isImm())
-        continue;
-
-      Register ShamtReg = ShamtMO.getReg();
-      Register MaskSrcReg = MaskSrcMO.getReg();
+      case LoongArch::ANDI: {
+        const MachineOperand &ShamtMO = MI.getOperand(0);
+        const MachineOperand &MaskSrcMO = MI.getOperand(1);
+        const MachineOperand &MaskImmMO = MI.getOperand(2);
+        if (!ShamtMO.isReg() || !MaskSrcMO.isReg() || !MaskImmMO.isImm())
+          continue;
+        ShamtReg = ShamtMO.getReg();
+        MaskSrcReg = MaskSrcMO.getReg();
+        TrailingOnes = static_cast<unsigned>(
+            countr_one(static_cast<uint64_t>(MaskImmMO.getImm())));
+        break;
+      }
+      case LoongArch::BSTRPICK_W:
+      case LoongArch::BSTRPICK_D: {
+        const MachineOperand &ShamtMO = MI.getOperand(0);
+        const MachineOperand &MaskSrcMO = MI.getOperand(1);
+        const MachineOperand &MsbMO = MI.getOperand(2);
+        const MachineOperand &LsbMO = MI.getOperand(3);
+        if (!ShamtMO.isReg() || !MaskSrcMO.isReg() || !MsbMO.isImm() ||
+            !LsbMO.isImm())
+          continue;
+        if (LsbMO.getImm() != 0)
+          continue;
+        ShamtReg = ShamtMO.getReg();
+        MaskSrcReg = MaskSrcMO.getReg();
+        TrailingOnes = MsbMO.getImm() + 1;
+        break;
+      }
+      }
       if (!ShamtReg.isVirtual() || !MaskSrcReg.isVirtual())
         continue;
-
-      const unsigned TrailingOnes = static_cast<unsigned>(
-          countr_one(static_cast<uint64_t>(MaskImmMO.getImm())));
 
       const auto isValidShiftUse = [&](const MachineOperand &UseMO) {
         unsigned ShamtBits;

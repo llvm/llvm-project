@@ -110,8 +110,7 @@ body:             |
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[COPY:%[0-9]+]]:gpr = COPY $r4
     ; CHECK-NEXT: [[COPY1:%[0-9]+]]:gpr = COPY $r5
-    ; CHECK-NEXT: [[BSTRPICK_W:%[0-9]+]]:gpr = BSTRPICK_W [[COPY]], 15, 0
-    ; CHECK-NEXT: [[SLL_W:%[0-9]+]]:gpr = SLL_W [[COPY1]], [[BSTRPICK_W]]
+    ; CHECK-NEXT: [[SLL_W:%[0-9]+]]:gpr = SLL_W [[COPY1]], [[COPY]]
     ; CHECK-NEXT: $r4 = COPY [[SLL_W]]
     ; CHECK-NEXT: PseudoRET
     %0:gpr = COPY $r4
