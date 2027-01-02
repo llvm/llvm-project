@@ -24,6 +24,7 @@
 #include "clang/Sema/SemaCodeCompletion.h"
 #include "clang/Sema/SemaObjC.h"
 #include "llvm/ADT/STLForwardCompat.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallVector.h"
 
 using namespace clang;
@@ -1702,8 +1703,30 @@ void Parser::ParseObjCClassInstanceVariables(ObjCContainerDecl *interfaceDecl,
   SmallVector<Decl *, 32> AllIvarDecls;
 
   ParseScope ClassScope(this, Scope::DeclScope | Scope::ClassScope);
+  LateParsedAttrList LateFieldAttrs(/*PSoon=*/true,
+                                    /*LateAttrParseExperimentalExtOnly=*/true);
+  auto CleanupLateFieldAttrs = llvm::scope_exit([&] {
+    for (LateParsedAttribute *LA : LateFieldAttrs)
+      delete LA;
+    LateFieldAttrs.clear();
+  });
 
   BalancedDelimiterTracker T(*this, tok::l_brace);
+  auto FinishIvars = [&](bool RBraceMissing) {
+    HelperActionsForIvarDeclarations(interfaceDecl, atLoc, T, AllIvarDecls,
+                                     RBraceMissing);
+    if (!LateFieldAttrs.empty()) {
+      llvm::erase_if(LateFieldAttrs, [](LateParsedAttribute *LA) {
+        if (!LA->Decls.empty())
+          return false;
+        delete LA;
+        return true;
+      });
+      if (!LateFieldAttrs.empty())
+        ParseLexedAttributeList(LateFieldAttrs, /*D=*/nullptr,
+                                /*EnterScope=*/false, /*OnDefinition=*/false);
+    }
+  };
   T.consumeOpen();
   // While we still have something to read, read the instance variables.
   while (Tok.isNot(tok::r_brace) && !isEofOrEom()) {
@@ -1738,8 +1761,7 @@ void Parser::ParseObjCClassInstanceVariables(ObjCContainerDecl *interfaceDecl,
         Tok.setKind(tok::at);
         Tok.setLength(1);
         PP.EnterToken(Tok, /*IsReinject*/true);
-        HelperActionsForIvarDeclarations(interfaceDecl, atLoc,
-                                         T, AllIvarDecls, true);
+        FinishIvars(/*RBraceMissing=*/true);
         return;
 
       default:
@@ -1780,7 +1802,7 @@ void Parser::ParseObjCClassInstanceVariables(ObjCContainerDecl *interfaceDecl,
 
     // Parse all the comma separated declarators.
     ParsingDeclSpec DS(*this);
-    ParseStructDeclaration(DS, ObjCIvarCallback);
+    ParseStructDeclaration(DS, ObjCIvarCallback, &LateFieldAttrs);
 
     if (Tok.is(tok::semi)) {
       ConsumeToken();
@@ -1790,8 +1812,7 @@ void Parser::ParseObjCClassInstanceVariables(ObjCContainerDecl *interfaceDecl,
       SkipUntil(tok::r_brace, StopAtSemi | StopBeforeMatch);
     }
   }
-  HelperActionsForIvarDeclarations(interfaceDecl, atLoc,
-                                   T, AllIvarDecls, false);
+  FinishIvars(/*RBraceMissing=*/false);
 }
 
 Parser::DeclGroupPtrTy

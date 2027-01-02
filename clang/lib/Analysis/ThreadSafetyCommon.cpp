@@ -18,6 +18,7 @@
 #include "clang/AST/DeclObjC.h"
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprCXX.h"
+#include "clang/AST/ExprObjC.h"
 #include "clang/AST/OperationKinds.h"
 #include "clang/AST/Stmt.h"
 #include "clang/AST/Type.h"
@@ -108,11 +109,10 @@ til::SCFG *SExprBuilder::buildCFG(CFGWalker &Walker) {
   return Scfg;
 }
 
-/// If CE calls through a function pointer field D, return the member access
-/// through which the field was reached; its base is the implicit object
-/// ('this') for the attributes on the field.
-static const MemberExpr *getFunPtrFieldCallee(const CallExpr *CE,
-                                              const NamedDecl *D) {
+/// If CE calls through a function pointer field or Objective-C ivar D, return
+/// the base object through which it was reached; this is the implicit object
+/// ('this' / 'self') for attributes on the field or ivar.
+static const Expr *getFunPtrFieldBase(const CallExpr *CE, const NamedDecl *D) {
   if (!isa<FieldDecl>(D))
     return nullptr;
   // Look through the operators that CallExpr::getCalleeDecl looks through
@@ -124,7 +124,11 @@ static const MemberExpr *getFunPtrFieldCallee(const CallExpr *CE,
       break;
     Callee = UO->getSubExpr()->IgnoreParenCasts();
   }
-  return dyn_cast<MemberExpr>(Callee);
+  if (const auto *ME = dyn_cast<MemberExpr>(Callee))
+    return ME->getBase();
+  if (const auto *IVRE = dyn_cast<ObjCIvarRefExpr>(Callee))
+    return IVRE->getBase();
+  return nullptr;
 }
 
 /// Translate a clang expression in an attribute to a til::SExpr.
@@ -152,6 +156,8 @@ CapabilityExpr SExprBuilder::translateAttrExpr(const Expr *AttrExp,
     /* We'll use Self. */;
   else if (const auto *ME = dyn_cast<MemberExpr>(DeclExp)) {
     Ctx.SelfArg = ME->getBase();
+  } else if (const auto *IVRE = dyn_cast<ObjCIvarRefExpr>(DeclExp)) {
+    Ctx.SelfArg = IVRE->getBase();
   } else if (const auto *CE = dyn_cast<CXXMemberCallExpr>(DeclExp)) {
     Ctx.SelfArg = CE->getImplicitObjectArgument();
     Ctx.NumArgs = CE->getNumArgs();
@@ -163,8 +169,8 @@ CapabilityExpr SExprBuilder::translateAttrExpr(const Expr *AttrExp,
       Ctx.NumArgs = CE->getNumArgs() - 1;
       Ctx.FunArgs = CE->getArgs() + 1;
     } else {
-      if (const MemberExpr *ME = getFunPtrFieldCallee(CE, D))
-        Ctx.SelfArg = ME->getBase();
+      if (const Expr *Base = getFunPtrFieldBase(CE, D))
+        Ctx.SelfArg = Base;
       Ctx.NumArgs = CE->getNumArgs();
       Ctx.FunArgs = CE->getArgs();
     }
@@ -455,6 +461,19 @@ til::SExpr *SExprBuilder::translateDeclRefExpr(const DeclRefExpr *DRE,
                                                CallingContext *Ctx) {
   const auto *VD = cast<ValueDecl>(DRE->getDecl()->getCanonicalDecl());
 
+  // Objective-C 'self' requires receiver substitution when called from outside,
+  // and canonicalization across declarations/implementations inside methods.
+  if (const auto *IPD = dyn_cast<ImplicitParamDecl>(VD);
+      IPD && IPD->getParameterKind() == ImplicitParamKind::ObjCSelf) {
+    if (Ctx && Ctx->SelfArg) {
+      if (const auto *SelfArg = dyn_cast<const Expr *>(Ctx->SelfArg))
+        return translate(SelfArg, Ctx->Prev);
+      return cast<til::SExpr *>(Ctx->SelfArg);
+    }
+    if (CurrentSelfDecl)
+      return new (Arena) til::LiteralPtr(CurrentSelfDecl);
+  }
+
   // Function parameters require substitution and/or renaming.
   if (const auto *PV = dyn_cast<ParmVarDecl>(VD)) {
     unsigned I = PV->getFunctionScopeIndex();
@@ -502,6 +521,18 @@ til::SExpr *SExprBuilder::translateDeclRefExpr(const DeclRefExpr *DRE,
 
   if (const auto *VarD = dyn_cast<VarDecl>(VD))
     return translateVariable(VarD, Ctx);
+
+  // Objective-C ivars inherit from FieldDecl, so handle them before FieldDecl
+  // (whose getParent() assumes a RecordDecl).
+  if (const auto *IVD = dyn_cast<ObjCIvarDecl>(VD);
+      IVD && Ctx && Ctx->SelfArg) {
+    bool Found;
+    til::SExpr *BE =
+        translateObjCIvarOwner(IVD->getContainingInterface(), Ctx, Found);
+    til::Project *P = translateProject(BE, IVD->getCanonicalDecl());
+    P->setQualified(!Found);
+    return P;
+  }
 
   // A member named through anonymous structs/unions is an IndirectFieldDecl;
   // name it by its field.
@@ -598,6 +629,59 @@ til::SExpr *SExprBuilder::translateFieldOwner(const RecordDecl *Owner,
   return translate(SelfArg, Ctx->Prev);
 }
 
+/// Translate the Objective-C object owning \p Owner's ivar named in an
+/// attribute without an explicit base. Mirrors translateFieldOwner, walking
+/// outward from subobject accesses (structs, arrays, `*`, `&`) to the nearest
+/// object whose interface is \p Owner or a subclass of it, stopping at pointer
+/// members.
+til::SExpr *SExprBuilder::translateObjCIvarOwner(const ObjCInterfaceDecl *Owner,
+                                                 CallingContext *Ctx,
+                                                 bool &Found) {
+  Found = true;
+  const auto *SelfArg = dyn_cast_if_present<const Expr *>(Ctx->SelfArg);
+  if (!SelfArg)
+    return cast<til::SExpr *>(Ctx->SelfArg);
+  Found = false;
+  for (const Expr *E = SelfArg;;) {
+    const Expr *Inner = E->IgnoreParenImpCasts();
+    QualType T = Inner->getType();
+    const ObjCInterfaceDecl *ID = nullptr;
+    if (const auto *OPT = T->getAs<ObjCObjectPointerType>())
+      ID = OPT->getInterfaceDecl();
+    else if (const auto *OT = T->getAs<ObjCObjectType>())
+      ID = OT->getInterface();
+    if (ID) {
+      for (const ObjCInterfaceDecl *Cur = ID; Cur; Cur = Cur->getSuperClass()) {
+        if (declaresSameEntity(Cur, Owner)) {
+          SelfArg = E;
+          Found = true;
+          break;
+        }
+      }
+      if (Found)
+        break;
+    }
+    const auto *UO = dyn_cast<UnaryOperator>(Inner);
+    if (T->isAnyPointerType()) {
+      // Only the address of an object leads back to it.
+      if (!UO || UO->getOpcode() != UO_AddrOf)
+        break;
+      E = UO->getSubExpr();
+    } else if (const auto *IVRE = dyn_cast<ObjCIvarRefExpr>(Inner)) {
+      E = IVRE->getBase();
+    } else if (const auto *ME = dyn_cast<MemberExpr>(Inner)) {
+      E = ME->getBase();
+    } else if (const auto *ASE = dyn_cast<ArraySubscriptExpr>(Inner)) {
+      E = ASE->getBase();
+    } else if (UO && UO->getOpcode() == UO_Deref) {
+      E = UO->getSubExpr();
+    } else {
+      break;
+    }
+  }
+  return translate(SelfArg, Ctx->Prev);
+}
+
 til::Project *SExprBuilder::translateProject(til::SExpr *BE,
                                              const ValueDecl *D) {
   til::SExpr *E = new (Arena) til::SApply(BE);
@@ -665,8 +749,8 @@ til::SExpr *SExprBuilder::translateCallExpr(const CallExpr *CE,
         LRCallCtx.AttrDecl = D;
         LRCallCtx.SelfArg = SelfE;
         if (!SelfE)
-          if (const MemberExpr *ME = getFunPtrFieldCallee(CE, D))
-            LRCallCtx.SelfArg = ME->getBase();
+          if (const Expr *Base = getFunPtrFieldBase(CE, D))
+            LRCallCtx.SelfArg = Base;
         LRCallCtx.NumArgs = CE->getNumArgs();
         LRCallCtx.FunArgs = CE->getArgs();
         return const_cast<til::SExpr *>(

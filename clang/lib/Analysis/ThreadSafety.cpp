@@ -19,8 +19,10 @@
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclCXX.h"
 #include "clang/AST/DeclGroup.h"
+#include "clang/AST/DeclObjC.h"
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprCXX.h"
+#include "clang/AST/ExprObjC.h"
 #include "clang/AST/OperationKinds.h"
 #include "clang/AST/Stmt.h"
 #include "clang/AST/StmtVisitor.h"
@@ -1238,7 +1240,8 @@ class ThreadSafetyAnalyzer {
   threadSafety::SExprBuilder SxBuilder;
 
   ThreadSafetyHandler &Handler;
-  const FunctionDecl *CurrentFunction;
+  const FunctionDecl *CurrentFunction = nullptr;
+  const ObjCMethodDecl *CurrentMethod = nullptr;
   LocalVariableMap LocalVarMap;
   // Maps constructed objects to `this` placeholder prior to initialization.
   llvm::SmallDenseMap<const Expr *, til::LiteralPtr *> ConstructedObjects;
@@ -1438,7 +1441,8 @@ void BeforeSet::checkBeforeAfter(const ValueDecl* StartVd,
     Info->Visited = 0;
 }
 
-/// Gets the value decl pointer from DeclRefExprs or MemberExprs.
+/// Gets the value decl pointer from DeclRefExprs, MemberExprs, or
+/// ObjCIvarRefExprs.
 static const ValueDecl *getValueDecl(const Expr *Exp) {
   if (const auto *CE = dyn_cast<ImplicitCastExpr>(Exp))
     return getValueDecl(CE->getSubExpr());
@@ -1448,6 +1452,9 @@ static const ValueDecl *getValueDecl(const Expr *Exp) {
 
   if (const auto *ME = dyn_cast<MemberExpr>(Exp))
     return ME->getMemberDecl();
+
+  if (const auto *IVRE = dyn_cast<ObjCIvarRefExpr>(Exp))
+    return IVRE->getDecl();
 
   return nullptr;
 }
@@ -1470,6 +1477,17 @@ bool ThreadSafetyAnalyzer::inCurrentScope(const CapabilityExpr &CapE) {
 
   // Members are in scope from methods of the same class.
   if (const auto *P = dyn_cast<til::Project>(SExp)) {
+    if (CurrentMethod) {
+      if (const auto *IVD = dyn_cast_or_null<ObjCIvarDecl>(P->clangDecl())) {
+        const ObjCInterfaceDecl *Owner = IVD->getContainingInterface();
+        for (const ObjCInterfaceDecl *ID = CurrentMethod->getClassInterface();
+             ID; ID = ID->getSuperClass()) {
+          if (declaresSameEntity(Owner, ID))
+            return true;
+        }
+        return false;
+      }
+    }
     if (!isa_and_nonnull<CXXMethodDecl>(CurrentFunction))
       return false;
     const ValueDecl *VD = P->clangDecl();
@@ -2107,6 +2125,13 @@ void ThreadSafetyAnalyzer::checkAccess(const FactSet &FSet, const Expr *Exp,
       checkAccess(FSet, ME->getBase(), AK, POK);
   }
 
+  if (const auto *IVRE = dyn_cast<ObjCIvarRefExpr>(Exp)) {
+    if (IVRE->isArrow())
+      checkPtAccess(FSet, IVRE->getBase(), AK, POK);
+    else
+      checkAccess(FSet, IVRE->getBase(), AK, POK);
+  }
+
   const ValueDecl *D = getValueDecl(Exp);
   if (!D || !D->hasAttrs())
     return;
@@ -2534,7 +2559,7 @@ void BuildLockset::examineArguments(const FunctionDecl *FD,
     QualType Qt = (*Param)->getType();
     if (Qt->isReferenceType())
       checkAccess(*Arg, AK_Read, POK_PassByRef);
-    else if (Qt->isPointerType())
+    else if (Qt->isAnyPointerType())
       checkPtAccess(*Arg, AK_Read, POK_PassPointer);
   }
 }
@@ -2673,7 +2698,8 @@ void BuildLockset::VisitMaterializeTemporaryExpr(
 }
 
 void BuildLockset::VisitReturnStmt(const ReturnStmt *S) {
-  if (Analyzer->CurrentFunction == nullptr)
+  if (Analyzer->CurrentFunction == nullptr &&
+      Analyzer->CurrentMethod == nullptr)
     return;
   const Expr *RetVal = S->getRetValue();
   if (!RetVal)
@@ -2682,13 +2708,15 @@ void BuildLockset::VisitReturnStmt(const ReturnStmt *S) {
   // If returning by reference or pointer, check that the function requires the
   // appropriate capabilities.
   const QualType ReturnType =
-      Analyzer->CurrentFunction->getReturnType().getCanonicalType();
+      (Analyzer->CurrentFunction ? Analyzer->CurrentFunction->getReturnType()
+                                 : Analyzer->CurrentMethod->getReturnType())
+          .getCanonicalType();
   if (ReturnType->isLValueReferenceType()) {
     Analyzer->checkAccess(
         FunctionExitFSet, RetVal,
         ReturnType->getPointeeType().isConstQualified() ? AK_Read : AK_Written,
         POK_ReturnByRef);
-  } else if (ReturnType->isPointerType()) {
+  } else if (ReturnType->isAnyPointerType()) {
     Analyzer->checkPtAccess(
         FunctionExitFSet, RetVal,
         ReturnType->getPointeeType().isConstQualified() ? AK_Read : AK_Written,
@@ -2860,6 +2888,9 @@ void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
   CFG *CFGraph = walker.getGraph();
   const NamedDecl *D = walker.getDecl();
   CurrentFunction = dyn_cast<FunctionDecl>(D);
+  CurrentMethod = dyn_cast<ObjCMethodDecl>(D);
+  SxBuilder.setCurrentSelfDecl(CurrentMethod ? CurrentMethod->getSelfDecl()
+                                             : nullptr);
 
   if (D->hasAttr<NoThreadSafetyAnalysisAttr>())
     return;
@@ -2872,6 +2903,11 @@ void ThreadSafetyAnalyzer::runAnalysis(AnalysisDeclContext &AC) {
     return;  // Don't check inside constructors.
   if (isa<CXXDestructorDecl>(D))
     return;  // Don't check inside destructors.
+  if (CurrentMethod) {
+    ObjCMethodFamily MF = CurrentMethod->getMethodFamily();
+    if (MF == OMF_init || MF == OMF_dealloc || MF == OMF_finalize)
+      return; // Don't check inside init/dealloc/finalize methods.
+  }
 
   Handler.enterFunction(CurrentFunction);
 
