@@ -1,0 +1,9 @@
+## An image specification is one argument, including all its comma-separated keys.
+# RUN: llvm-offload-binary -o=%t -image file=%s,arch=gfx942,triple=amdgcn-amd-amdhsa
+# RUN: llvm-offload-binary %t --image=file=%t.out,arch=gfx942
+# RUN: diff %s %t.out
+
+# RUN: not llvm-offload-binary %t %t 2>&1 | FileCheck %s --check-prefix=INPUT
+# INPUT: error: expected at most one input file
+# RUN: not llvm-offload-binary -o %t --compression-format=invalid 2>&1 | FileCheck %s --check-prefix=FORMAT
+# FORMAT: error: invalid value 'invalid' in '--compression-format=invalid'
