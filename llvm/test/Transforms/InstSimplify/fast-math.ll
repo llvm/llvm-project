@@ -346,6 +346,35 @@ define float @fold_fadd_cannot_be_neg0_canonicalize_nsz_src_x_0(float %a, float 
   ret float %add
 }
 
+define double @fold_fadd_cannot_be_neg0_fpext_nsz_src_x_0(i32 %i) {
+; CHECK-LABEL: @fold_fadd_cannot_be_neg0_fpext_nsz_src_x_0(
+; CHECK-NEXT:    [[NONZERO:%.*]] = or i32 [[I:%.*]], 1
+; CHECK-NEXT:    [[FP:%.*]] = uitofp i32 [[NONZERO]] to float
+; CHECK-NEXT:    [[EXT:%.*]] = fpext nsz float [[FP]] to double
+; CHECK-NEXT:    ret double [[EXT]]
+;
+  %nonzero = or i32 %i, 1
+  %fp = uitofp i32 %nonzero to float
+  %ext = fpext nsz float %fp to double
+  %add = fadd double %ext, 0.0
+  ret double %add
+}
+
+define float @fold_fadd_cannot_be_neg0_fptrunc_nsz_src_x_0(i32 %i) {
+; CHECK-LABEL: @fold_fadd_cannot_be_neg0_fptrunc_nsz_src_x_0(
+; CHECK-NEXT:    [[NONZERO:%.*]] = or i32 [[I:%.*]], 1
+; CHECK-NEXT:    [[FP:%.*]] = uitofp i32 [[NONZERO]] to double
+; CHECK-NEXT:    [[TRUNC:%.*]] = fptrunc nsz double [[FP]] to float
+; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[TRUNC]], 0.000000e+00
+; CHECK-NEXT:    ret float [[ADD]]
+;
+  %nonzero = or i32 %i, 1
+  %fp = uitofp i32 %nonzero to double
+  %trunc = fptrunc nsz double %fp to float
+  %add = fadd float %trunc, 0.0
+  ret float %add
+}
+
 ; fdiv nsz nnan 0, X ==> 0
 ; 0 / X -> 0
 
