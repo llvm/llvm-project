@@ -28,6 +28,9 @@ add_header_library(
     clock_conversion.h
   DEPENDS
     .clock_gettime
+    libc.src.__support.CPP.optional
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
     libc.src.__support.time.units
 )
 
@@ -45,9 +48,12 @@ add_header_library(
   HDRS
     abs_timeout.h
   DEPENDS
+    libc.hdr.time_macros
     libc.hdr.types.struct_timespec
-    libc.src.__support.time.units
     libc.src.__support.CPP.expected
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.time.units
 )
 
 add_header_library(
@@ -55,7 +61,10 @@ add_header_library(
   HDRS
     monotonicity.h
   DEPENDS
-    .clock_conversion
     .abs_timeout
+    .clock_conversion
     libc.hdr.time_macros
+    libc.src.__support.libc_assert
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
 )

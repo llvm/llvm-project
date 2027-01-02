@@ -12,6 +12,7 @@
 #include "hdr/time_macros.h"
 #include "hdr/types/struct_timespec.h"
 #include "src/__support/CPP/expected.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/time/units.h"
 
@@ -28,8 +29,8 @@ class AbsTimeout {
 
 public:
   enum class Error { Invalid, BeforeEpoch };
-  LIBC_INLINE const timespec &get_timespec() const { return timeout; }
-  LIBC_INLINE bool is_realtime() const { return realtime_flag; }
+  LIBC_INLINE constexpr const timespec &get_timespec() const { return timeout; }
+  LIBC_INLINE constexpr bool is_realtime() const { return realtime_flag; }
   LIBC_INLINE static constexpr cpp::expected<AbsTimeout, Error>
   from_timespec(timespec ts, bool realtime) {
     using namespace time_units;
@@ -42,6 +43,36 @@ public:
       return cpp::unexpected(Error::BeforeEpoch);
 
     return AbsTimeout{ts, realtime};
+  }
+  LIBC_INLINE static constexpr cpp::expected<AbsTimeout, Error>
+  from_realtime(timespec ts) {
+    return from_timespec(ts, /*realtime=*/true);
+  }
+  LIBC_INLINE static constexpr cpp::expected<AbsTimeout, Error>
+  from_monotonic(timespec ts) {
+    return from_timespec(ts, /*realtime=*/false);
+  }
+};
+
+class MonotonicTimeout;
+LIBC_INLINE MonotonicTimeout to_monotonic_timeout(AbsTimeout timeout);
+
+// Strongly-typed wrapper guaranteeing an AbsTimeout has passed through
+// to_monotonic_timeout() in monotonicity.h (normalizing to CLOCK_MONOTONIC
+// when clock conversion succeeds, or keeping the original realtime clock
+// domain if clock_gettime fails). Keeping construction in monotonicity.h
+// avoids clock_conversion / vDSO dependencies in abs_timeout.h.
+class MonotonicTimeout {
+  AbsTimeout timeout;
+  LIBC_INLINE constexpr explicit MonotonicTimeout(AbsTimeout t) : timeout(t) {}
+  friend MonotonicTimeout to_monotonic_timeout(AbsTimeout timeout);
+
+public:
+  LIBC_INLINE constexpr const timespec &get_timespec() const {
+    return timeout.get_timespec();
+  }
+  LIBC_INLINE constexpr const AbsTimeout &as_abs_timeout() const {
+    return timeout;
   }
 };
 } // namespace internal
