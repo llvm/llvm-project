@@ -2185,15 +2185,28 @@ static bool canConvertValue(const DataLayout &DL, Type *OldTy, Type *NewTy,
   return true;
 }
 
+struct VectorPromotionAccessInfo {
+  bool HasIncompatibleLoad = false;
+  bool HasIncompatibleStore = false;
+  bool HasMemTransferIn = false;
+  bool HasMemTransferOut = false;
+
+  bool isPoisonSafe() const {
+    return !(HasIncompatibleLoad && HasIncompatibleStore) &&
+           !(HasIncompatibleLoad && HasMemTransferIn) &&
+           !(HasIncompatibleStore && HasMemTransferOut);
+  }
+};
+
 /// Test whether the given slice use can be promoted to a vector.
 ///
 /// This function is called to test each entry in a partition which is slated
 /// for a single slice.
-static bool isVectorPromotionViableForSlice(Partition &P, const Slice &S,
-                                            VectorType *Ty,
-                                            uint64_t ElementBits,
-                                            const DataLayout &DL,
-                                            unsigned VScale) {
+static bool
+isVectorPromotionViableForSlice(Partition &P, const Slice &S, VectorType *Ty,
+                                uint64_t ElementBits, const DataLayout &DL,
+                                unsigned VScale,
+                                VectorPromotionAccessInfo &AccessInfo) {
   // First validate the slice offsets. Slices are byte-aligned, but elements
   // may be narrower than a byte.
   uint64_t BeginBit =
@@ -2217,6 +2230,11 @@ static bool isVectorPromotionViableForSlice(Partition &P, const Slice &S,
 
   Type *SplitIntTy =
       Type::getIntNTy(Ty->getContext(), NumElements * ElementBits);
+  auto IsIncompatibleEltWidth = [&](Type *ValTy) {
+    return DL.getTypeSizeInBits(ValTy->getScalarType()).getFixedValue() %
+               ElementBits !=
+           0;
+  };
 
   Use *U = S.getUse();
 
@@ -2233,6 +2251,13 @@ static bool isVectorPromotionViableForSlice(Partition &P, const Slice &S,
           Ty->getContext(), DL.getTypeSizeInBits(SplatDstTy).getFixedValue());
       if (!canConvertValue(DL, SplatTy, SplatDstTy, VScale))
         return false;
+    } else if (auto *MTI = dyn_cast<MemTransferInst>(MI)) {
+      if (ElementBits > 8) {
+        if (&MTI->getRawDestUse() == U)
+          AccessInfo.HasMemTransferIn = true;
+        else
+          AccessInfo.HasMemTransferOut = true;
+      }
     }
   } else if (IntrinsicInst *II = dyn_cast<IntrinsicInst>(U->getUser())) {
     if (!II->isLifetimeStartOrEnd() && !II->isDroppable())
@@ -2250,6 +2275,7 @@ static bool isVectorPromotionViableForSlice(Partition &P, const Slice &S,
     }
     if (!canConvertValue(DL, SliceTy, LTy, VScale))
       return false;
+    AccessInfo.HasIncompatibleLoad |= IsIncompatibleEltWidth(LTy);
   } else if (StoreInst *SI = dyn_cast<StoreInst>(U->getUser())) {
     if (SI->isVolatile())
       return false;
@@ -2263,6 +2289,7 @@ static bool isVectorPromotionViableForSlice(Partition &P, const Slice &S,
     }
     if (!canConvertValue(DL, STy, SliceTy, VScale))
       return false;
+    AccessInfo.HasIncompatibleStore |= IsIncompatibleEltWidth(STy);
   } else {
     return false;
   }
@@ -2279,7 +2306,8 @@ checkVectorTypesForPromotion(Partition &P, const DataLayout &DL,
                              SmallVectorImpl<VectorType *> &CandidateTys,
                              bool HaveCommonEltTy, Type *CommonEltTy,
                              bool HaveVecPtrTy, bool HaveCommonVecPtrTy,
-                             VectorType *CommonVecPtrTy, unsigned VScale) {
+                             VectorType *CommonVecPtrTy, unsigned VScale,
+                             bool *RejectedForPoisonSafety = nullptr) {
   // If we didn't find a vector type, nothing to do here.
   if (CandidateTys.empty())
     return nullptr;
@@ -2364,14 +2392,25 @@ checkVectorTypesForPromotion(Partition &P, const DataLayout &DL,
     if (ElementBits > 8 && ElementBits % 8)
       return false;
 
+    VectorPromotionAccessInfo AccessInfo;
     for (const Slice &S : P)
-      if (!isVectorPromotionViableForSlice(P, S, VTy, ElementBits, DL, VScale))
+      if (!isVectorPromotionViableForSlice(P, S, VTy, ElementBits, DL, VScale,
+                                           AccessInfo))
         return false;
 
     for (const Slice *S : P.splitSliceTails())
-      if (!isVectorPromotionViableForSlice(P, *S, VTy, ElementBits, DL, VScale))
+      if (!isVectorPromotionViableForSlice(P, *S, VTy, ElementBits, DL, VScale,
+                                           AccessInfo))
         return false;
 
+    // Avoid round-tripping narrower or non-multiple element types through a
+    // wider/incompatible vector element type, as bitcasting merges adjacent
+    // elements and smears per-lane poison across lanes.
+    if (!AccessInfo.isPoisonSafe()) {
+      if (RejectedForPoisonSafety)
+        *RejectedForPoisonSafety = true;
+      return false;
+    }
     return true;
   });
   return VTy != CandidateTys.end() ? *VTy : nullptr;
@@ -2382,12 +2421,16 @@ static VectorType *createAndCheckVectorTypesForPromotion(
     function_ref<void(Type *)> CheckCandidateType, Partition &P,
     const DataLayout &DL, SmallVectorImpl<VectorType *> &CandidateTys,
     bool &HaveCommonEltTy, Type *&CommonEltTy, bool &HaveVecPtrTy,
-    bool &HaveCommonVecPtrTy, VectorType *&CommonVecPtrTy, unsigned VScale) {
+    bool &HaveCommonVecPtrTy, VectorType *&CommonVecPtrTy, unsigned VScale,
+    bool DeriveSubVectorCands = false,
+    bool *RejectedForPoisonSafety = nullptr) {
   [[maybe_unused]] VectorType *OriginalElt =
       CandidateTysCopy.size() ? CandidateTysCopy[0] : nullptr;
   // Consider additional vector types where the element type size is a
   // multiple of load/store element size.
   for (Type *Ty : OtherTys) {
+    if (DeriveSubVectorCands && isa<VectorType>(Ty))
+      Ty = cast<VectorType>(Ty)->getElementType();
     if (!VectorType::isValidElementType(Ty))
       continue;
     unsigned TypeSize = DL.getTypeSizeInBits(Ty).getFixedValue();
@@ -2409,7 +2452,7 @@ static VectorType *createAndCheckVectorTypesForPromotion(
 
   return checkVectorTypesForPromotion(
       P, DL, CandidateTys, HaveCommonEltTy, CommonEltTy, HaveVecPtrTy,
-      HaveCommonVecPtrTy, CommonVecPtrTy, VScale);
+      HaveCommonVecPtrTy, CommonVecPtrTy, VScale, RejectedForPoisonSafety);
 }
 
 /// Test whether the given alloca partitioning and range of slices can be
@@ -2486,17 +2529,37 @@ static VectorType *isVectorPromotionViable(Partition &P, const DataLayout &DL,
   }
 
   SmallVector<VectorType *, 4> CandidateTysCopy = CandidateTys;
+  bool RejectedForPoisonSafety = false;
   if (auto *VTy = createAndCheckVectorTypesForPromotion(
           LoadStoreTys, CandidateTysCopy, CheckCandidateType, P, DL,
           CandidateTys, HaveCommonEltTy, CommonEltTy, HaveVecPtrTy,
-          HaveCommonVecPtrTy, CommonVecPtrTy, VScale))
+          HaveCommonVecPtrTy, CommonVecPtrTy, VScale,
+          /*DeriveSubVectorCands=*/false, &RejectedForPoisonSafety))
     return VTy;
 
   CandidateTys.clear();
+  if (auto *VTy = createAndCheckVectorTypesForPromotion(
+          DeferredTys, CandidateTysCopy, CheckCandidateType, P, DL,
+          CandidateTys, HaveCommonEltTy, CommonEltTy, HaveVecPtrTy,
+          HaveCommonVecPtrTy, CommonVecPtrTy, VScale,
+          /*DeriveSubVectorCands=*/false, &RejectedForPoisonSafety))
+    return VTy;
+
+  if (!RejectedForPoisonSafety)
+    return nullptr;
+
+  CandidateTys.clear();
+  CommonEltTy = nullptr;
+  CommonVecPtrTy = nullptr;
+  HaveVecPtrTy = false;
+  HaveCommonEltTy = true;
+  HaveCommonVecPtrTy = true;
+  for (VectorType *VTy : CandidateTysCopy)
+    CheckCandidateType(VTy);
   return createAndCheckVectorTypesForPromotion(
-      DeferredTys, CandidateTysCopy, CheckCandidateType, P, DL, CandidateTys,
+      LoadStoreTys, CandidateTysCopy, CheckCandidateType, P, DL, CandidateTys,
       HaveCommonEltTy, CommonEltTy, HaveVecPtrTy, HaveCommonVecPtrTy,
-      CommonVecPtrTy, VScale);
+      CommonVecPtrTy, VScale, /*DeriveSubVectorCands=*/true);
 }
 
 /// Test whether a slice of an alloca is valid for integer widening.
