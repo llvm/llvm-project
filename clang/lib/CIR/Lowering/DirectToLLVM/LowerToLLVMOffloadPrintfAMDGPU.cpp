@@ -152,11 +152,26 @@ bool getConstantStringInfo(mlir::Value ptr, mlir::ModuleOp mod,
     }
   }
 
-  auto getGlobal = ptr.getDefiningOp<cir::GetGlobalOp>();
-  if (!getGlobal)
+  mlir::FlatSymbolRefAttr symbolRef;
+  if (auto getGlobal = ptr.getDefiningOp<cir::GetGlobalOp>()) {
+    symbolRef = getGlobal.getNameAttr();
+  } else if (auto constant = ptr.getDefiningOp<cir::ConstantOp>()) {
+    auto view = constant.getValueAttr<cir::GlobalViewAttr>();
+    if (!view || !mlir::isa<cir::PointerType>(view.getType()))
+      return false;
+    symbolRef = view.getSymbol();
+    // Only byte arrays pass below, so the index is a byte offset.
+    mlir::ArrayAttr indices = view.getIndices();
+    if (indices && !indices.empty()) {
+      int64_t index =
+          mlir::cast<mlir::IntegerAttr>(indices[0]).getValue().getSExtValue();
+      if (indices.size() > 1 || llvm::AddOverflow(offset, index, offset))
+        return false;
+    }
+  }
+  if (!symbolRef)
     return false;
-  mlir::Operation *symbol =
-      symbolTables.lookupSymbolIn(mod, getGlobal.getNameAttr());
+  mlir::Operation *symbol = symbolTables.lookupSymbolIn(mod, symbolRef);
   auto global = mlir::dyn_cast_if_present<cir::GlobalOp>(symbol);
   if (!global)
     return false;
