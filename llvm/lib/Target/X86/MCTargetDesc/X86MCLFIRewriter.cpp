@@ -587,7 +587,8 @@ void X86::X86MCLFIRewriter::sandboxMemOperand(MCInst &Inst, int MemIdx) const {
   // An absolute address has no register to truncate, so make it relative to
   // the sandbox base instead.
   if (!Base.getReg() && !Index.getReg()) {
-    Base.setReg(LFIBaseReg);
+    Segment.setReg(LFIBaseSeg);
+    Index.setReg(X86::EIZ);
     return;
   }
 

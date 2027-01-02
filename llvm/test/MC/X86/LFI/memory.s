@@ -33,6 +33,9 @@ movb (%rax), %dil
 movb (%rax), %ah
 // CHECK: movb %gs:(%eax), %ah
 
+movb 4096, %ah
+// CHECK: movb %gs:4096(,%eiz), %ah
+
 addq $1, (%rax)
 // CHECK: addq $1, %gs:(%eax)
 
@@ -78,7 +81,10 @@ movq (%r14,%rax), %rcx
 // CHECK: movq %gs:(%r14d,%eax), %rcx
 
 movq 4096, %rax
-// CHECK: movq 4096(%r14), %rax
+// CHECK: movq %gs:4096(,%eiz), %rax
+
+movq -1, %rax
+// CHECK: movq %gs:-1(,%eiz), %rax
 
 vextractf64x2 $1, %zmm0, (%rax)
 // CHECK: vextractf64x2 $1, %zmm0, %gs:(%eax)
@@ -93,7 +99,7 @@ movq (%rax,%riz,1), %rbx
 // CHECK: movq %gs:(%eax), %rbx
 
 movq (,%riz,1), %rbx
-// CHECK: movq (%r14), %rbx
+// CHECK: movq %gs:(,%eiz), %rbx
 
 movq 8(%rsp,%riz,8), %rbx
 // CHECK: movq 8(%rsp), %rbx
