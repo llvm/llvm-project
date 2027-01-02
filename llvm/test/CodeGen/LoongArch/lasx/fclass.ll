@@ -283,6 +283,40 @@ entry:
   ret void
 }
 
+;; Split, with zeros and subnormals told apart by 8 >> (mag != 0)
+
+define void @xvfclass_v16i32_zext_ne(ptr %dst, ptr %pa) {
+; CHECK-LABEL: xvfclass_v16i32_zext_ne:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    xvld $xr0, $a1, 32
+; CHECK-NEXT:    xvld $xr1, $a1, 0
+; CHECK-NEXT:    xvfclass.s $xr0, $xr0
+; CHECK-NEXT:    xvfclass.s $xr1, $xr1
+; CHECK-NEXT:    xvst $xr1, $a0, 0
+; CHECK-NEXT:    xvst $xr0, $a0, 32
+; CHECK-NEXT:    ret
+entry:
+  %bits = load <16 x i32>, ptr %pa
+  %mag = and <16 x i32> %bits, splat (i32 2147483647)
+  %isnan = icmp ugt <16 x i32> %mag, splat (i32 2139095040)
+  %quiet = and <16 x i32> %bits, splat (i32 4194304)
+  %issnan = icmp eq <16 x i32> %quiet, zeroinitializer
+  %nan = select <16 x i1> %issnan, <16 x i32> splat (i32 1), <16 x i32> splat (i32 2)
+  %nonzero = icmp ne <16 x i32> %mag, zeroinitializer
+  %ext = zext <16 x i1> %nonzero to <16 x i32>
+  %c0 = lshr exact <16 x i32> splat (i32 8), %ext
+  %issub = icmp ult <16 x i32> %mag, splat (i32 8388608)
+  %c1 = select <16 x i1> %issub, <16 x i32> %c0, <16 x i32> splat (i32 2)
+  %isinf = icmp eq <16 x i32> %mag, splat (i32 2139095040)
+  %c2 = select <16 x i1> %isinf, <16 x i32> splat (i32 1), <16 x i32> %c1
+  %ispos = icmp sgt <16 x i32> %bits, splat (i32 -1)
+  %sh = select <16 x i1> %ispos, <16 x i32> splat (i32 6), <16 x i32> splat (i32 2)
+  %c3 = shl nuw nsw <16 x i32> %c2, %sh
+  %r = select <16 x i1> %isnan, <16 x i32> %nan, <16 x i32> %c3
+  store <16 x i32> %r, ptr %dst
+  ret void
+}
+
 ;; Negative test: signaling and quiet NaNs are swapped
 
 define void @xvfclass_s_swapped_nan(ptr %dst, ptr %pa) {
