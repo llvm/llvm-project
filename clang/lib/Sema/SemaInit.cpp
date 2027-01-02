@@ -560,12 +560,16 @@ class InitListChecker {
       CurEmbed = Embed;
       CurEmbedIndex = 0;
     }
+    const bool IsArrayElement =
+        Entity.getKind() == InitializedEntity::EK_ArrayElement;
+    // Array initializers ignore implicit casts around an EmbedExpr and can only
+    // expand it into integer or real floating elements.
+    const bool CanExpandEmbed = Entity.getType()->isIntegerType() ||
+                                Entity.getType()->isRealFloatingType();
     // Reference just one if we're initializing a single scalar.
     uint64_t ElsCount = 1;
     // Otherwise try to fill whole array with embed data.
-    if (Entity.getKind() == InitializedEntity::EK_ArrayElement &&
-        (Entity.getType()->isIntegerType() ||
-         Entity.getType()->isRealFloatingType())) {
+    if (IsArrayElement && CanExpandEmbed) {
       unsigned ArrIndex = Entity.getElementIndex();
       auto *AType =
           SemaRef.Context.getAsArrayType(Entity.getParent()->getType());
@@ -581,9 +585,19 @@ class InitListChecker {
       }
     }
 
-    Result = new (SemaRef.Context)
-        EmbedExpr(SemaRef.Context, Embed->getLocation(), Embed->getData(),
-                  CurEmbedIndex, ElsCount);
+    if (IsArrayElement && !CanExpandEmbed) {
+      // Use a literal for other types (e.g. _Complex) so that the implicit cast
+      // to the element type is not ignored.
+      QualType Ty = Embed->getType();
+      uint64_t Byte = Embed->getDataStringLiteral()->getCodeUnit(CurEmbedIndex);
+      Result = IntegerLiteral::Create(
+          SemaRef.Context, llvm::APInt(SemaRef.Context.getTypeSize(Ty), Byte),
+          Ty, Embed->getLocation());
+    } else {
+      Result = new (SemaRef.Context)
+          EmbedExpr(SemaRef.Context, Embed->getLocation(), Embed->getData(),
+                    CurEmbedIndex, ElsCount);
+    }
     CurEmbedIndex += ElsCount;
     if (CurEmbedIndex >= Embed->getDataElementCount()) {
       CurEmbed = nullptr;

@@ -1410,6 +1410,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed list-initialization from `#embed` passing only the first embedded
   element to a constructor, reference, scalar or `auto` deduction. (#GH222796)
 
+- Fixed an assertion failure when `#embed` was used to initialize an array of
+  `_Complex` elements. (#GH255266)
+
 - Fixed a bug where top-level CV qualifiers (such as ``const``) were dropped from pointers modified by Microsoft pointer attributes (like ``__ptr32`` and ``__ptr64``) and WebAssembly's ``__funcref``.
 
 - Fixed a bug where we accepted ``__super`` being qualified by a scope specifier, causing codegen to assertion fail elsewhere. (#GH212988)
