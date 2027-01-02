@@ -172,6 +172,9 @@ void RegAnalysis::getInstUsedRegsList(const MCInst &Inst, BitVector &RegSet,
     return;
   }
   if (GetClobbers) {
+    // The callee's summary does not include the call instruction itself.
+    // For example, calling a leaf function still overwrites the link register.
+    BC.MIB->getClobberedRegs(Inst, RegSet);
     auto BV = RegsKilledMap.find(Function);
     if (BV != RegsKilledMap.end()) {
       RegSet |= BV->second;
