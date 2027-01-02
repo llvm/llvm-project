@@ -2066,63 +2066,52 @@ define <32 x i8> @splatconstant_rotate_mask_v32i8(<32 x i8> %a) nounwind "min-le
 define <8 x i64> @udiv_v8i64_prefer256(<8 x i64> %x, <8 x i64> %y) nounwind "min-legal-vector-width"="0" {
 ; CHECK-LABEL: udiv_v8i64_prefer256:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vextracti128 $1, %ymm0, %xmm4
-; CHECK-NEXT:    vpextrq $1, %xmm4, %rax
-; CHECK-NEXT:    vextracti128 $1, %ymm2, %xmm5
-; CHECK-NEXT:    vpextrq $1, %xmm5, %rcx
-; CHECK-NEXT:    xorl %edx, %edx
-; CHECK-NEXT:    divq %rcx
-; CHECK-NEXT:    movq %rax, %rcx
-; CHECK-NEXT:    vmovq %xmm4, %rax
-; CHECK-NEXT:    vmovq %xmm5, %rsi
-; CHECK-NEXT:    xorl %edx, %edx
-; CHECK-NEXT:    divq %rsi
-; CHECK-NEXT:    movq %rax, %rsi
-; CHECK-NEXT:    vpextrq $1, %xmm0, %rax
-; CHECK-NEXT:    vpextrq $1, %xmm2, %rdi
-; CHECK-NEXT:    xorl %edx, %edx
-; CHECK-NEXT:    divq %rdi
-; CHECK-NEXT:    movq %rax, %rdi
-; CHECK-NEXT:    vmovq %xmm0, %rax
-; CHECK-NEXT:    vmovq %xmm2, %r8
-; CHECK-NEXT:    xorl %edx, %edx
-; CHECK-NEXT:    divq %r8
-; CHECK-NEXT:    movq %rax, %r8
-; CHECK-NEXT:    vmovq %rcx, %xmm0
-; CHECK-NEXT:    vextracti128 $1, %ymm1, %xmm2
-; CHECK-NEXT:    vpextrq $1, %xmm2, %rax
-; CHECK-NEXT:    vextracti128 $1, %ymm3, %xmm4
-; CHECK-NEXT:    vpextrq $1, %xmm4, %rcx
-; CHECK-NEXT:    xorl %edx, %edx
-; CHECK-NEXT:    divq %rcx
-; CHECK-NEXT:    movq %rax, %rcx
-; CHECK-NEXT:    vmovq %rsi, %xmm5
-; CHECK-NEXT:    vmovq %xmm2, %rax
-; CHECK-NEXT:    vmovq %xmm4, %rsi
-; CHECK-NEXT:    xorl %edx, %edx
-; CHECK-NEXT:    divq %rsi
-; CHECK-NEXT:    movq %rax, %rsi
-; CHECK-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm5[0],xmm0[0]
-; CHECK-NEXT:    vmovq %rdi, %xmm2
-; CHECK-NEXT:    vmovq %r8, %xmm4
-; CHECK-NEXT:    vpunpcklqdq {{.*#+}} xmm2 = xmm4[0],xmm2[0]
-; CHECK-NEXT:    vpextrq $1, %xmm1, %rax
-; CHECK-NEXT:    vinserti128 $1, %xmm0, %ymm2, %ymm0
-; CHECK-NEXT:    vpextrq $1, %xmm3, %rdi
-; CHECK-NEXT:    xorl %edx, %edx
-; CHECK-NEXT:    divq %rdi
-; CHECK-NEXT:    movq %rax, %rdi
-; CHECK-NEXT:    vmovq %rcx, %xmm2
-; CHECK-NEXT:    vmovq %xmm1, %rax
-; CHECK-NEXT:    vmovq %xmm3, %rcx
-; CHECK-NEXT:    xorl %edx, %edx
-; CHECK-NEXT:    divq %rcx
-; CHECK-NEXT:    vmovq %rsi, %xmm1
-; CHECK-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm1[0],xmm2[0]
-; CHECK-NEXT:    vmovq %rdi, %xmm2
-; CHECK-NEXT:    vmovq %rax, %xmm3
-; CHECK-NEXT:    vpunpcklqdq {{.*#+}} xmm2 = xmm3[0],xmm2[0]
-; CHECK-NEXT:    vinserti128 $1, %xmm1, %ymm2, %ymm1
+; CHECK-NEXT:    vpbroadcastq {{.*#+}} ymm4 = [1,1,1,1]
+; CHECK-NEXT:    vpmovq2m %ymm2, %k1
+; CHECK-NEXT:    vpblendmq %ymm4, %ymm2, %ymm5 {%k1}
+; CHECK-NEXT:    vcvtuqq2pd %ymm5, %ymm6
+; CHECK-NEXT:    vbroadcastsd {{.*#+}} ymm7 = [1.0E+0,1.0E+0,1.0E+0,1.0E+0]
+; CHECK-NEXT:    vdivpd %ymm6, %ymm7, %ymm6
+; CHECK-NEXT:    vpcmpnltuq %ymm2, %ymm0, %k2
+; CHECK-NEXT:    vmovdqa64 %ymm4, %ymm2 {%k2} {z}
+; CHECK-NEXT:    vmovdqa64 %ymm2, %ymm0 {%k1}
+; CHECK-NEXT:    vcvtuqq2pd %ymm0, %ymm2
+; CHECK-NEXT:    vmulpd %ymm6, %ymm2, %ymm2
+; CHECK-NEXT:    vcvttpd2uqq %ymm2, %ymm2
+; CHECK-NEXT:    vpmullq %ymm5, %ymm2, %ymm8
+; CHECK-NEXT:    vpsubq %ymm8, %ymm0, %ymm0
+; CHECK-NEXT:    vcvtqq2pd %ymm0, %ymm8
+; CHECK-NEXT:    vmulpd %ymm6, %ymm8, %ymm6
+; CHECK-NEXT:    vcvttpd2qq %ymm6, %ymm6
+; CHECK-NEXT:    vpmullq %ymm5, %ymm6, %ymm8
+; CHECK-NEXT:    vpsubq %ymm8, %ymm0, %ymm0
+; CHECK-NEXT:    vpcmpnltuq %ymm5, %ymm0, %k1
+; CHECK-NEXT:    vpsraq $63, %ymm0, %ymm0
+; CHECK-NEXT:    vporq %ymm4, %ymm0, %ymm0 {%k1}
+; CHECK-NEXT:    vpaddq %ymm6, %ymm2, %ymm2
+; CHECK-NEXT:    vpaddq %ymm0, %ymm2, %ymm0
+; CHECK-NEXT:    vpmovq2m %ymm3, %k1
+; CHECK-NEXT:    vpblendmq %ymm4, %ymm3, %ymm2 {%k1}
+; CHECK-NEXT:    vcvtuqq2pd %ymm2, %ymm5
+; CHECK-NEXT:    vdivpd %ymm5, %ymm7, %ymm5
+; CHECK-NEXT:    vpcmpnltuq %ymm3, %ymm1, %k2
+; CHECK-NEXT:    vmovdqa64 %ymm4, %ymm3 {%k2} {z}
+; CHECK-NEXT:    vmovdqa64 %ymm3, %ymm1 {%k1}
+; CHECK-NEXT:    vcvtuqq2pd %ymm1, %ymm3
+; CHECK-NEXT:    vmulpd %ymm5, %ymm3, %ymm3
+; CHECK-NEXT:    vcvttpd2uqq %ymm3, %ymm3
+; CHECK-NEXT:    vpmullq %ymm2, %ymm3, %ymm6
+; CHECK-NEXT:    vpsubq %ymm6, %ymm1, %ymm1
+; CHECK-NEXT:    vcvtqq2pd %ymm1, %ymm6
+; CHECK-NEXT:    vmulpd %ymm5, %ymm6, %ymm5
+; CHECK-NEXT:    vcvttpd2qq %ymm5, %ymm5
+; CHECK-NEXT:    vpmullq %ymm2, %ymm5, %ymm6
+; CHECK-NEXT:    vpsubq %ymm6, %ymm1, %ymm1
+; CHECK-NEXT:    vpcmpnltuq %ymm2, %ymm1, %k1
+; CHECK-NEXT:    vpsraq $63, %ymm1, %ymm1
+; CHECK-NEXT:    vporq %ymm4, %ymm1, %ymm1 {%k1}
+; CHECK-NEXT:    vpaddq %ymm5, %ymm3, %ymm2
+; CHECK-NEXT:    vpaddq %ymm1, %ymm2, %ymm1
 ; CHECK-NEXT:    retq
   %r = udiv <8 x i64> %x, %y
   ret <8 x i64> %r

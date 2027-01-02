@@ -29,6 +29,7 @@
 #include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/Analysis/VectorUtils.h"
+#include "llvm/CodeGen/ISDOpcodes.h"
 #include "llvm/CodeGen/LivePhysRegs.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
@@ -52194,6 +52195,112 @@ static SDValue combineInt64DivRemViaFPReciprocal(SDNode *N, bool IsSigned,
                        Mag);
 }
 
+// Lower vXi64 div/rem without 512-bit registers using a round-to-nearest
+// reciprocal and two refinement steps (the method Highway uses). Unlike
+// combineInt64DivRemViaFPReciprocal it needs no {rd, ru}-sae forms, so it runs
+// at the vector's own width on AVX512DQ+VL.
+static SDValue combineInt64DivRemViaFPRefine(SDNode *N, bool IsSigned,
+                                             bool IsRem, SelectionDAG &DAG,
+                                             const X86Subtarget &Subtarget,
+                                             const SDLoc &DL) {
+  EVT VT = N->getValueType(0);
+  // Only legal types: type legalization cannot split X86ISD converts below.
+  // Wider vectors arrive here as v4i64 halves once split.
+  if (VT != MVT::v2i64 && VT != MVT::v4i64)
+    return SDValue();
+  // The refinement multiplies twice on the critical path, so v2i64 only pays
+  // off where vpmullq is fast.
+  if (VT == MVT::v2i64 && Subtarget.isPMULLQSlow())
+    return SDValue();
+
+  MVT FPVT = VT == MVT::v2i64 ? MVT::v2f64 : MVT::v4f64;
+  EVT CCVT = DAG.getTargetLoweringInfo().getSetCCResultType(
+      DAG.getDataLayout(), *DAG.getContext(), VT);
+  SDValue Dividend = N->getOperand(0);
+  SDValue Divisor = N->getOperand(1);
+  SDValue Zero = DAG.getConstant(0, DL, VT);
+  SDValue One = DAG.getConstant(1, DL, VT);
+  auto Add = [&](SDValue X, SDValue Y) {
+    return DAG.getNode(ISD::ADD, DL, VT, X, Y);
+  };
+  auto Sub = [&](SDValue X, SDValue Y) {
+    return DAG.getNode(ISD::SUB, DL, VT, X, Y);
+  };
+  auto Mul = [&](SDValue X, SDValue Y) {
+    return DAG.getNode(ISD::MUL, DL, VT, X, Y);
+  };
+  auto FMul = [&](SDValue X, SDValue Y) {
+    return DAG.getNode(ISD::FMUL, DL, FPVT, X, Y);
+  };
+  auto Sel = [&](SDValue C, SDValue T, SDValue F) {
+    return DAG.getSelect(DL, VT, C, T, F);
+  };
+
+  // Signed divide
+  SDValue A = IsSigned ? DAG.getNode(ISD::ABS, DL, VT, Dividend) : Dividend;
+  SDValue B = IsSigned ? DAG.getNode(ISD::ABS, DL, VT, Divisor) : Divisor;
+
+  // Divisor >= 2^63 makes the quotient 0 or 1, hence divide (a >= b) by 1.
+  SDValue BigB = DAG.getSetCC(DL, CCVT, B, Zero, ISD::SETLT);
+  SDValue AGeB = DAG.getSetCC(DL, CCVT, A, B, ISD::SETUGE);
+  SDValue A1 = Sel(BigB, Sel(AGeB, One, Zero), A);
+  SDValue B1 = Sel(BigB, One, B);
+
+  SDValue R;
+  if (DAG.getSplatValue(Divisor)) {
+    // A uniform b needs one scalar divide. Convert the low 128 bits of the
+    // broadcast the vector code has rather than moving b from a GPR, then
+    // divide lane 0 and broadcast. Converting at 128 bits for every width keeps
+    // the sequence the same for a loop and its epilogue. It is select-free, so
+    // MachineLICM can hoist it, and needs no b >= 2^63 -> 1 substitution:
+    // those lanes divide 0 or 1 by 1, which the final correction gets right
+    // with r <= 2^-63.
+    SDValue Lo = VT == MVT::v2i64 ? B : extract128BitVector(B, 0, DAG, DL);
+    SDValue FB0 = DAG.getNode(ISD::EXTRACT_VECTOR_ELT, DL, MVT::f64,
+                              DAG.getNode(ISD::UINT_TO_FP, DL, MVT::v2f64, Lo),
+                              DAG.getVectorIdxConstant(0, DL));
+    R = DAG.getSplatBuildVector(
+        FPVT, DL,
+        DAG.getNode(ISD::FDIV, DL, MVT::f64,
+                    DAG.getConstantFP(1.0, DL, MVT::f64), FB0));
+  } else {
+    R = DAG.getNode(ISD::FDIV, DL, FPVT, DAG.getConstantFP(1.0, DL, FPVT),
+                    DAG.getNode(ISD::UINT_TO_FP, DL, FPVT, B1));
+  }
+
+  // q1 = trunc(double(a) * r). With b == 1, double (a) can round up to 2^64,
+  // which is out of range: vcvttpd2uqq then returns 2^64-1 and the steps below
+  // correct it. FP_TO_UINT would be poison there, so used the X86 node.
+  SDValue Q1 = DAG.getNode(X86ISD::CVTTP2UI, DL, VT,
+                           FMul(DAG.getNode(ISD::UINT_TO_FP, DL, FPVT, A1), R));
+  // rem1 = a - q1 * b can be negative, so the second step is signed.
+  SDValue Rem1 = Sub(A1, Mul(Q1, B1));
+  SDValue Q2 =
+      DAG.getNode(X86ISD::CVTTP2SI, DL, VT,
+                  FMul(DAG.getNode(ISD::SINT_TO_FP, DL, FPVT, Rem1), R));
+  SDValue Rem2 = Sub(Rem1, Mul(Q2, B1));
+
+  // q1 + q2 is off by at most one: rem2 < 0 means one too many, otherwise rem2
+  // >= b means one too few.
+  SDValue Over = DAG.getSetCC(DL, CCVT, Rem2, Zero, ISD::SETLT);
+  SDValue Under = DAG.getSetCC(DL, CCVT, Rem2, B1, ISD::SETUGE);
+  SDValue Mag;
+  if (IsRem) {
+    SDValue Fixed = Sel(Over, Add(Rem2, B1), Sel(Under, Sub(Rem2, B1), Rem2));
+    Mag = Sel(BigB, Sel(AGeB, Sub(A, B), A), Fixed);
+  } else {
+    SDValue Corr =
+        Sel(Over, DAG.getAllOnesConstant(DL, VT), Sel(Under, One, Zero));
+    Mag = Add(Add(Q1, Q2), Corr);
+  }
+  if (!IsSigned)
+    return Mag;
+  SDValue SignSrc =
+      IsRem ? Dividend : DAG.getNode(ISD::XOR, DL, VT, Dividend, Divisor);
+  SDValue IsNeg = DAG.getSetCC(DL, CCVT, SignSrc, Zero, ISD::SETLT);
+  return Sel(IsNeg, Sub(Zero, Mag), Mag);
+}
+
 // x86 has no vector integer divide instructions. Lower vector
 // UDIV/SDIV/UREM/SREM through float division instead of scalarizing into N
 // scalar hardware divides.
@@ -52204,7 +52311,9 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
   SDLoc DL(N);
 
   // Vector division never survives op legalization to reach later rounds.
-  if (!VT.isVector() || !Subtarget.hasSSE2())
+  // With soft-float there are no vector registers, and each FP step would
+  // become a libcall.
+  if (!VT.isVector() || !Subtarget.hasSSE2() || Subtarget.useSoftFloat())
     return SDValue();
 
   SDValue Dividend = N->getOperand(0);
@@ -52275,15 +52384,22 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
   if (IsStrict && !Subtarget.useAVX512Regs())
     return SDValue();
 
-  if (!UseExactFPDiv && (!Subtarget.hasDQI() || !Subtarget.useAVX512Regs()))
+  if (!UseExactFPDiv && !Subtarget.hasDQI())
+    return SDValue();
+
+  // Without 512-bit registers the {rd,ru}-sae chain is unavailable, so wide i64
+  // values take the round-to-nearest refinement at the vector's width.
+  bool UseRefine = !UseExactFPDiv && !Subtarget.useAVX512Regs();
+  if (UseRefine && !Subtarget.hasVLX())
     return SDValue();
 
   // Widen a non-power-of-two lane count to get a machine type, but only
   // while it still fits one divide. Two chains lose to a chain plus a scalar.
   unsigned NumElts = VT.getVectorNumElements();
-  bool Needs512 = IsStrict || !UseExactFPDiv;
-  if (Needs512 && !isPowerOf2_32(NumElts)) {
-    if (NextPowerOf2(NumElts) * FPSclVT.getSizeInBits() > 512)
+  bool NeedsWiden = IsStrict || !UseExactFPDiv;
+  if (NeedsWiden && !isPowerOf2_32(NumElts)) {
+    unsigned MaxBits = UseRefine ? 256 : 512;
+    if (NextPowerOf2(NumElts) * FPSclVT.getSizeInBits() > MaxBits)
       return SDValue();
     Dividend = DAG.WidenVector(Dividend, DL);
     EVT WideVT = Dividend.getValueType();
@@ -52298,8 +52414,10 @@ static SDValue combineIntDivRem(SDNode *N, SelectionDAG &DAG,
       UseExactFPDiv
           ? combineIntDivRemViaExactFPDiv(N, FPSclVT, IsSigned, IsRem, IsStrict,
                                           DAG, DCI, Subtarget, DL)
-          : combineInt64DivRemViaFPReciprocal(N, IsSigned, IsRem, DAG,
-                                              Subtarget, DL);
+      : UseRefine ? combineInt64DivRemViaFPRefine(N, IsSigned, IsRem, DAG,
+                                                  Subtarget, DL)
+                  : combineInt64DivRemViaFPReciprocal(N, IsSigned, IsRem, DAG,
+                                                      Subtarget, DL);
   // Narrow a widened result back to VT.
   if (Res && Res.getValueType() != VT)
     Res = DAG.getExtractSubvector(DL, VT, Res, 0);
