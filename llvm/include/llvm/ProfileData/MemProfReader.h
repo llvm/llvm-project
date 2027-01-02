@@ -178,8 +178,8 @@ private:
 
   object::SectionedAddress getModuleOffset(uint64_t VirtualAddress);
 
-  llvm::SmallVector<std::pair<uint64_t, MemInfoBlock>>
-  readMemInfoBlocks(const char *Ptr);
+  Expected<llvm::SmallVector<std::pair<uint64_t, MemInfoBlock>>>
+  readMemInfoBlocks(const char *Ptr, const char *End);
 
   // The profiled binary.
   object::OwningBinary<object::Binary> Binary;
