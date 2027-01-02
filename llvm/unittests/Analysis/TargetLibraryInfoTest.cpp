@@ -365,6 +365,8 @@ TEST_F(TargetLibraryInfoTest, ValidProto) {
       "declare x86_fp80 @logbl(x86_fp80)\n"
       "declare float @logf(float)\n"
       "declare x86_fp80 @logl(x86_fp80)\n"
+      "declare i64 @lrint(double)\n"
+      "declare i64 @lrintf(float)\n"
       "declare double @nextafter(double, double)\n"
       "declare float @nextafterf(float, float)\n"
       "declare x86_fp80 @nextafterl(x86_fp80, x86_fp80)\n"
