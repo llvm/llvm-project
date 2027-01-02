@@ -93,8 +93,8 @@ namespace llvm {
 /// registers, so that these definitions cannot be revealed as dead when
 /// rematerializations shrink the dependency's live interval. Registers that
 /// depend on unrematerializable registers whose unread values cannot be
-/// removed this way (tied definitions and PHI values) are not
-/// rematerializable.
+/// removed this way (tied definitions, PHI values, and values joined by PHI
+/// values) are not rematerializable.
 ///
 /// In its nomenclature, the rematerializer differentiates between "original
 /// registers" (registers that were present when it analyzed the function) and
