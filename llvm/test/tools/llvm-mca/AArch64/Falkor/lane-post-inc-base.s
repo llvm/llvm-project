@@ -91,7 +91,7 @@ ld4 { v4.d, v5.d, v6.d, v7.d }[1], [x0]
 # CHECK-NEXT: Index     01234
 
 # CHECK:      [0,0]     DeeER   st1	{ v0.8b }, [x0], #8
-# CHECK-NEXT: [0,1]     D==ER   st1	{ v1.b }[1], [x0]
+# CHECK-NEXT: [0,1]     D=E-R   st1	{ v1.b }[1], [x0]
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -101,8 +101,8 @@ ld4 { v4.d, v5.d, v6.d, v7.d }[1], [x0]
 
 # CHECK:            [0]    [1]    [2]    [3]
 # CHECK-NEXT: 0.     1     1.0    1.0    0.0       st1	{ v0.8b }, [x0], #8
-# CHECK-NEXT: 1.     1     3.0    0.0    0.0       st1	{ v1.b }[1], [x0]
-# CHECK-NEXT:        2     2.0    0.5    0.0       <total>
+# CHECK-NEXT: 1.     1     2.0    0.0    1.0       st1	{ v1.b }[1], [x0]
+# CHECK-NEXT:        2     1.5    0.5    0.5       <total>
 
 # CHECK:      [2] Code Region - st1-lane-d
 
@@ -110,7 +110,7 @@ ld4 { v4.d, v5.d, v6.d, v7.d }[1], [x0]
 # CHECK-NEXT: Index     01234
 
 # CHECK:      [0,0]     DeeER   st1	{ v0.8b }, [x0], #8
-# CHECK-NEXT: [0,1]     D==ER   st1	{ v1.d }[1], [x0]
+# CHECK-NEXT: [0,1]     D=E-R   st1	{ v1.d }[1], [x0]
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -120,8 +120,8 @@ ld4 { v4.d, v5.d, v6.d, v7.d }[1], [x0]
 
 # CHECK:            [0]    [1]    [2]    [3]
 # CHECK-NEXT: 0.     1     1.0    1.0    0.0       st1	{ v0.8b }, [x0], #8
-# CHECK-NEXT: 1.     1     3.0    0.0    0.0       st1	{ v1.d }[1], [x0]
-# CHECK-NEXT:        2     2.0    0.5    0.0       <total>
+# CHECK-NEXT: 1.     1     2.0    0.0    1.0       st1	{ v1.d }[1], [x0]
+# CHECK-NEXT:        2     1.5    0.5    0.5       <total>
 
 # CHECK:      [3] Code Region - st2-lane
 
@@ -129,7 +129,7 @@ ld4 { v4.d, v5.d, v6.d, v7.d }[1], [x0]
 # CHECK-NEXT: Index     01234
 
 # CHECK:      [0,0]     DeeER   st1	{ v0.8b }, [x0], #8
-# CHECK-NEXT: [0,1]     D==ER   st2	{ v2.s, v3.s }[1], [x0]
+# CHECK-NEXT: [0,1]     D=E-R   st2	{ v2.s, v3.s }[1], [x0]
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -139,8 +139,8 @@ ld4 { v4.d, v5.d, v6.d, v7.d }[1], [x0]
 
 # CHECK:            [0]    [1]    [2]    [3]
 # CHECK-NEXT: 0.     1     1.0    1.0    0.0       st1	{ v0.8b }, [x0], #8
-# CHECK-NEXT: 1.     1     3.0    0.0    0.0       st2	{ v2.s, v3.s }[1], [x0]
-# CHECK-NEXT:        2     2.0    0.5    0.0       <total>
+# CHECK-NEXT: 1.     1     2.0    0.0    1.0       st2	{ v2.s, v3.s }[1], [x0]
+# CHECK-NEXT:        2     1.5    0.5    0.5       <total>
 
 # CHECK:      [4] Code Region - st3-lane
 
@@ -148,7 +148,7 @@ ld4 { v4.d, v5.d, v6.d, v7.d }[1], [x0]
 # CHECK-NEXT: Index     01234
 
 # CHECK:      [0,0]     DeeER   st1	{ v0.8b }, [x0], #8
-# CHECK-NEXT: [0,1]     D==ER   st3	{ v3.h, v4.h, v5.h }[1], [x0]
+# CHECK-NEXT: [0,1]     D=E-R   st3	{ v3.h, v4.h, v5.h }[1], [x0]
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -158,8 +158,8 @@ ld4 { v4.d, v5.d, v6.d, v7.d }[1], [x0]
 
 # CHECK:            [0]    [1]    [2]    [3]
 # CHECK-NEXT: 0.     1     1.0    1.0    0.0       st1	{ v0.8b }, [x0], #8
-# CHECK-NEXT: 1.     1     3.0    0.0    0.0       st3	{ v3.h, v4.h, v5.h }[1], [x0]
-# CHECK-NEXT:        2     2.0    0.5    0.0       <total>
+# CHECK-NEXT: 1.     1     2.0    0.0    1.0       st3	{ v3.h, v4.h, v5.h }[1], [x0]
+# CHECK-NEXT:        2     1.5    0.5    0.5       <total>
 
 # CHECK:      [5] Code Region - st4-lane
 
@@ -167,7 +167,7 @@ ld4 { v4.d, v5.d, v6.d, v7.d }[1], [x0]
 # CHECK-NEXT: Index     01234
 
 # CHECK:      [0,0]     DeeER   st1	{ v0.8b }, [x0], #8
-# CHECK-NEXT: [0,1]     D==ER   st4	{ v4.d, v5.d, v6.d, v7.d }[1], [x0]
+# CHECK-NEXT: [0,1]     D=E-R   st4	{ v4.d, v5.d, v6.d, v7.d }[1], [x0]
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -177,8 +177,8 @@ ld4 { v4.d, v5.d, v6.d, v7.d }[1], [x0]
 
 # CHECK:            [0]    [1]    [2]    [3]
 # CHECK-NEXT: 0.     1     1.0    1.0    0.0       st1	{ v0.8b }, [x0], #8
-# CHECK-NEXT: 1.     1     3.0    0.0    0.0       st4	{ v4.d, v5.d, v6.d, v7.d }[1], [x0]
-# CHECK-NEXT:        2     2.0    0.5    0.0       <total>
+# CHECK-NEXT: 1.     1     2.0    0.0    1.0       st4	{ v4.d, v5.d, v6.d, v7.d }[1], [x0]
+# CHECK-NEXT:        2     1.5    0.5    0.5       <total>
 
 # CHECK:      [6] Code Region - ld1-whole
 
@@ -202,10 +202,10 @@ ld4 { v4.d, v5.d, v6.d, v7.d }[1], [x0]
 # CHECK:      [7] Code Region - ld1-lane
 
 # CHECK:      Timeline view:
-# CHECK-NEXT: Index     012345678
+# CHECK-NEXT: Index     01234567
 
-# CHECK:      [0,0]     DeeeER  .   ld1	{ v0.8b }, [x0], #8
-# CHECK-NEXT: [0,1]     D==eeeeER   ld1	{ v1.b }[1], [x0]
+# CHECK:      [0,0]     DeeeER .   ld1	{ v0.8b }, [x0], #8
+# CHECK-NEXT: [0,1]     D=eeeeER   ld1	{ v1.b }[1], [x0]
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -215,16 +215,16 @@ ld4 { v4.d, v5.d, v6.d, v7.d }[1], [x0]
 
 # CHECK:            [0]    [1]    [2]    [3]
 # CHECK-NEXT: 0.     1     1.0    1.0    0.0       ld1	{ v0.8b }, [x0], #8
-# CHECK-NEXT: 1.     1     3.0    0.0    0.0       ld1	{ v1.b }[1], [x0]
-# CHECK-NEXT:        2     2.0    0.5    0.0       <total>
+# CHECK-NEXT: 1.     1     2.0    0.0    0.0       ld1	{ v1.b }[1], [x0]
+# CHECK-NEXT:        2     1.5    0.5    0.0       <total>
 
 # CHECK:      [8] Code Region - ld1-lane-d
 
 # CHECK:      Timeline view:
-# CHECK-NEXT: Index     01234567
+# CHECK-NEXT: Index     0123456
 
-# CHECK:      [0,0]     DeeeER .   ld1	{ v0.8b }, [x0], #8
-# CHECK-NEXT: [0,1]     D==eeeER   ld1	{ v1.d }[1], [x0]
+# CHECK:      [0,0]     DeeeER.   ld1	{ v0.8b }, [x0], #8
+# CHECK-NEXT: [0,1]     D=eeeER   ld1	{ v1.d }[1], [x0]
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -234,16 +234,16 @@ ld4 { v4.d, v5.d, v6.d, v7.d }[1], [x0]
 
 # CHECK:            [0]    [1]    [2]    [3]
 # CHECK-NEXT: 0.     1     1.0    1.0    0.0       ld1	{ v0.8b }, [x0], #8
-# CHECK-NEXT: 1.     1     3.0    0.0    0.0       ld1	{ v1.d }[1], [x0]
-# CHECK-NEXT:        2     2.0    0.5    0.0       <total>
+# CHECK-NEXT: 1.     1     2.0    0.0    0.0       ld1	{ v1.d }[1], [x0]
+# CHECK-NEXT:        2     1.5    0.5    0.0       <total>
 
 # CHECK:      [9] Code Region - ld2-lane
 
 # CHECK:      Timeline view:
-# CHECK-NEXT: Index     012345678
+# CHECK-NEXT: Index     01234567
 
-# CHECK:      [0,0]     DeeeER  .   ld1	{ v0.8b }, [x0], #8
-# CHECK-NEXT: [0,1]     D==eeeeER   ld2	{ v2.s, v3.s }[1], [x0]
+# CHECK:      [0,0]     DeeeER .   ld1	{ v0.8b }, [x0], #8
+# CHECK-NEXT: [0,1]     D=eeeeER   ld2	{ v2.s, v3.s }[1], [x0]
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -253,35 +253,16 @@ ld4 { v4.d, v5.d, v6.d, v7.d }[1], [x0]
 
 # CHECK:            [0]    [1]    [2]    [3]
 # CHECK-NEXT: 0.     1     1.0    1.0    0.0       ld1	{ v0.8b }, [x0], #8
-# CHECK-NEXT: 1.     1     3.0    0.0    0.0       ld2	{ v2.s, v3.s }[1], [x0]
-# CHECK-NEXT:        2     2.0    0.5    0.0       <total>
+# CHECK-NEXT: 1.     1     2.0    0.0    0.0       ld2	{ v2.s, v3.s }[1], [x0]
+# CHECK-NEXT:        2     1.5    0.5    0.0       <total>
 
 # CHECK:      [10] Code Region - ld3-lane
-
-# CHECK:      Timeline view:
-# CHECK-NEXT: Index     012345678
-
-# CHECK:      [0,0]     DeeeER  .   ld1	{ v0.8b }, [x0], #8
-# CHECK-NEXT: [0,1]     D==eeeeER   ld3	{ v3.h, v4.h, v5.h }[1], [x0]
-
-# CHECK:      Average Wait times (based on the timeline view):
-# CHECK-NEXT: [0]: Executions
-# CHECK-NEXT: [1]: Average time spent waiting in a scheduler's queue
-# CHECK-NEXT: [2]: Average time spent waiting in a scheduler's queue while ready
-# CHECK-NEXT: [3]: Average time elapsed from WB until retire stage
-
-# CHECK:            [0]    [1]    [2]    [3]
-# CHECK-NEXT: 0.     1     1.0    1.0    0.0       ld1	{ v0.8b }, [x0], #8
-# CHECK-NEXT: 1.     1     3.0    0.0    0.0       ld3	{ v3.h, v4.h, v5.h }[1], [x0]
-# CHECK-NEXT:        2     2.0    0.5    0.0       <total>
-
-# CHECK:      [11] Code Region - ld4-lane
 
 # CHECK:      Timeline view:
 # CHECK-NEXT: Index     01234567
 
 # CHECK:      [0,0]     DeeeER .   ld1	{ v0.8b }, [x0], #8
-# CHECK-NEXT: [0,1]     D==eeeER   ld4	{ v4.d, v5.d, v6.d, v7.d }[1], [x0]
+# CHECK-NEXT: [0,1]     D=eeeeER   ld3	{ v3.h, v4.h, v5.h }[1], [x0]
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -291,5 +272,24 @@ ld4 { v4.d, v5.d, v6.d, v7.d }[1], [x0]
 
 # CHECK:            [0]    [1]    [2]    [3]
 # CHECK-NEXT: 0.     1     1.0    1.0    0.0       ld1	{ v0.8b }, [x0], #8
-# CHECK-NEXT: 1.     1     3.0    0.0    0.0       ld4	{ v4.d, v5.d, v6.d, v7.d }[1], [x0]
-# CHECK-NEXT:        2     2.0    0.5    0.0       <total>
+# CHECK-NEXT: 1.     1     2.0    0.0    0.0       ld3	{ v3.h, v4.h, v5.h }[1], [x0]
+# CHECK-NEXT:        2     1.5    0.5    0.0       <total>
+
+# CHECK:      [11] Code Region - ld4-lane
+
+# CHECK:      Timeline view:
+# CHECK-NEXT: Index     0123456
+
+# CHECK:      [0,0]     DeeeER.   ld1	{ v0.8b }, [x0], #8
+# CHECK-NEXT: [0,1]     D=eeeER   ld4	{ v4.d, v5.d, v6.d, v7.d }[1], [x0]
+
+# CHECK:      Average Wait times (based on the timeline view):
+# CHECK-NEXT: [0]: Executions
+# CHECK-NEXT: [1]: Average time spent waiting in a scheduler's queue
+# CHECK-NEXT: [2]: Average time spent waiting in a scheduler's queue while ready
+# CHECK-NEXT: [3]: Average time elapsed from WB until retire stage
+
+# CHECK:            [0]    [1]    [2]    [3]
+# CHECK-NEXT: 0.     1     1.0    1.0    0.0       ld1	{ v0.8b }, [x0], #8
+# CHECK-NEXT: 1.     1     2.0    0.0    0.0       ld4	{ v4.d, v5.d, v6.d, v7.d }[1], [x0]
+# CHECK-NEXT:        2     1.5    0.5    0.0       <total>
