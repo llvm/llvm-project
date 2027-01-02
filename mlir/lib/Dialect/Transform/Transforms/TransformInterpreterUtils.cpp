@@ -241,9 +241,12 @@ LogicalResult transform::detail::assembleTransformLibraryFromPaths(
                                          UnitAttr::get(context));
     // TODO: extend `mergeSymbolsInto` to support multiple `other` modules.
     for (OwningOpRef<ModuleOp> &parsedLibrary : parsedLibraries) {
+      // `mergeSymbolsInto` consumes the library, so save its location for the
+      // error message.
+      Location libraryLoc = parsedLibrary->getLoc();
       if (failed(transform::detail::mergeSymbolsInto(
               mergedParsedLibraries.get(), std::move(parsedLibrary))))
-        return parsedLibrary->emitError()
+        return emitError(libraryLoc)
                << "failed to merge symbols into shared library module";
     }
   }
