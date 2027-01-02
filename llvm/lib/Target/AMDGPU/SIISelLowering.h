@@ -232,6 +232,7 @@ private:
                                EVT MemVT,
                                DAGCombinerInfo &DCI) const;
 
+  SDValue performDSAppendConsumeCombine(MemSDNode *N, SelectionDAG &DAG) const;
   SDValue performMemSDNodeCombine(MemSDNode *N, DAGCombinerInfo &DCI) const;
 
   SDValue splitBinaryBitConstantOp(DAGCombinerInfo &DCI, const SDLoc &SL,
