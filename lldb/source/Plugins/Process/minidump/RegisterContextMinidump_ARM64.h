@@ -16,6 +16,7 @@
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/BitmaskEnum.h"
+#include "llvm/Support/Endian.h"
 
 // C includes
 // C++ includes
@@ -57,13 +58,14 @@ public:
                                                uint32_t num) override;
 
   // Reference: see breakpad/crashpad source
+  // The registers are kept in the byte order of the minidump file.
   struct Context {
-    uint64_t context_flags;
-    uint64_t x[32];
-    uint64_t pc;
-    uint32_t cpsr;
-    uint32_t fpsr;
-    uint32_t fpcr;
+    llvm::support::aligned_ulittle64_t context_flags;
+    llvm::support::aligned_ulittle64_t x[32];
+    llvm::support::aligned_ulittle64_t pc;
+    llvm::support::aligned_ulittle32_t cpsr;
+    llvm::support::aligned_ulittle32_t fpsr;
+    llvm::support::aligned_ulittle32_t fpcr;
     uint8_t v[32 * 16]; // 32 128-bit floating point registers
   };
 
