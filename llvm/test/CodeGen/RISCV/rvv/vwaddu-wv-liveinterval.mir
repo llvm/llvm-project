@@ -1,0 +1,87 @@
+# RUN: llc -mtriple=riscv64-unknown-linux-gnu -mattr=+v \
+# RUN:   -run-pass=liveintervals,two-address-instruction \
+# RUN:   -verify-machineinstrs -o - %s | FileCheck %s
+#
+# CHECK-LABEL: name: f
+# CHECK: early-clobber %{{[0-9]+}}:vrm4 = PseudoVWADDU_WV_M2 undef
+# CHECK-NOT: PseudoVWADDU_WV_M2_TIED
+---
+name:            f
+alignment:       4
+exposesReturnsTwice: false
+legalized:       false
+regBankSelected: false
+selected:        false
+failedISel:      false
+tracksRegLiveness: true
+hasWinCFI:       false
+noPhis:          true
+isSSA:           false
+noVRegs:         false
+hasFakeUses:     false
+callsEHReturn:   false
+callsUnwindInit: false
+hasEHContTarget: false
+hasEHScopes:     false
+hasEHFunclets:   false
+isOutlined:      false
+debugInstrRef:   false
+failsVerification: false
+tracksDebugUserValues: false
+registers:
+  - { id: 0, class: vr, preferred-register: '', flags: [  ] }
+  - { id: 1, class: vrm2, preferred-register: '', flags: [  ] }
+  - { id: 2, class: gpr, preferred-register: '', flags: [  ] }
+  - { id: 3, class: vrm2, preferred-register: '', flags: [  ] }
+  - { id: 4, class: vrm4, preferred-register: '', flags: [  ] }
+  - { id: 5, class: vrm4, preferred-register: '', flags: [  ] }
+  - { id: 6, class: vrm4, preferred-register: '', flags: [  ] }
+  - { id: 7, class: vrm2, preferred-register: '', flags: [  ] }
+liveins:
+  - { reg: '$v8', virtual-reg: '%0' }
+  - { reg: '$v10m2', virtual-reg: '%1' }
+  - { reg: '$x10', virtual-reg: '%2' }
+frameInfo:
+  isFrameAddressTaken: false
+  isReturnAddressTaken: false
+  hasStackMap:     false
+  hasPatchPoint:   false
+  stackSize:       0
+  offsetAdjustment: 0
+  maxAlignment:    1
+  adjustsStack:    false
+  hasCalls:        false
+  framePointerPolicy: none
+  stackProtector:  ''
+  functionContext: ''
+  maxCallFrameSize: 0
+  cvBytesOfCalleeSavedRegisters: 0
+  hasOpaqueSPAdjustment: false
+  hasVAStart:      false
+  hasMustTailInVarArgFunc: false
+  hasTailCall:     false
+  isCalleeSavedInfoValid: false
+  localFrameSize:  0
+fixedStack:      []
+stack:           []
+entry_values:    []
+callSites:       []
+debugValueSubstitutions: []
+constants:       []
+machineFunctionInfo:
+  varArgsFrameIndex: 0
+  varArgsSaveSize: 0
+body:             |
+  bb.0:
+    liveins: $v8, $v10m2, $x10
+  
+    %2:gpr = COPY $x10
+    %1:vrm2 = COPY $v10m2
+    %0:vr = COPY $v8
+    early-clobber %3:vrm2 = PseudoVZEXT_VF2_M2 undef %7:vrm2, %0, -1 /* vl=VLMAX */, 6 /* e64 */, 3 /* ta, ma */
+    %4:vrm4 = INSERT_SUBREG undef %5:vrm4, %3, %subreg.sub_vrm2_1
+    VS2R_V %3, %2 :: (store unknown-size, align 32)
+    early-clobber %6:vrm4 = PseudoVWADDU_WV_M2_TIED %4, %1, -1 /* vl=VLMAX */, 5 /* e32 */, 1 /* ta, mu */
+    $v8m4 = COPY %6
+    PseudoRET implicit $v8m4
+...
