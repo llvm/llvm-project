@@ -50,15 +50,9 @@ void do_things() {
   }
 
   // The composite `distribute parallel for` construct routes clauses to its
-  // `distribute` and `for` directives, both of which report every clause as
-  // not-yet-implemented.
+  // `distribute` directive, which reports every clause as not-yet-implemented.
   // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP DISTRIBUTE 'dist_schedule' clause}}
 #pragma omp teams distribute parallel for dist_schedule(static)
-  for (int j = 0; j < 10; j++) {
-  }
-
-  // expected-error@+1{{ClangIR code gen Not Yet Implemented: OpenMP FOR 'schedule' clause}}
-#pragma omp teams distribute parallel for schedule(static)
   for (int j = 0; j < 10; j++) {
   }
 }

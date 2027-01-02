@@ -54,6 +54,11 @@ public:
 
   bool emitNowait(mlir::omp::NowaitClauseOps &result) const;
 
+  /// Emit the schedule clause. The chunk size is converted to \p ivType, the
+  /// type of the loop iteration variable.
+  bool emitSchedule(mlir::omp::ScheduleClauseOps &result,
+                    QualType ivType) const;
+
   /// Verify the clauses of a directive to make sure all legal cases are either
   /// implemented or give a NYI error. The \p SupportedClauses and \p
   /// NYIClauses type lists must be disjoint and cover all clauses eligible for
