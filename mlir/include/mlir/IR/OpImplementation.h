@@ -1632,6 +1632,14 @@ public:
   virtual ParseResult
   parseOptionalLocationSpecifier(std::optional<Location> &result) = 0;
 
+  /// Return the location for a region that the custom format does not print
+  /// and the parser rebuilds, such as a Linalg named-op body. The MLIR parser
+  /// returns a placeholder that it replaces with the op's location once that is
+  /// parsed. The default returns an unknown location.
+  virtual Location getImplicitRegionLocation() {
+    return UnknownLoc::get(getContext());
+  }
+
   /// Return the name of the specified result in the specified syntax, as well
   /// as the sub-element in the name.  It returns an empty string and ~0U for
   /// invalid result numbers.  For example, in this operation:
