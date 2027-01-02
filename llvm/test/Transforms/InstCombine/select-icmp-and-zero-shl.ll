@@ -166,3 +166,57 @@ define i32 @neg_test_icmp_non_zero_constant(i32 %x) {
   %cond = select i1 %tobool, i32 0, i32 %mul
   ret i32 %cond
 }
+
+; The shift amount is 2^32 + 63, only its low 32 bits match the mask.
+define i64 @neg_test_shl_amount_truncated(i64 %x, i1 %b) {
+; CHECK-LABEL: @neg_test_shl_amount_truncated(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    br i1 [[B:%.*]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret i64 0
+;
+entry:
+  br label %loop
+
+loop:
+  %amt = phi i64 [ 4294967359, %entry ], [ %v, %loop ]
+  %tv = add i64 %amt, -4294967359
+  %s = shl i64 %x, %amt
+  %a = and i64 %x, 1
+  %c = icmp eq i64 %a, 0
+  %r = select i1 %c, i64 %tv, i64 %s
+  %v = add i64 %amt, 0
+  br i1 %b, label %loop, label %exit
+
+exit:
+  ret i64 %r
+}
+
+; The shift amount does not fit in 64 bits.
+define i65 @neg_test_shl_amount_exceeds_64_bits(i65 %x, i1 %b) {
+; CHECK-LABEL: @neg_test_shl_amount_exceeds_64_bits(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    br i1 [[B:%.*]], label [[LOOP]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret i65 0
+;
+entry:
+  br label %loop
+
+loop:
+  %amt = phi i65 [ -1, %entry ], [ %v, %loop ]
+  %tv = add i65 %amt, 1
+  %s = shl i65 %x, %amt
+  %a = and i65 %x, 1
+  %c = icmp eq i65 %a, 0
+  %r = select i1 %c, i65 %tv, i65 %s
+  %v = add i65 %amt, 0
+  br i1 %b, label %loop, label %exit
+
+exit:
+  ret i65 %r
+}
