@@ -777,6 +777,12 @@ bool HexagonPostRAHandleQFP::HandleNonSatInstr() {
     auto Op = MI->getOperand(1);
     Register DefReg = Op.getReg();
     LLVM_DEBUG(dbgs() << "Analyzing convert instruction: "; MI->dump());
+    // A missing kill flag does not imply that the source value survives. The
+    // conversion may overwrite it or kill one half of a register pair.
+    auto NeedsRestore = [&](Register Reg, bool IsKilled) {
+      return !IsKilled && !MI->modifiesRegister(Reg, HRI) &&
+             !MI->killsRegister(Reg, HRI);
+    };
     // Handle hf = qf16.
     // Handle f8 = qf16
     if (MIOpcode == Hexagon::V6_vconv_hf_qf16 ||
@@ -785,7 +791,7 @@ bool HexagonPostRAHandleQFP::HandleNonSatInstr() {
       insertIEEEToQF(MI, DefReg, Op);
       // TODO Check if there are any reaching def which is qf generating type.
       // That op should be converted to sf/hf
-      if (!Op.isKill())
+      if (NeedsRestore(DefReg, Op.isKill()))
         insertInstr(MI, Hexagon::V6_vconv_hf_qf16, DefReg, DefReg,
                     getRegState(Op) | RegState::Kill);
 
@@ -803,30 +809,30 @@ bool HexagonPostRAHandleQFP::HandleNonSatInstr() {
         // Check which subregister is live and convert it
         // and according insert conversion for that subreg
         auto KillState = SubRegKillSet[MI];
-        if (!KillState.first)
+        if (NeedsRestore(DefHi, KillState.first))
           insertInstr(MI, Hexagon::V6_vconv_sf_qf32, DefHi, DefHi,
                       getRegState(Op) | RegState::Kill);
 
-        if (!KillState.second)
+        if (NeedsRestore(DefLo, KillState.second))
           insertInstr(MI, Hexagon::V6_vconv_sf_qf32, DefLo, DefLo,
                       getRegState(Op) | RegState::Kill);
 
       } else if (It.second == ConvOperand::Hi) {
         insertIEEEToQF(MI, DefHi, Op, true /* sf type */);
-        if (!Op.isKill())
+        if (NeedsRestore(DefHi, Op.isKill()))
           insertInstr(MI, Hexagon::V6_vconv_sf_qf32, DefHi, DefHi,
                       getRegState(Op) | RegState::Kill);
 
       } else if (It.second == ConvOperand::Lo) {
         insertIEEEToQF(MI, DefLo, Op, true /* sf type */);
-        if (!Op.isKill())
+        if (NeedsRestore(DefLo, Op.isKill()))
           insertInstr(MI, Hexagon::V6_vconv_sf_qf32, DefLo, DefLo,
                       getRegState(Op) | RegState::Kill);
       }
       // Handle sf = qf32.
     } else if (MIOpcode == Hexagon::V6_vconv_sf_qf32) {
       insertIEEEToQF(MI, DefReg, Op, true /* sf type */);
-      if (!Op.isKill())
+      if (NeedsRestore(DefReg, Op.isKill()))
         insertInstr(MI, Hexagon::V6_vconv_sf_qf32, DefReg, DefReg,
                     getRegState(Op) | RegState::Kill);
 

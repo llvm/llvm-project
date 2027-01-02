@@ -1,0 +1,71 @@
+# A conversion that overwrites its source leaves the result in that register.
+# Restore the surviving half of a pair without converting the result again.
+# See https://github.com/llvm/llvm-project/issues/254192.
+
+# RUN: llc -mtriple=hexagon -mcpu=hexagonv81 -mattr=+hvxv81,+hvx-length128b \
+# RUN:   -run-pass=handle-qfp-spills-refills -verify-machineinstrs %s -o - \
+# RUN:   | FileCheck %s
+
+---
+name: f8_qf16
+tracksRegLiveness: true
+stack:
+  - { id: 0, type: spill-slot, size: 128, alignment: 128 }
+body: |
+  bb.0:
+    liveins: $r0, $r31, $v0, $v1
+    ; CHECK-LABEL: name: f8_qf16
+    ; CHECK:       $v2 = V6_vconv_qf16_hf
+    ; CHECK:       renamable $v2 = V6_vconv_f8_qf16 $v2
+    ; CHECK-NEXT:  V6_vS32b_ai
+
+    renamable $v2 = V6_vmpy_qf16_hf killed renamable $v0, killed renamable $v1
+    PS_vstorerv_ai %stack.0, 0, $v2 :: (store (s1024) into %stack.0)
+    renamable $v2 = V6_vconv_f8_qf16 $v2
+    V6_vS32b_ai killed renamable $r0, 0, killed renamable $v2 :: (store (s1024))
+    PS_jmpret killed $r31, implicit-def $pc
+...
+---
+name: bf_qf32_lo
+tracksRegLiveness: true
+stack:
+  - { id: 0, type: spill-slot, size: 256, alignment: 128 }
+body: |
+  bb.0:
+    liveins: $r0, $r31, $v0, $v1
+    ; CHECK-LABEL: name: bf_qf32_lo
+    ; CHECK:       renamable $v2 = V6_vconv_bf_qf32 $w1
+    ; CHECK-NEXT:  $v3 = V6_vconv_sf_qf32 killed $v3
+    ; CHECK-NOT:   $v2 = V6_vconv_sf_qf32
+    ; CHECK:       renamable $v4 = V6_vconv_sf_qf32 killed renamable $v3
+
+    renamable $w1 = V6_vmpy_qf32_hf killed renamable $v0, killed renamable $v1
+    PS_vstorerw_ai %stack.0, 0, $w1 :: (store (s2048) into %stack.0, align 128)
+    renamable $v2 = V6_vconv_bf_qf32 $w1
+    renamable $v4 = V6_vconv_sf_qf32 killed renamable $v3
+    V6_vS32b_ai renamable $r0, 0, killed renamable $v2 :: (store (s1024))
+    V6_vS32b_ai killed renamable $r0, 128, killed renamable $v4 :: (store (s1024))
+    PS_jmpret killed $r31, implicit-def $pc
+...
+---
+name: bf_qf32_hi
+tracksRegLiveness: true
+stack:
+  - { id: 0, type: spill-slot, size: 256, alignment: 128 }
+body: |
+  bb.0:
+    liveins: $r0, $r31, $v0, $v1
+    ; CHECK-LABEL: name: bf_qf32_hi
+    ; CHECK:       renamable $v3 = V6_vconv_bf_qf32 $w1
+    ; CHECK-NEXT:  $v2 = V6_vconv_sf_qf32 killed $v2
+    ; CHECK-NOT:   $v3 = V6_vconv_sf_qf32
+    ; CHECK:       renamable $v4 = V6_vconv_sf_qf32 killed renamable $v2
+
+    renamable $w1 = V6_vmpy_qf32_hf killed renamable $v0, killed renamable $v1
+    PS_vstorerw_ai %stack.0, 0, $w1 :: (store (s2048) into %stack.0, align 128)
+    renamable $v3 = V6_vconv_bf_qf32 $w1
+    renamable $v4 = V6_vconv_sf_qf32 killed renamable $v2
+    V6_vS32b_ai renamable $r0, 0, killed renamable $v3 :: (store (s1024))
+    V6_vS32b_ai killed renamable $r0, 128, killed renamable $v4 :: (store (s1024))
+    PS_jmpret killed $r31, implicit-def $pc
+...
