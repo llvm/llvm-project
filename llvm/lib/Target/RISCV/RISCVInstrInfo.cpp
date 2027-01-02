@@ -1084,9 +1084,8 @@ RISCVInstrInfo::foldMemoryOperandImpl(MachineFunction &MF, MachineInstr &MI,
   std::optional<unsigned> LoadOpc = getFoldedOpcode(MF, MI, Ops, STI);
   if (!LoadOpc)
     return nullptr;
-  Register DstReg = MI.getOperand(0).getReg();
-  return BuildMI(*MI.getParent(), InsertPt, MI.getDebugLoc(), get(*LoadOpc),
-                 DstReg)
+  return BuildMI(*MI.getParent(), InsertPt, MI.getDebugLoc(), get(*LoadOpc))
+      .add(MI.getOperand(0))
       .addFrameIndex(FrameIndex)
       .addImm(0);
 }
@@ -1165,9 +1164,8 @@ MachineInstr *RISCVInstrInfo::foldMemoryOperandImpl(
   if (!NarrowOpc)
     return nullptr;
 
-  Register DstReg = MI.getOperand(0).getReg();
-  return BuildMI(*MI.getParent(), InsertPt, MI.getDebugLoc(), get(*NarrowOpc),
-                 DstReg)
+  return BuildMI(*MI.getParent(), InsertPt, MI.getDebugLoc(), get(*NarrowOpc))
+      .add(MI.getOperand(0))
       .add(LoadMI.getOperand(1))
       .add(LoadMI.getOperand(2));
 }
