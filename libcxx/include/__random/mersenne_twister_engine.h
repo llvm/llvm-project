@@ -9,8 +9,6 @@
 #ifndef _LIBCPP___RANDOM_MERSENNE_TWISTER_ENGINE_H
 #define _LIBCPP___RANDOM_MERSENNE_TWISTER_ENGINE_H
 
-#include <__algorithm/equal.h>
-#include <__algorithm/min.h>
 #include <__config>
 #include <__cstddef/size_t.h>
 #include <__random/is_seed_sequence.h>
@@ -133,6 +131,7 @@ public:
 private:
   result_type __x_[__n];
   size_t __i_;
+  result_type __previous_[__n];
 
   static_assert(0 < __m, "mersenne_twister_engine invalid parameters");
   static_assert(__m <= __n, "mersenne_twister_engine invalid parameters");
@@ -219,27 +218,9 @@ public:
     __update_all_states();
   }
 
-  _LIBCPP_MERSENNE_TWISTER_CONSTEXPR void __update_state(size_t __i, size_t __k) {
-    const size_t __j         = (__i + 1) % __n;
-    const result_type __mask = __r == _Dt ? result_type(~0) : (result_type(1) << __r) - result_type(1);
-    const result_type __yp   = (__x_[__i] & ~__mask) | (__x_[__j] & __mask);
-    __x_[__i]                = __x_[__k] ^ __rshift<1>(__yp) ^ (__a * (__yp & 1));
-  }
-
-  _LIBCPP_MERSENNE_TWISTER_CONSTEXPR void __update_state(size_t __i) { __update_state(__i, (__i + __m) % __n); }
-
-  _LIBCPP_MERSENNE_TWISTER_CONSTEXPR void __update_all_states() {
-    size_t __i = 0;
-    // This is split into two loops to help the compiler vectorize the code
-    for (; __i != (__n - __m); ++__i)
-      __update_state(__i);
-    for (size_t __j = 0; __i != __n; ++__i, ++__j)
-      __update_state(__i, __j);
-  }
-
   // generating functions
   [[__nodiscard__]] result_type operator()() {
-    result_type __val = __x_[__i_];
+    const result_type __val = __x_[__i_];
     if (++__i_ == __n) [[__unlikely__]] {
       __update_all_states();
       __i_ = 0;
@@ -314,6 +295,31 @@ public:
              mersenne_twister_engine<_UInt, _Wp, _Np, _Mp, _Rp, _Ap, _Up, _Dp, _Sp, _Bp, _Tp, _Cp, _Lp, _Fp>& __x);
 
 private:
+  _LIBCPP_MERSENNE_TWISTER_CONSTEXPR void __update_state(size_t __i, size_t __k) {
+    const size_t __j         = (__i + 1) % __n;
+    const result_type __mask = __r == _Dt ? result_type(~0) : (result_type(1) << __r) - result_type(1);
+    const result_type __yp   = (__x_[__i] & ~__mask) | (__x_[__j] & __mask);
+    __x_[__i]                = __x_[__k] ^ __rshift<1>(__yp) ^ (__a * (__yp & 1));
+  }
+
+  _LIBCPP_MERSENNE_TWISTER_CONSTEXPR void __update_all_states() {
+    for (size_t __i = 0; __i != __n; ++__i)
+      __previous_[__i] = __x_[__i];
+
+    // Split the update into two loops so the compiler can vectorize it.
+    size_t __i = 0;
+    for (; __i != __n - __m; ++__i)
+      __update_state(__i, __i + __m);
+    for (size_t __j = 0; __i != __n; ++__i, ++__j)
+      __update_state(__i, __j);
+  }
+
+  result_type __state_word(size_t __offset) const {
+    // The last n words span the previous block and the consumed part of this block.
+    const size_t __remaining = __n - __i_;
+    return __offset < __remaining ? __previous_[__i_ + __offset] : __x_[__offset - __remaining];
+  }
+
   template <size_t __count>
   static result_type __lshift(result_type __x) {
     if _LIBCPP_CONSTEXPR (__count < __w) {
@@ -350,30 +356,10 @@ template <class _UInt,
 bool operator==(
     const mersenne_twister_engine<_UInt, _Wp, _Np, _Mp, _Rp, _Ap, _Up, _Dp, _Sp, _Bp, _Tp, _Cp, _Lp, _Fp>& __x,
     const mersenne_twister_engine<_UInt, _Wp, _Np, _Mp, _Rp, _Ap, _Up, _Dp, _Sp, _Bp, _Tp, _Cp, _Lp, _Fp>& __y) {
-  if (__x.__i_ == __y.__i_)
-    return std::equal(__x.__x_, __x.__x_ + _Np, __y.__x_);
-  if (__x.__i_ == 0 || __y.__i_ == 0) {
-    size_t __j = std::min(_Np - __x.__i_, _Np - __y.__i_);
-    if (!std::equal(__x.__x_ + __x.__i_, __x.__x_ + __x.__i_ + __j, __y.__x_ + __y.__i_))
+  for (size_t __i = 0; __i != _Np; ++__i)
+    if (__x.__state_word(__i) != __y.__state_word(__i))
       return false;
-    if (__x.__i_ == 0)
-      return std::equal(__x.__x_ + __j, __x.__x_ + _Np, __y.__x_);
-    return std::equal(__x.__x_, __x.__x_ + (_Np - __j), __y.__x_ + __j);
-  }
-  if (__x.__i_ < __y.__i_) {
-    size_t __j = _Np - __y.__i_;
-    if (!std::equal(__x.__x_ + __x.__i_, __x.__x_ + (__x.__i_ + __j), __y.__x_ + __y.__i_))
-      return false;
-    if (!std::equal(__x.__x_ + (__x.__i_ + __j), __x.__x_ + _Np, __y.__x_))
-      return false;
-    return std::equal(__x.__x_, __x.__x_ + __x.__i_, __y.__x_ + (_Np - (__x.__i_ + __j)));
-  }
-  size_t __j = _Np - __x.__i_;
-  if (!std::equal(__y.__x_ + __y.__i_, __y.__x_ + (__y.__i_ + __j), __x.__x_ + __x.__i_))
-    return false;
-  if (!std::equal(__y.__x_ + (__y.__i_ + __j), __y.__x_ + _Np, __x.__x_))
-    return false;
-  return std::equal(__y.__x_, __y.__x_ + __y.__i_, __x.__x_ + (_Np - (__y.__i_ + __j)));
+  return true;
 }
 
 template <class _UInt,
@@ -420,11 +406,9 @@ operator<<(basic_ostream<_CharT, _Traits>& __os,
   __os.flags(_Ostream::dec | _Ostream::left);
   _CharT __sp = __os.widen(' ');
   __os.fill(__sp);
-  __os << __x.__x_[__x.__i_];
-  for (size_t __j = __x.__i_ + 1; __j < _Np; ++__j)
-    __os << __sp << __x.__x_[__j];
-  for (size_t __j = 0; __j < __x.__i_; ++__j)
-    __os << __sp << __x.__x_[__j];
+  __os << __x.__state_word(0);
+  for (size_t __i = 1; __i != _Np; ++__i)
+    __os << __sp << __x.__state_word(__i);
   return __os;
 }
 
@@ -457,6 +441,7 @@ operator>>(basic_istream<_CharT, _Traits>& __is,
     for (size_t __i = 0; __i < _Np; ++__i)
       __x.__x_[__i] = __t[__i];
     __x.__i_ = 0;
+    __x.__update_all_states();
   }
   return __is;
 }

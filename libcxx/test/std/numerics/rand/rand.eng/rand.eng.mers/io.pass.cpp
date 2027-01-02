@@ -37,38 +37,34 @@
 
 #include "test_macros.h"
 
-void
-test1()
-{
-    typedef std::mt19937 E;
-    E e1;
-    e1.discard(100);
-    std::ostringstream os;
-    os << e1;
-    std::istringstream is(os.str());
-    E e2;
-    is >> e2;
-    assert(e1 == e2);
+template <class E>
+void test_round_trip(std::size_t draws) {
+  E e1;
+  e1.discard(draws);
+  std::ostringstream os;
+  os << e1;
+  std::istringstream is(os.str());
+  E e2;
+  is >> e2;
+  assert(!is.fail());
+  assert(e1 == e2);
+  for (std::size_t i = 0; i != 2 * E::state_size; ++i)
+    assert(e1() == e2());
+  assert(e1 == e2);
 }
 
-void
-test2()
-{
-    typedef std::mt19937_64 E;
-    E e1;
-    e1.discard(100);
-    std::ostringstream os;
-    os << e1;
-    std::istringstream is(os.str());
-    E e2;
-    is >> e2;
-    assert(e1 == e2);
+template <class E>
+void test() {
+  test_round_trip<E>(0);
+  test_round_trip<E>(100);
+  test_round_trip<E>(E::state_size - 1);
+  test_round_trip<E>(E::state_size);
+  test_round_trip<E>(E::state_size + 1);
 }
 
-int main(int, char**)
-{
-    test1();
-    test2();
+int main(int, char**) {
+  test<std::mt19937>();
+  test<std::mt19937_64>();
 
   return 0;
 }
