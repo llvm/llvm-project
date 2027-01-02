@@ -1563,7 +1563,8 @@ public:
   bool isMaskedByExec(Register Reg, const MachineInstr &Use,
                       const MachineRegisterInfo &MRI, unsigned Depth = 0) const;
 
-  bool physRegUsesConstantBus(const MachineOperand &Reg) const;
+  bool explicitPhysRegUsesConstantBus(Register Reg) const;
+  bool physRegUsesConstantBus(const MachineOperand &RegOp) const;
   bool regUsesConstantBus(const MachineOperand &Reg,
                           const MachineRegisterInfo &MRI) const;
 
