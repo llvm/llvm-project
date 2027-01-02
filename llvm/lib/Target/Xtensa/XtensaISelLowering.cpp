@@ -1587,6 +1587,11 @@ XtensaTargetLowering::emitSelectCC(MachineInstr &MI,
   MachineBasicBlock *CopyMBB = F->CreateMachineBasicBlock(LLVM_BB);
   MachineBasicBlock *SinkMBB = F->CreateMachineBasicBlock(LLVM_BB);
 
+  // Set the call frame size on entry to the new basic blocks.
+  unsigned CallFrameSize = TII.getCallFrameSizeAt(MI);
+  CopyMBB->setCallFrameSize(CallFrameSize);
+  SinkMBB->setCallFrameSize(CallFrameSize);
+
   F->insert(It, CopyMBB);
   F->insert(It, SinkMBB);
 

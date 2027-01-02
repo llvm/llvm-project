@@ -359,9 +359,10 @@ int LoopVectorizationLegality::isConsecutivePtr(Type *AccessTy,
                             ? LAI->getSymbolicStrides()
                             : SymbolicStrideMap();
   SmallVector<const SCEVPredicate *> Predicates;
-  int Stride = getPtrStride(PSE, AccessTy, Ptr, TheLoop, *DT, Strides, false,
-                            AllowRuntimeSCEVChecks ? &Predicates : nullptr)
-                   .value_or(0);
+  int64_t Stride = getPtrStride(PSE, AccessTy, Ptr, TheLoop, *DT, Strides,
+                                /*ShouldCheckWrap=*/false,
+                                AllowRuntimeSCEVChecks ? &Predicates : nullptr)
+                       .value_or(0);
   if (Stride != 1 && Stride != -1)
     return 0;
   PSE.addPredicates(Predicates);
@@ -2057,6 +2058,7 @@ bool LoopVectorizationLegality::canVectorize(bool UseVPlanNativePath) {
     }
 
     LLVM_DEBUG(dbgs() << "LV: We can vectorize this outer loop!\n");
+    BackedgeTakenCount = PSE.getBackedgeTakenCount();
     return Result;
   }
 
@@ -2092,6 +2094,11 @@ bool LoopVectorizationLegality::canVectorize(bool UseVPlanNativePath) {
     else
       return false;
   }
+
+  // SCEV may later drop a stale cached count and compute a different one.
+  BackedgeTakenCount = hasUncountableEarlyExit()
+                           ? PSE.getSymbolicMaxBackedgeTakenCount()
+                           : PSE.getBackedgeTakenCount();
 
   // Go over each instruction and look at memory deps.
   if (!canVectorizeMemory()) {

@@ -1069,6 +1069,11 @@ public:
   /// true when both vcall CFI and whole-program-vtables are enabled.
   bool shouldEmitVTableTypeCheckedLoad(const CXXRecordDecl *rd);
 
+  /// Emit the type test of \p vtable for a virtual call to a member of \p rd,
+  /// for whole-program and speculative devirtualization.
+  void emitTypeMetadataCodeForVCall(const CXXRecordDecl *rd, mlir::Value vtable,
+                                    mlir::Location loc);
+
   /// Source location information about the default argument or member
   /// initializer expression we're evaluating, if any.
   clang::CurrentSourceLocExprScope curSourceLocExprScope;
@@ -3117,6 +3122,7 @@ public:
   emitOMPParallelSectionsDirective(const OMPParallelSectionsDirective &s);
   mlir::LogicalResult emitOMPTaskDirective(const OMPTaskDirective &s);
   mlir::LogicalResult emitOMPTaskgroupDirective(const OMPTaskgroupDirective &s);
+  mlir::LogicalResult emitOMPTaskgraphDirective(const OMPTaskgraphDirective &s);
   mlir::LogicalResult emitOMPFlushDirective(const OMPFlushDirective &s);
   mlir::LogicalResult emitOMPDepobjDirective(const OMPDepobjDirective &s);
   mlir::LogicalResult emitOMPScanDirective(const OMPScanDirective &s);

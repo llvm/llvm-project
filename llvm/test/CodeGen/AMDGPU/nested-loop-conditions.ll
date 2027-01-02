@@ -51,7 +51,7 @@ define amdgpu_kernel void @reduced_nested_loop_conditions(ptr addrspace(3) captu
 ; IR-NEXT:    [[MY_TMP2:%.*]] = load volatile i64, ptr addrspace(3) [[MY_TMP1]], align 8
 ; IR-NEXT:    br label %[[BB5:.*]]
 ; IR:       [[BB3:.*]]:
-; IR-NEXT:    br i1 true, label %[[BB4:.*]], label %[[BB13:.*]]
+; IR-NEXT:    br i1 true, label %[[BB4:.*]], label %[[BB13:.*]], !structurizecfg.uniform [[META0:![0-9]+]]
 ; IR:       [[BB4]]:
 ; IR-NEXT:    br label %[[FLOW:.*]]
 ; IR:       [[BB5]]:
@@ -65,7 +65,7 @@ define amdgpu_kernel void @reduced_nested_loop_conditions(ptr addrspace(3) captu
 ; IR:       [[BB8]]:
 ; IR-NEXT:    br label %[[BB13]]
 ; IR:       [[BB9:.*]]:
-; IR-NEXT:    br i1 false, label %[[BB3]], label %[[BB9]]
+; IR-NEXT:    br i1 false, label %[[BB3]], label %[[BB9]], !structurizecfg.uniform [[META0]]
 ; IR:       [[BB10]]:
 ; IR-NEXT:    [[TMP3:%.*]] = call i1 @llvm.amdgcn.loop.i64(i64 [[TMP6]])
 ; IR-NEXT:    br i1 [[TMP3]], label %[[BB23:.*]], label %[[BB5]]
@@ -78,16 +78,16 @@ define amdgpu_kernel void @reduced_nested_loop_conditions(ptr addrspace(3) captu
 ; IR:       [[BB13]]:
 ; IR-NEXT:    [[MY_TMP14:%.*]] = phi i1 [ [[MY_TMP22]], %[[BB3]] ], [ true, %[[BB8]] ]
 ; IR-NEXT:    [[MY_TMP15:%.*]] = bitcast i64 [[MY_TMP2]] to <2 x i32>
-; IR-NEXT:    br i1 [[MY_TMP14]], label %[[BB16:.*]], label %[[BB20:.*]]
+; IR-NEXT:    br i1 [[MY_TMP14]], label %[[BB16:.*]], label %[[BB20:.*]], !structurizecfg.uniform [[META0]]
 ; IR:       [[BB16]]:
 ; IR-NEXT:    [[MY_TMP17:%.*]] = extractelement <2 x i32> [[MY_TMP15]], i64 1
 ; IR-NEXT:    [[MY_TMP18:%.*]] = getelementptr inbounds i32, ptr addrspace(3) poison, i32 [[MY_TMP17]]
 ; IR-NEXT:    [[MY_TMP19:%.*]] = load volatile i32, ptr addrspace(3) [[MY_TMP18]], align 4
-; IR-NEXT:    br label %[[BB20]]
+; IR-NEXT:    br label %[[BB20]], !structurizecfg.uniform [[META0]]
 ; IR:       [[BB20]]:
 ; IR-NEXT:    [[MY_TMP21]] = phi i32 [ [[MY_TMP19]], %[[BB16]] ], [ 0, %[[BB13]] ]
 ; IR-NEXT:    [[MY_TMP22]] = phi i1 [ false, %[[BB16]] ], [ [[MY_TMP14]], %[[BB13]] ]
-; IR-NEXT:    br label %[[BB9]]
+; IR-NEXT:    br label %[[BB9]], !structurizecfg.uniform [[META0]]
 ; IR:       [[BB23]]:
 ; IR-NEXT:    call void @llvm.amdgcn.end.cf.i64(i64 [[TMP6]])
 ; IR-NEXT:    ret void
@@ -237,7 +237,7 @@ define amdgpu_kernel void @nested_loop_conditions(ptr addrspace(1) captures(none
 ; IR:       [[BB18]]:
 ; IR-NEXT:    [[MY_TMP19:%.*]] = load volatile i32, ptr addrspace(1) poison, align 4
 ; IR-NEXT:    [[MY_TMP20:%.*]] = icmp slt i32 [[MY_TMP19]], 9
-; IR-NEXT:    br i1 [[MY_TMP20]], label %[[BB21]], label %[[BB18]]
+; IR-NEXT:    br i1 [[MY_TMP20]], label %[[BB21]], label %[[BB18]], !structurizecfg.uniform [[META0]]
 ; IR:       [[BB21]]:
 ; IR-NEXT:    [[MY_TMP22:%.*]] = extractelement <2 x i32> [[MY_TMP17]], i64 1
 ; IR-NEXT:    [[MY_TMP23:%.*]] = lshr i32 [[MY_TMP22]], 16
@@ -332,3 +332,6 @@ declare i32 @llvm.amdgcn.workitem.id.x() #1
 
 attributes #0 = { nounwind }
 attributes #1 = { nounwind readnone }
+;.
+; IR: [[META0]] = !{}
+;.

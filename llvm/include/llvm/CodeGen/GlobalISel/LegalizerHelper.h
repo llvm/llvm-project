@@ -511,6 +511,8 @@ public:
                                                   unsigned TypeIdx, LLT CastTy);
   LLVM_ABI LegalizeResult bitcastInsertSubvector(MachineInstr &MI,
                                                  unsigned TypeIdx, LLT CastTy);
+  LLVM_ABI LegalizeResult bitcastICmp(MachineInstr &MI, unsigned TypeIdx,
+                                      LLT CastTy);
 
   LLVM_ABI LegalizeResult lowerConstant(MachineInstr &MI);
   LLVM_ABI LegalizeResult lowerFConstant(MachineInstr &MI);

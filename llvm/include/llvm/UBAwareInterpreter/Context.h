@@ -17,9 +17,15 @@
 #include "llvm/IR/Module.h"
 #include "llvm/IR/Operator.h"
 #include "llvm/Support/Compiler.h"
+#include "llvm/Support/MathExtras.h"
+#include <cassert>
 #include <map>
 #include <optional>
 #include <random>
+
+namespace llvm {
+class VAArgInst;
+} // namespace llvm
 
 namespace llvm::ubi {
 
@@ -173,13 +179,15 @@ public:
   virtual void onImmediateUB(StringRef Msg) {}
   virtual bool onBBJump(Instruction &I, BasicBlock &To) { return true; }
   virtual bool onFunctionEntry(Function &F, ArrayRef<AnyValue> Args,
-                               CallBase *CallSite) {
+                               CallBase *CallSite, ExecutorBase &Exec) {
     return true;
   }
-  virtual bool onFunctionExit(Function &F, const AnyValue &RetVal) {
+  virtual bool onFunctionExit(Function &F, const AnyValue &RetVal,
+                              ExecutorBase &Exec) {
     return true;
   }
   virtual void onProgramExit(const ProgramExitInfo &ExitInfo) {}
+
   virtual bool onPrint(StringRef Msg) {
     outs() << Msg;
     outs().flush();
@@ -193,6 +201,22 @@ public:
   virtual std::optional<AnyValue> onExternalCall(Function &Callee, CallBase &CB,
                                                  ArrayRef<AnyValue> Args,
                                                  ExecutorBase &Exec) {
+    return std::nullopt;
+  }
+
+  /// Called when va_arg is about to be executed. Return std::nullopt to fall
+  /// back to `onUnrecognizedInstruction`.
+  virtual std::optional<AnyValue> onVAArg(VAArgInst &I, const AnyValue &VAPtr,
+                                          ExecutorBase &Exec) {
+    return std::nullopt;
+  }
+
+  /// Called when an intrinsic call is not supported by the built-in
+  /// interpreter. Return std::nullopt to fall back to
+  /// `onUnrecognizedInstruction`.
+  virtual std::optional<AnyValue>
+  onUnsupportedIntrinsic(CallBase &CB, ArrayRef<AnyValue> Args,
+                         ExecutorBase &Exec) {
     return std::nullopt;
   }
 };
@@ -344,7 +368,10 @@ public:
   LLVM_ABI ~Context();
 
   void setMemoryLimit(uint64_t Max) { MaxMem = Max; }
-  void setVScale(uint32_t VS) { VScale = VS; }
+  void setVScale(uint32_t VS) {
+    assert(isPowerOf2_32(VS) && "vscale must be a power of 2");
+    VScale = VS;
+  }
   void setMaxSteps(uint32_t MS) { MaxSteps = MS; }
   void setMaxStackDepth(uint32_t Depth) { MaxStackDepth = Depth; }
   void setFusedMultiplyAdd(bool F) { FusedMultiplyAdd = F; }

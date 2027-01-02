@@ -13,8 +13,10 @@
 #ifndef MLIR_TARGET_LLVMIR_IMPORT_H
 #define MLIR_TARGET_LLVMIR_IMPORT_H
 
+#include "mlir/IR/Location.h"
 #include "mlir/IR/OwningOpRef.h"
 #include <memory>
+#include <optional>
 
 // Forward-declare LLVM classes.
 namespace llvm {
@@ -55,11 +57,17 @@ OwningOpRef<ModuleOp> translateLLVMIRToModule(
     bool loadAllDialects = true, bool preferUnregisteredIntrinsics = false,
     bool importStructsAsLiterals = false);
 
-/// Translate the given LLVM data layout into an MLIR equivalent using the DLTI
-/// dialect.
-DataLayoutSpecInterface translateDataLayout(const llvm::DataLayout &dataLayout,
-                                            MLIRContext *context);
-
+/// Import the LLVM data layout as a DLTI specification. Emit warnings for
+/// omitted properties only when a diagnostic location is provided.
+///
+/// Omit vector alignment rules (including element alignment) and
+/// floating-point alignments for widths other than 16, 32, 64, 80 and 128 bits.
+/// Pointer entries retain the address space number, size, ABI and preferred
+/// alignments and index width, but omit address space names, nonzero null
+/// pointer values, external state and unstable representations.
+DataLayoutSpecInterface
+importDataLayout(const llvm::DataLayout &layout, MLIRContext *context,
+                 std::optional<Location> loc = std::nullopt);
 } // namespace mlir
 
 #endif // MLIR_TARGET_LLVMIR_IMPORT_H

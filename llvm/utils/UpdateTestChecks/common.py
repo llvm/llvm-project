@@ -881,7 +881,6 @@ def find_run_lines(test, lines):
 def get_triple_from_march(march):
     triples = {
         "amdgcn": "amdgcn",
-        "r600": "r600",
         "mips": "mips",
         "nvptx64": "nvptx64",
         "sparc": "sparc",
@@ -1456,8 +1455,10 @@ class GeneralizerInfo:
         regexp_prefix,
         regexp_suffix,
         no_meta_details=False,
+        func_keyword="define",
     ):
         self._version = version
+        self._func_keyword = func_keyword
         self._mode = mode
         self._nameless_values = nameless_values
 
@@ -1498,6 +1499,9 @@ class GeneralizerInfo:
 
     def get_version(self):
         return self._version
+
+    def get_func_keyword(self):
+        return self._func_keyword
 
     def is_ir(self):
         return self._mode == GeneralizerInfo.MODE_IR
@@ -2303,6 +2307,15 @@ def generalize_check_lines(
     return lines
 
 
+def compute_prefix_overlaps(prefix_list):
+    overlaps = collections.defaultdict(set)
+    for run in prefix_list:
+        prefixes = run[0]
+        for prefix in prefixes:
+            overlaps[prefix].update(prefixes)
+    return overlaps
+
+
 def add_checks(
     output_lines,
     comment_marker,
@@ -2318,7 +2331,9 @@ def add_checks(
     original_check_lines: Mapping[str, List[str]] = {},
     check_inst_comments=True,
 ):
+    prefix_overlaps = compute_prefix_overlaps(prefix_list)
     # prefix_exclusions are prefixes we cannot use to print the function because it doesn't exist in run lines that use these prefixes as well.
+    # Also exclude prefixes that would check this function again in a covered RUN.
     prefix_exclusions = set()
     printed_prefixes = []
     for p in prefix_list:
@@ -2376,6 +2391,9 @@ def add_checks(
 
             vars_seen = {}
             printed_prefixes.append(checkprefix)
+            # We've skipped invalid and conflicting prefixes. Every RUN using
+            # this prefix now checks the function, so exclude its other prefixes.
+            prefix_exclusions.update(prefix_overlaps[checkprefix])
             attrs = str(func_dict[checkprefix][func_name].attrs)
             attrs = "" if attrs == "None" else attrs
             if ginfo.get_version() > 1:
@@ -2604,9 +2622,9 @@ def add_ir_checks(
     assert ginfo.is_ir()
     # Label format is based on IR string.
     if function_sig and ginfo.get_version() > 1:
-        function_def_regex = "define %s"
+        function_def_regex = ginfo.get_func_keyword() + " %s"
     elif function_sig:
-        function_def_regex = "define {{[^@]+}}%s"
+        function_def_regex = ginfo.get_func_keyword() + " {{[^@]+}}%s"
     else:
         function_def_regex = "%s"
     check_label_format = "{} %s-LABEL: {}@%s%s%s".format(
@@ -3026,6 +3044,7 @@ def dump_input_lines(output_lines, test_info, prefix_set, comment_string):
 def add_checks_at_end(
     output_lines, prefix_list, func_order, comment_string, check_generator
 ):
+    prefix_overlaps = compute_prefix_overlaps(prefix_list)
     added = set()
     generated_prefixes = set()
     for prefix in prefix_list:
@@ -3033,8 +3052,7 @@ def add_checks_at_end(
         tool_args = prefix[1]
         for prefix in prefixes:
             for func in func_order[prefix]:
-                # The func order can contain the same functions multiple times.
-                # If we see one again we are done.
+                # Skip functions already checked by this or an overlapping prefix.
                 if (func, prefix) in added:
                     continue
                 if added:
@@ -3057,6 +3075,6 @@ def add_checks_at_end(
                 for generated_prefix in check_generator(
                     output_lines, [([prefix], tool_args)], func
                 ):
-                    added.add((func, generated_prefix))
+                    added.update((func, p) for p in prefix_overlaps[generated_prefix])
                     generated_prefixes.add(generated_prefix)
     return generated_prefixes

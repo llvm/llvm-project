@@ -2283,9 +2283,16 @@ void TargetLoweringBase::setMinimumBitTestCmps(unsigned Val) {
 }
 
 Align TargetLoweringBase::getPrefLoopAlignment(
-    MachineLoop *ML, const MachineBasicBlock *BlockToAlign) const {
-  if (TM.Options.LoopAlignment)
-    return Align(TM.Options.LoopAlignment);
+    const MachineFunction &MF, MachineLoop *ML,
+    const MachineBasicBlock *BlockToAlign) const {
+  if (Attribute A = MF.getFunction().getFnAttribute("align-loops");
+      A.isValid()) {
+    uint64_t FnLoopAlign;
+    if (!A.getValueAsString().getAsInteger(10, FnLoopAlign) &&
+        isPowerOf2_64(FnLoopAlign))
+      return Align(FnLoopAlign);
+  }
+
   return PrefLoopAlignment;
 }
 

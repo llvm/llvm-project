@@ -15,4 +15,12 @@ EXTERN void __tgt_acc_rtl_init();
 
 EXTERN void __tgt_acc_rtl_deinit();
 
+struct __tgt_bin_desc;
+
+/// Register the device images in \p Desc.
+EXTERN void __tgt_acc_register_lib(__tgt_bin_desc *Desc);
+
+/// Unregister the device images in \p Desc.
+EXTERN void __tgt_acc_unregister_lib(__tgt_bin_desc *Desc);
+
 #endif // _LIBACCTARGET_INTERFACE_H_

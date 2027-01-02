@@ -15,16 +15,16 @@ program test
     real :: b(1)
     call foo(a) ! ok
     !CHECK1: fatal-errors-warnings.f90:{{.*}} warning:
-    !CHECK2: fatal-errors-warnings.f90:{{.*}} warning:
-    !CHECK3: fatal-errors-warnings.f90:{{.*}} warning:
+    !CHECK2: fatal-errors-warnings.f90:{{.*}} error:
+    !CHECK3: fatal-errors-warnings.f90:{{.*}} error:
     call foo(b)
     !CHECK1: fatal-errors-warnings.f90:{{.*}} warning:
-    !CHECK2: fatal-errors-warnings.f90:{{.*}} warning:
+    !CHECK2: fatal-errors-warnings.f90:{{.*}} error:
     !CHECK3-NOT: error:
     !CHECK3-NOT: warning:
     call foo((a))
     !CHECK1: fatal-errors-warnings.f90:{{.*}} warning:
-    !CHECK2: fatal-errors-warnings.f90:{{.*}} warning:
+    !CHECK2: fatal-errors-warnings.f90:{{.*}} error:
     call foo(a([1]))
     !! Hard error instead of warning if uncommented.
     !call foo(a(1))

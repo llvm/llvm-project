@@ -8,7 +8,11 @@ from typing import Optional, Union
 from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import line_number
 from lldbsuite.test.tools.lldb_dap import DAPTestCaseBase
-from lldbsuite.test.tools.lldb_dap.session_helpers import ExpectEval, FrameContext
+from lldbsuite.test.tools.lldb_dap.session_helpers import (
+    ExpectEval,
+    FrameContext,
+    auto_summary_pattern,
+)
 from lldbsuite.test.tools.lldb_dap.types import EvaluateContext, LaunchArgs, ValueFormat
 
 
@@ -382,7 +386,7 @@ class TestDAP_evaluate(DAPTestCaseBase):
         elif is_result_brief:
             my_longs_match = r"\(\[0\] = 5, \[1\] = 6, \[2\] = 7\)"
         elif is_result_summary:
-            my_longs_match = r"\{5, 6, 7\}"
+            my_longs_match = auto_summary_pattern(["5", "6", "7"])
         else:
             my_longs_match = r"^$"
         assert_eval("my_longs", my_longs_match, has_var_ref=True)

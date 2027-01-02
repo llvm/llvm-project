@@ -81,9 +81,19 @@ static cl::opt<DebugCompressionType> CompressDebugSections(
                clEnumValN(DebugCompressionType::Zstd, "zstd", "Use zstd")),
     cl::cat(MCCategory));
 
-static cl::opt<bool>
-    ShowInst("show-inst", cl::desc("Show internal instruction representation"),
-             cl::cat(MCCategory));
+static cl::opt<ShowMCInstMode> ShowInst(
+    "show-inst", cl::ValueOptional,
+    cl::desc("Show internal instruction representation"),
+    cl::init(ShowMCInstMode::None),
+    cl::values(
+        clEnumValN(ShowMCInstMode::Full, "", ""),
+        clEnumValN(ShowMCInstMode::Full, "full",
+                   "Show multi-line internal instruction representation"),
+        clEnumValN(ShowMCInstMode::Compact, "compact",
+                   "Show single-line compact instruction representation"),
+        clEnumValN(ShowMCInstMode::None, "none",
+                   "Do not show internal instruction representation")),
+    cl::cat(MCCategory));
 
 static cl::opt<bool>
     ShowInstOperands("show-inst-operands",
@@ -420,7 +430,8 @@ int main(int argc, char **argv) {
 
   MCTargetOptions MCOptions = mc::getMCTargetOptions(LibraryOptions);
   MCOptions.CompressDebugSections = CompressDebugSections.getValue();
-  MCOptions.ShowMCInst = ShowInst;
+  if (ShowInst.getNumOccurrences())
+    MCOptions.ShowMCInst = ShowInst;
   MCOptions.AsmVerbose = true;
   MCOptions.MCNoExecStack = NoExecStack;
   MCOptions.MCUseDwarfDirectory = MCTargetOptions::EnableDwarfDirectory;

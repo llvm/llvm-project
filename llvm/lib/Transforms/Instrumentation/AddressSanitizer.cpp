@@ -1780,7 +1780,7 @@ void AddressSanitizer::instrumentAddress(Instruction *OrigIns,
   bool GenSlowPath =
       (Opts.asan_always_slow_path || (TypeStoreSize < 8 * Granularity));
 
-  if (TargetTriple.isAMDGCN()) {
+  if (TargetTriple.isAMDGPU()) {
     if (GenSlowPath) {
       auto *Cmp2 = createSlowPathCmp(IRB, AddrLong, ShadowValue, TypeStoreSize);
       Cmp = IRB.CreateAnd(Cmp, Cmp2);

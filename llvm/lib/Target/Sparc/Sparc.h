@@ -80,11 +80,24 @@ class SparcErrataWorkaroundPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
+};
+
+class SparcCBcondPaddingPass
+    : public RequiredPassInfoMixin<SparcCBcondPaddingPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
 };
 
 void initializeSparcAsmPrinterPass(PassRegistry &);
 void initializeSparcDAGToDAGISelLegacyPass(PassRegistry &);
+void initializeSparcDelaySlotFillerLegacyPass(PassRegistry &);
 void initializeSparcErrataWorkaroundLegacyPass(PassRegistry &);
+void initializeSparcCBcondPaddingLegacyPass(PassRegistry &);
 void initializeSparcFPWARRenameLegacyPass(PassRegistry &);
 void initializeSparcLeon5LoopAlignLegacyPass(PassRegistry &);
 } // namespace llvm

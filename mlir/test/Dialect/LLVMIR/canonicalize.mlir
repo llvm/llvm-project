@@ -715,3 +715,87 @@ llvm.func @br_merge_empty_successor(%arg0 : i32) -> i32 {
 ^bb1:
   llvm.return %arg0 : i32
 }
+
+// -----
+
+// Check folder for x + (y - x) = y
+// CHECK-LABEL: llvm.func @fold_add_rhs
+// CHECK-SAME: %[[x:[[:alnum:]]+]]
+// CHECK-SAME: %[[y:[[:alnum:]]+]]
+// CHECK-NOT: %[[x]]
+// CHECK-NEXT: llvm.return %[[y]] : i32
+llvm.func @fold_add_rhs(%arg0: i32, %arg1: i32) -> i32 {
+  %sub = llvm.sub %arg1, %arg0 : i32
+  %add = llvm.add %arg0, %sub : i32
+  llvm.return %add : i32
+}
+
+// -----
+
+// Check folder for (y - x) + x = y
+// CHECK-LABEL: llvm.func @fold_add_lhs
+// CHECK-SAME: %[[x:[[:alnum:]]+]]
+// CHECK-SAME: %[[y:[[:alnum:]]+]]
+// CHECK-NOT: %[[x]]
+// CHECK-NEXT: llvm.return %[[y]] : i32
+llvm.func @fold_add_lhs(%arg0: i32, %arg1: i32) -> i32 {
+  %sub = llvm.sub %arg1, %arg0 : i32
+  %add = llvm.add %sub, %arg0 : i32
+  llvm.return %add : i32
+}
+
+// -----
+
+// Check folder for (x + y) - y = x
+// CHECK-LABEL: llvm.func @fold_sub_part1
+// CHECK-SAME: %[[x:[[:alnum:]]+]]
+// CHECK-SAME: %[[y:[[:alnum:]]+]]
+// CHECK-NOT: %[[y]]
+// CHECK-NEXT: llvm.return %[[x]] : i32
+llvm.func @fold_sub_part1(%arg0: i32, %arg1: i32) -> i32 {
+  %add = llvm.add %arg0, %arg1 : i32
+  %sub = llvm.sub %add, %arg1 : i32
+  llvm.return %sub : i32
+}
+
+// -----
+
+// Check folder for (y + x) - y = x
+// CHECK-LABEL: llvm.func @fold_sub_part2
+// CHECK-SAME: %[[x:[[:alnum:]]+]]
+// CHECK-SAME: %[[y:[[:alnum:]]+]]
+// CHECK-NOT: %[[y]]
+// CHECK-NEXT: llvm.return %[[x]] : i32
+llvm.func @fold_sub_part2(%arg0: i32, %arg1: i32) -> i32 {
+  %add = llvm.add %arg1, %arg0 : i32
+  %sub = llvm.sub %add, %arg1 : i32
+  llvm.return %sub : i32
+}
+
+// -----
+
+// CHECK-LABEL: llvm.func @fold_minmax_same
+// CHECK-SAME: %[[X:[[:alnum:]]+]]: i32
+// CHECK-NEXT: llvm.return %[[X]] : i32
+llvm.func @fold_minmax_same(%x: i32) -> i32 {
+  %a = llvm.intr.smax(%x, %x) : (i32, i32) -> i32
+  %b = llvm.intr.smin(%a, %a) : (i32, i32) -> i32
+  %c = llvm.intr.umax(%b, %b) : (i32, i32) -> i32
+  %d = llvm.intr.umin(%c, %c) : (i32, i32) -> i32
+  llvm.return %d : i32
+}
+
+// -----
+
+// CHECK-LABEL: llvm.func @fold_minmax_vector
+// CHECK-SAME: %[[X:[[:alnum:]]+]]: vector<4xi32>, %[[Y:[[:alnum:]]+]]: vector<4xi32>
+// CHECK-NEXT: %[[R:.*]] = llvm.intr.smax(%[[X]], %[[Y]])
+// CHECK-NEXT: llvm.return %[[R]] : vector<4xi32>
+llvm.func @fold_minmax_vector(%x: vector<4xi32>, %y: vector<4xi32>) -> vector<4xi32> {
+  %r = llvm.intr.smax(%x, %y) : (vector<4xi32>, vector<4xi32>) -> vector<4xi32>
+  %a = llvm.intr.smax(%r, %r) : (vector<4xi32>, vector<4xi32>) -> vector<4xi32>
+  %b = llvm.intr.smin(%a, %a) : (vector<4xi32>, vector<4xi32>) -> vector<4xi32>
+  %c = llvm.intr.umax(%b, %b) : (vector<4xi32>, vector<4xi32>) -> vector<4xi32>
+  %d = llvm.intr.umin(%c, %c) : (vector<4xi32>, vector<4xi32>) -> vector<4xi32>
+  llvm.return %d : vector<4xi32>
+}

@@ -185,16 +185,6 @@ namespace GroupOperation {
 #include "SPIRVGenTables.inc"
 } // namespace GroupOperation
 
-namespace KernelEnqueueFlags {
-#define GET_KernelEnqueueFlags_DECL
-#include "SPIRVGenTables.inc"
-} // namespace KernelEnqueueFlags
-
-namespace KernelProfilingInfo {
-#define GET_KernelProfilingInfo_DECL
-#include "SPIRVGenTables.inc"
-} // namespace KernelProfilingInfo
-
 namespace InstructionSet {
 #define GET_InstructionSet_DECL
 #include "SPIRVGenTables.inc"
@@ -234,11 +224,6 @@ namespace CooperativeMatrixOperands {
 #define GET_CooperativeMatrixOperands_DECL
 #include "SPIRVGenTables.inc"
 } // namespace CooperativeMatrixOperands
-
-namespace SpecConstantOpOperands {
-#define GET_SpecConstantOpOperands_DECL
-#include "SPIRVGenTables.inc"
-} // namespace SpecConstantOpOperands
 
 namespace FPEncoding {
 #define GET_FPEncoding_DECL

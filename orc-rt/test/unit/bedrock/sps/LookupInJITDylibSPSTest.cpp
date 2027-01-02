@@ -100,7 +100,7 @@ static Expected<SymbolLookupResult> runLookup(orc_rt_WrapperFunction Handler,
                                               ControllerState &CS,
                                               JITDylibLookupFlags JDLookupFlags,
                                               const SymbolLookupSet &LS) {
-  Session S(mockExecutorProcessInfo(), inlineDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), inlineDispatch(), noErrors);
   DirectControllerAccess::HandlerMap HM;
   HM[&orc_rt_tag_sps_lookupInJITDylib] = Handler;
   S.attach(std::make_shared<DirectControllerAccess>(S, std::move(HM)),

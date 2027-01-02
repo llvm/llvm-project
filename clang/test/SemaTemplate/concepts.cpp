@@ -2236,3 +2236,22 @@ static_assert(has_int_x<B>);
 static_assert(!has_int_x_via_alias<A>);
 static_assert(has_int_x_via_alias<B>);
 } // namespace GH246008
+
+namespace GH88532 {
+  class numbered_iterator {
+    void operator++(int) = delete;
+  };
+
+  template <typename InIt>
+  void next() {
+    static_assert(requires(InIt i) { i++; }, "next requires input iterator"); // expected-error {{next requires input}} expected-note {{because 'i++' would be invalid}}
+  }
+
+  enum struct lng : int;
+
+  void operator++(lng &, int);
+
+  void ShowEditor() {
+    next<numbered_iterator>(); // expected-note {{in instantiation of function template specialization}}
+  }
+} // namespace GH88532

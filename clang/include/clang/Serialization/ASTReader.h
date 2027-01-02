@@ -664,6 +664,15 @@ private:
   llvm::DenseMap<std::pair<DeclContext *, IdentifierInfo *>, NamedDecl *>
       ImportedTypedefNamesForLinkage;
 
+  /// Friends declared in implicit instantiations of class templates, keyed
+  /// by the canonical class and the friend's name, for merging. AST files
+  /// may leave these out of their namespace's lookup table (see
+  /// isHiddenFriendOfImplicitInstantiation), so a copy loaded earlier can't
+  /// reliably be found through the namespace.
+  llvm::DenseMap<std::pair<const Decl *, DeclarationName>,
+                 SmallVector<NamedDecl *, 1>>
+      InstantiatedFriendsForMerging;
+
   /// Mergeable declaration contexts that have anonymous declarations
   /// within them, and those anonymous declarations.
   llvm::DenseMap<Decl*, llvm::SmallVector<NamedDecl*, 2>>

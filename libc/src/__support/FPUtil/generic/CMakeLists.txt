@@ -19,7 +19,7 @@ add_header_library(
 add_header_library(
   fma
   HDRS
-    FMA.h
+    fma.h
   DEPENDS
     libc.hdr.fenv_macros
     libc.src.__support.big_int

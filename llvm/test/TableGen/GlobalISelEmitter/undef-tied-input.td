@@ -1,5 +1,5 @@
 // RUN: llvm-tblgen -gen-global-isel -warn-on-skipped-patterns \
-// RUN:   -I %p/../../../include -I %p/../Common %s 2> %t | FileCheck %s
+// RUN:   -I %llvm_include -I %p/../Common %s 2> %t | FileCheck %s
 // RUN: FileCheck -check-prefix=ERR %s < %t
 
 include "llvm/Target/Target.td"

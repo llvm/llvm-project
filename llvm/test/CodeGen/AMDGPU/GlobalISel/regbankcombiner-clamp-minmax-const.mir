@@ -198,6 +198,8 @@ body: |
 
 ---
 name: test_max_min_ValK1_K0_f32
+legalized:       true
+regBankSelected: true
 machineFunctionInfo:
   mode:
     ieee: true

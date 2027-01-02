@@ -1427,6 +1427,28 @@ func.func @reinterpret_cast_fold_negative_stride(%arg0: memref<2x3xf32>) -> memr
 
 // -----
 
+// Check that a constant stride equal to INT64_MIN is NOT folded. INT64_MIN is
+// ShapedType::kDynamic, the value the static stride list uses to mean "this
+// stride is an SSA operand". Folding it would remove the operand while the
+// static list still expects one, and canonicalize would crash.
+// CHECK-LABEL: func @reinterpret_cast_no_fold_kdynamic_stride
+//  CHECK-SAME: (%[[ARG:.*]]: memref<2x3xf32>)
+//       CHECK: %[[MIN:.*]] = arith.constant -9223372036854775808
+//       CHECK: %[[RC:.*]] = memref.reinterpret_cast %[[ARG]] to offset: [0], sizes: [1, 2], strides: [%[[MIN]], 1] : memref<2x3xf32> to memref<1x2xf32, strided<[?, 1]>>
+//       CHECK: memref.cast %[[RC]]
+func.func @reinterpret_cast_no_fold_kdynamic_stride(%arg0: memref<2x3xf32>) -> memref<?x?xf32, strided<[?, ?], offset: ?>> {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %c2 = arith.constant 2 : index
+  %min = arith.constant -9223372036854775808 : index
+  %output = memref.reinterpret_cast %arg0 to
+            offset: [%c0], sizes: [%c1, %c2], strides: [%min, %c1]
+            : memref<2x3xf32> to memref<?x?xf32, strided<[?, ?], offset: ?>>
+  return %output : memref<?x?xf32, strided<[?, ?], offset: ?>>
+}
+
+// -----
+
 func.func @canonicalize_rank_reduced_subview(%arg0 : memref<8x?xf32>,
     %arg1 : index) -> memref<?xf32, strided<[?], offset: ?>> {
   %c0 = arith.constant 0 : index
@@ -1586,6 +1608,22 @@ func.func @fold_const_splat_global() -> memref<32xf32> {
     memref.store %1, %alloc[%arg0] : memref<32xf32>
   }
   return %alloc : memref<32xf32>
+}
+
+// -----
+
+// Ensure GlobalOp::getConstantInitValue doesn't crash on a definition of an
+// uninitialized global constant. This function is called by LoadOp::fold.
+
+// CHECK-LABEL: func @no_fold_load_uninit_const_global
+// CHECK-NEXT:    %[[G:.*]] = memref.get_global @uninitialized_constant : memref<f32>
+// CHECK-NEXT:    %[[L:.*]] = memref.load %[[G]][] : memref<f32>
+// CHECK-NEXT:    return %[[L]] : f32
+memref.global "private" constant @uninitialized_constant : memref<f32> = uninitialized
+func.func @no_fold_load_uninit_const_global() -> f32 {
+  %0 = memref.get_global @uninitialized_constant : memref<f32>
+  %1 = memref.load %0[] : memref<f32>
+  return %1 : f32
 }
 
 // -----

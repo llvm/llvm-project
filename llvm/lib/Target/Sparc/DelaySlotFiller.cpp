@@ -55,6 +55,9 @@ struct SparcDelaySlotFillerLegacy : public MachineFunctionPass {
 char SparcDelaySlotFillerLegacy::ID = 0;
 } // end of anonymous namespace
 
+INITIALIZE_PASS(SparcDelaySlotFillerLegacy, "sparc-delay-slot-filler",
+                "SPARC Delay Slot Filler", false, false)
+
 /// createSparcDelaySlotFillerPass - Returns a pass that fills in delay
 /// slots in Sparc MachineFunctions
 ///
@@ -452,7 +455,7 @@ findDelayInstr(MachineBasicBlock &MBB, MachineBasicBlock::iterator slot,
       continue;
 
     if (I->hasUnmodeledSideEffects() || I->isInlineAsm() || I->isPosition() ||
-        I->hasDelaySlot() || I->isBundledWithSucc())
+        I->isBranch() || I->hasDelaySlot() || I->isBundledWithSucc())
       break;
 
     if (delayHasHazard(I, sawLoad, sawStore, RegDefs, RegUses, Subtarget)) {

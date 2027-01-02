@@ -461,12 +461,12 @@ bool isCommutative(const Instruction *I, const Value *ValWithUses,
             all_of(
                 ValWithUses->uses(),
                 [&](const Use &U) {
-                  // Commutative, if icmp eq/ne sub, 0
-                  CmpPredicate Pred;
-                  if (match(U.getUser(),
-                            m_ICmp(Pred, m_Specific(U.get()), m_Zero())) &&
-                      (Pred == ICmpInst::ICMP_EQ || Pred == ICmpInst::ICMP_NE))
-                    return true;
+                  // Commutative, if icmp eq/ne sub, 0 without samesign.
+                  // Swapping operands flips the sign of a nonzero difference.
+                  if (auto *CI = dyn_cast<ICmpInst>(U.getUser()))
+                    return CI->isEquality() && !CI->hasSameSign() &&
+                           CI->getOperand(0) == U.get() &&
+                           match(CI->getOperand(1), m_Zero());
                   // Commutative, if abs(sub nsw, true) or abs(sub, false).
                   // A lane without wrap flags, like an or converted to sub,
                   // does not clear nsw of the vector sub.
@@ -786,8 +786,8 @@ unsigned getShufflevectorNumGroups(ArrayRef<Value *> VL) {
   if (!all_of(VL, IsaPred<ShuffleVectorInst>))
     return 0;
   auto *SV = cast<ShuffleVectorInst>(VL.front());
-  unsigned SVNumElements =
-      cast<FixedVectorType>(SV->getOperand(0)->getType())->getNumElements();
+  Type *SrcTy = SV->getOperand(0)->getType();
+  unsigned SVNumElements = getNumElements(SrcTy);
   unsigned ShuffleMaskSize = SV->getShuffleMask().size();
   if (SVNumElements % ShuffleMaskSize != 0)
     return 0;
@@ -798,6 +798,9 @@ unsigned getShufflevectorNumGroups(ArrayRef<Value *> VL) {
   for (size_t I = 0, E = VL.size(); I != E; I += GroupSize) {
     auto *SV = cast<ShuffleVectorInst>(VL[I]);
     Value *Src = SV->getOperand(0);
+    // The sources of all lanes are concatenated into one vector.
+    if (Src->getType() != SrcTy)
+      return 0;
     ArrayRef<Value *> Group = VL.slice(I, GroupSize);
     SmallBitVector ExpectedIndex(GroupSize);
     if (!all_of(Group, [&](Value *V) {
@@ -806,7 +809,11 @@ unsigned getShufflevectorNumGroups(ArrayRef<Value *> VL) {
           if (SV->getOperand(0) != Src)
             return false;
           int Index;
-          if (!SV->isExtractSubvectorMask(Index))
+          // The vectorized shuffle reads the first operands only.
+          if (!SV->isExtractSubvectorMask(Index) ||
+              any_of(SV->getShuffleMask(), [&](int M) {
+                return M >= static_cast<int>(SVNumElements);
+              }))
             return false;
           ExpectedIndex.set(Index / ShuffleMaskSize);
           return true;
@@ -1053,42 +1060,41 @@ SmallBitVector buildUseMask(int VF, ArrayRef<int> Mask, UseMask MaskArg) {
 
 template <bool IsPoisonOnly>
 SmallBitVector isUndefVector(const Value *V, const SmallBitVector &UseMask) {
-  SmallBitVector Res(UseMask.empty() ? 1 : UseMask.size(), true);
   using T = std::conditional_t<IsPoisonOnly, PoisonValue, UndefValue>;
   if (isa<T>(V))
-    return Res;
-  auto *VecTy = dyn_cast<FixedVectorType>(V->getType());
-  if (!VecTy)
-    return Res.reset();
-  auto *C = dyn_cast<Constant>(V);
-  if (!C) {
-    if (!UseMask.empty()) {
-      const Value *Base = V;
-      while (auto *II = dyn_cast<InsertElementInst>(Base)) {
-        Base = II->getOperand(0);
-        if (isa<T>(II->getOperand(1)))
-          continue;
-        std::optional<unsigned> Idx = getElementIndex(II);
-        if (!Idx)
-          return UseMask;
-        if (*Idx < UseMask.size() && !UseMask.test(*Idx))
-          Res.reset(*Idx);
-      }
-      // TODO: Add analysis for shuffles here too.
-      if (V == Base)
-        return UseMask;
-      Res &= isUndefVector<IsPoisonOnly>(Base, UseMask);
-    } else {
-      Res.reset();
-    }
+    return SmallBitVector(UseMask.empty() ? 1 : UseMask.size(), true);
+  if (UseMask.empty()) {
+    auto *CV = dyn_cast<ConstantVector>(V);
+    return SmallBitVector(1, CV && all_of(CV->operands(), IsaPred<T>));
+  }
+  if (!isa<FixedVectorType>(V->getType()))
+    return SmallBitVector(UseMask.size(), false);
+  if (UseMask.all())
+    return UseMask;
+  if (auto *CV = dyn_cast<ConstantVector>(V)) {
+    SmallBitVector Res = UseMask;
+    for (unsigned I : seq<unsigned>(
+             std::min<unsigned>(CV->getNumOperands(), UseMask.size())))
+      if (!Res.test(I) && isa<T>(CV->getOperand(I)))
+        Res.set(I);
     return Res;
   }
-  for (unsigned I = 0, E = VecTy->getNumElements(); I != E; ++I) {
-    if (Constant *Elem = C->getAggregateElement(I))
-      if (!isa<T>(Elem) &&
-          (UseMask.empty() || (I < UseMask.size() && !UseMask.test(I))))
-        Res.reset(I);
+  // TODO: Add analysis for shuffles here too.
+  if (!isa<InsertElementInst>(V))
+    return UseMask;
+  SmallBitVector Res(UseMask.size(), true);
+  const Value *Base = V;
+  while (auto *II = dyn_cast<InsertElementInst>(Base)) {
+    Base = II->getOperand(0);
+    if (isa<T>(II->getOperand(1)))
+      continue;
+    std::optional<unsigned> Idx = getElementIndex(II);
+    if (!Idx)
+      return UseMask;
+    if (*Idx < UseMask.size() && !UseMask.test(*Idx))
+      Res.reset(*Idx);
   }
+  Res &= isUndefVector<IsPoisonOnly>(Base, UseMask);
   return Res;
 }
 
@@ -1487,18 +1493,17 @@ collectNarrowedLeavesImpl(Value *V, unsigned RdxOpcode, unsigned WideBW,
                                   Depth + 1, MaxDepth, Leaves, ChainInsts);
         return;
       }
-      const APInt *Amt;
+      uint64_t Amt;
       unsigned BW = V->getType()->getScalarSizeInBits();
       auto *Z = dyn_cast<ZExtInst>(BO->getOperand(0));
       if (BO->getOpcode() == Instruction::Shl && Z && S.NarrowBW == 0 &&
-          match(BO->getOperand(1), m_APInt(Amt)) && Amt->ult(BW) &&
+          match(BO->getOperand(1), m_ShiftAmt(Amt)) &&
           Z->getSrcTy()->isIntegerTy() && !Z->getSrcTy()->isIntegerTy(1) &&
-          (BW == WideBW ||
-           Z->getSrcTy()->getIntegerBitWidth() + Amt->getZExtValue() <= BW) &&
-          S.Shift + Amt->getZExtValue() < WideBW) {
+          (BW == WideBW || Z->getSrcTy()->getIntegerBitWidth() + Amt <= BW) &&
+          S.Shift + Amt < WideBW) {
         ChainInsts.push_back(BO);
         ChainInsts.push_back(Z);
-        S.Shift += Amt->getZExtValue();
+        S.Shift += Amt;
         return collectNarrowedLeavesImpl(Z->getOperand(0), RdxOpcode, WideBW, S,
                                          Depth + 1, MaxDepth, Leaves,
                                          ChainInsts);
@@ -1509,35 +1514,36 @@ collectNarrowedLeavesImpl(Value *V, unsigned RdxOpcode, unsigned WideBW,
       // both types.
       if (BW < WideBW && (S.NarrowBW == 0 || BW == S.NarrowBW)) {
         if (BO->getOpcode() == Instruction::Shl &&
-            match(BO->getOperand(1), m_APInt(Amt)) && Amt->ult(BW) &&
-            S.NarrowShift + Amt->getZExtValue() < BW &&
-            S.Shift + S.NarrowShift + Amt->getZExtValue() < WideBW) {
+            match(BO->getOperand(1), m_ShiftAmt(Amt)) &&
+            S.NarrowShift + Amt < BW &&
+            S.Shift + S.NarrowShift + Amt < WideBW) {
           ChainInsts.push_back(BO);
           if (BO->hasNoUnsignedWrap() && S.NarrowBW == 0) {
-            S.Shift += Amt->getZExtValue();
+            S.Shift += Amt;
             // Lossless shls shift out only known-zero bits; record them as
             // the mask so matching lanes can form a splat.
             S.NarrowBW = BW;
-            S.NarrowMask = APInt::getLowBitsSet(BW, BW - Amt->getZExtValue());
+            S.NarrowMask = APInt::getLowBitsSet(BW, BW - Amt);
           } else {
             if (S.NarrowBW == 0) {
               S.NarrowBW = BW;
               S.NarrowMask = APInt::getAllOnes(BW);
             }
-            S.NarrowShift += Amt->getZExtValue();
+            S.NarrowShift += Amt;
           }
           return collectNarrowedLeavesImpl(BO->getOperand(0), RdxOpcode, WideBW,
                                            S, Depth + 1, MaxDepth, Leaves,
                                            ChainInsts);
         }
         Value *X;
-        if (match(BO, m_c_And(m_Value(X), m_APInt(Amt)))) {
+        const APInt *MaskC;
+        if (match(BO, m_c_And(m_Value(X), m_APInt(MaskC)))) {
           ChainInsts.push_back(BO);
           if (S.NarrowBW == 0) {
             S.NarrowBW = BW;
             S.NarrowMask = APInt::getAllOnes(BW);
           }
-          S.NarrowMask &= *Amt << S.NarrowShift;
+          S.NarrowMask &= *MaskC << S.NarrowShift;
           return collectNarrowedLeavesImpl(X, RdxOpcode, WideBW, S, Depth + 1,
                                            MaxDepth, Leaves, ChainInsts);
         }
@@ -1700,7 +1706,8 @@ APInt getScalarMaxValue(const Value *V, unsigned Depth) {
   const APInt Unknown = APInt::getAllOnes(BitWidth);
   if (Depth > MaxBitPackAnalysisDepth || !V->getType()->isIntegerTy())
     return Unknown;
-  const APInt *C, *Amt;
+  const APInt *C;
+  uint64_t Amt;
   if (match(V, m_APInt(C)))
     return *C;
   Value *L, *R;
@@ -1717,13 +1724,11 @@ APInt getScalarMaxValue(const Value *V, unsigned Depth) {
   if (match(V, m_And(m_Value(L), m_Value(R))))
     return APIntOps::umin(getScalarMaxValue(L, Depth + 1),
                           getScalarMaxValue(R, Depth + 1));
-  if (match(V, m_LShr(m_Value(L), m_APInt(Amt))) && Amt->ult(BitWidth))
-    return getScalarMaxValue(L, Depth + 1).lshr(*Amt);
-  if (match(V, m_Shl(m_Value(L), m_APInt(Amt))) && Amt->ult(BitWidth)) {
+  if (match(V, m_LShr(m_Value(L), m_ShiftAmt(Amt))))
+    return getScalarMaxValue(L, Depth + 1).lshr(Amt);
+  if (match(V, m_Shl(m_Value(L), m_ShiftAmt(Amt)))) {
     APInt LMax = getScalarMaxValue(L, Depth + 1);
-    return LMax.getActiveBits() + Amt->getZExtValue() <= BitWidth
-               ? LMax.shl(*Amt)
-               : Unknown;
+    return LMax.getActiveBits() + Amt <= BitWidth ? LMax.shl(Amt) : Unknown;
   }
   if (match(V, m_ZExt(m_Value(L))))
     return getScalarMaxValue(L, Depth + 1).zext(BitWidth);

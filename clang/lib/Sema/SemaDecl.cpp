@@ -4939,8 +4939,8 @@ void Sema::MergeVarDecl(VarDecl *New, LookupResult &Previous) {
     return New->setInvalidDecl();
   }
 
-  if (New->isInline() && !Old->getMostRecentDecl()->isInline()) {
-    if (VarDecl *Def = Old->getDefinition()) {
+  if (New->isInline()) {
+    if (VarDecl *Def = Old->getDefinition(); Def && !Def->isInline()) {
       // C++1z [dcl.fcn.spec]p4:
       //   If the definition of a variable appears in a translation unit before
       //   its first declaration as inline, the program is ill-formed.
@@ -10879,6 +10879,10 @@ Sema::ActOnFunctionDeclarator(Scope *S, Declarator &D, DeclContext *DC,
   // Finally, we know we have the right number of parameters, install them.
   NewFD->setParams(Params);
 
+  // Now that the parameter types are known, find the hidden friends of
+  // imported class template instantiations that this may redeclare.
+  LookupImportedHiddenFriendRedeclarations(NewFD, Previous);
+
   // If this declarator is a declaration and not a definition, its parameters
   // will not be pushed onto a scope chain. That means we will not issue any
   // reserved identifier warnings for the declaration, but we will for the
@@ -16675,6 +16679,7 @@ Decl *Sema::ActOnStartOfFunctionDef(Scope *FnBodyScope, Decl *D,
       assert(inTemplateInstantiation() &&
              "There should be an active template instantiation on the stack "
              "when instantiating a generic lambda!");
+      Sema::ContextRAII EnterLambdaBody(*this, FD);
       RebuildLambdaScopeInfo(cast<CXXMethodDecl>(D));
     }
   } else {

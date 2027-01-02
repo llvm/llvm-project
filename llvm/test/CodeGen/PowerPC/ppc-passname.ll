@@ -22,15 +22,15 @@
 ; STOP-AFTER-TOC-REG-DEPS: PowerPC TOC Register Dependencies
 
 
-; Test pass name: ppc-vsx-copy.
-; RUN: llc -mtriple=powerpc64le-unknown-unknown < %s -debug-pass=Structure -stop-before=ppc-vsx-copy -o /dev/null 2>&1 | FileCheck %s -check-prefix=STOP-BEFORE-VSX-COPY
-; STOP-BEFORE-VSX-COPY-NOT: -ppc-vsx-copy
-; STOP-BEFORE-VSX-COPY-NOT: "ppc-vsx-copy" pass is not registered.
+; Test pass name: ppc-vsx-wacc-copy.
+; RUN: llc -mtriple=powerpc64le-unknown-unknown < %s -debug-pass=Structure -stop-before=ppc-vsx-wacc-copy -o /dev/null 2>&1 | FileCheck %s -check-prefix=STOP-BEFORE-VSX-COPY
+; STOP-BEFORE-VSX-COPY-NOT: -ppc-vsx-wacc-copy
+; STOP-BEFORE-VSX-COPY-NOT: "ppc-vsx-wacc-copy" pass is not registered.
 ; STOP-BEFORE-VSX-COPY-NOT: PowerPC VSX Copy Legalization
 
-; RUN: llc -mtriple=powerpc64le-unknown-unknown < %s -debug-pass=Structure -stop-after=ppc-vsx-copy -o /dev/null 2>&1 | FileCheck %s -check-prefix=STOP-AFTER-VSX-COPY
-; STOP-AFTER-VSX-COPY: -ppc-vsx-copy
-; STOP-AFTER-VSX-COPY-NOT: "ppc-vsx-copy" pass is not registered.
+; RUN: llc -mtriple=powerpc64le-unknown-unknown < %s -debug-pass=Structure -stop-after=ppc-vsx-wacc-copy -o /dev/null 2>&1 | FileCheck %s -check-prefix=STOP-AFTER-VSX-COPY
+; STOP-AFTER-VSX-COPY: -ppc-vsx-wacc-copy
+; STOP-AFTER-VSX-COPY-NOT: "ppc-vsx-wacc-copy" pass is not registered.
 ; STOP-AFTER-VSX-COPY: PowerPC VSX Copy Legalization
 
 

@@ -905,9 +905,8 @@ define i128 @isolate_msb_i128(i128 %a0, i128 %idx) nounwind {
 ; SSE-NEXT:    xorl $63, %eax
 ; SSE-NEXT:    bsrq %rdi, %rcx
 ; SSE-NEXT:    xorl $63, %ecx
-; SSE-NEXT:    orb $64, %cl
+; SSE-NEXT:    orl $64, %ecx
 ; SSE-NEXT:    testq %rsi, %rsi
-; SSE-NEXT:    movzbl %cl, %ecx
 ; SSE-NEXT:    cmovnel %eax, %ecx
 ; SSE-NEXT:    movabsq $-9223372036854775808, %rdx # imm = 0x8000000000000000
 ; SSE-NEXT:    xorl %eax, %eax
@@ -954,19 +953,18 @@ define i128 @isolate_msb_i128_vector(<2 x i64> %v0, i128 %idx) nounwind {
 ; SSE2:       # %bb.0:
 ; SSE2-NEXT:    movq %xmm0, %rax
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm1 = xmm0[2,3,2,3]
-; SSE2-NEXT:    movq %xmm1, %rcx
+; SSE2-NEXT:    movq %xmm1, %rdx
 ; SSE2-NEXT:    pxor %xmm1, %xmm1
 ; SSE2-NEXT:    pcmpeqd %xmm0, %xmm1
 ; SSE2-NEXT:    movmskps %xmm1, %esi
 ; SSE2-NEXT:    xorl $15, %esi
-; SSE2-NEXT:    bsrq %rcx, %rdx
-; SSE2-NEXT:    xorl $63, %edx
-; SSE2-NEXT:    bsrq %rax, %rax
-; SSE2-NEXT:    xorl $63, %eax
-; SSE2-NEXT:    orb $64, %al
-; SSE2-NEXT:    testq %rcx, %rcx
-; SSE2-NEXT:    movzbl %al, %ecx
-; SSE2-NEXT:    cmovnel %edx, %ecx
+; SSE2-NEXT:    bsrq %rdx, %rdi
+; SSE2-NEXT:    xorl $63, %edi
+; SSE2-NEXT:    bsrq %rax, %rcx
+; SSE2-NEXT:    xorl $63, %ecx
+; SSE2-NEXT:    orl $64, %ecx
+; SSE2-NEXT:    testq %rdx, %rdx
+; SSE2-NEXT:    cmovnel %edi, %ecx
 ; SSE2-NEXT:    movabsq $-9223372036854775808, %rdx # imm = 0x8000000000000000
 ; SSE2-NEXT:    xorl %eax, %eax
 ; SSE2-NEXT:    shrdq %cl, %rdx, %rax
@@ -983,15 +981,14 @@ define i128 @isolate_msb_i128_vector(<2 x i64> %v0, i128 %idx) nounwind {
 ; SSE42-LABEL: isolate_msb_i128_vector:
 ; SSE42:       # %bb.0:
 ; SSE42-NEXT:    movq %xmm0, %rax
-; SSE42-NEXT:    pextrq $1, %xmm0, %rcx
-; SSE42-NEXT:    bsrq %rcx, %rdx
-; SSE42-NEXT:    xorl $63, %edx
-; SSE42-NEXT:    bsrq %rax, %rax
-; SSE42-NEXT:    xorl $63, %eax
-; SSE42-NEXT:    orb $64, %al
-; SSE42-NEXT:    testq %rcx, %rcx
-; SSE42-NEXT:    movzbl %al, %ecx
-; SSE42-NEXT:    cmovnel %edx, %ecx
+; SSE42-NEXT:    pextrq $1, %xmm0, %rdx
+; SSE42-NEXT:    bsrq %rdx, %rsi
+; SSE42-NEXT:    xorl $63, %esi
+; SSE42-NEXT:    bsrq %rax, %rcx
+; SSE42-NEXT:    xorl $63, %ecx
+; SSE42-NEXT:    orl $64, %ecx
+; SSE42-NEXT:    testq %rdx, %rdx
+; SSE42-NEXT:    cmovnel %esi, %ecx
 ; SSE42-NEXT:    movabsq $-9223372036854775808, %rdx # imm = 0x8000000000000000
 ; SSE42-NEXT:    xorl %eax, %eax
 ; SSE42-NEXT:    shrdq %cl, %rdx, %rax
@@ -1044,9 +1041,8 @@ define i128 @isolate_msb_i128_load(ptr %p0, i128 %idx) nounwind {
 ; SSE-NEXT:    xorl $63, %eax
 ; SSE-NEXT:    bsrq %rsi, %rcx
 ; SSE-NEXT:    xorl $63, %ecx
-; SSE-NEXT:    orb $64, %cl
+; SSE-NEXT:    orl $64, %ecx
 ; SSE-NEXT:    testq %rdi, %rdi
-; SSE-NEXT:    movzbl %cl, %ecx
 ; SSE-NEXT:    cmovnel %eax, %ecx
 ; SSE-NEXT:    movabsq $-9223372036854775808, %rdx # imm = 0x8000000000000000
 ; SSE-NEXT:    xorl %eax, %eax

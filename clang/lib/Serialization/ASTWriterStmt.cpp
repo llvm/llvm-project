@@ -841,7 +841,7 @@ void ASTStmtWriter::VisitStringLiteral(StringLiteral *E) {
   // Store the trailing array of char holding the string data.
   StringRef StrData = E->getBytes();
   for (unsigned I = 0, N = E->getByteLength(); I != N; ++I)
-    Record.push_back(StrData[I]);
+    Record.push_back(static_cast<unsigned char>(StrData[I]));
 
   Code = serialization::EXPR_STRING_LITERAL;
 }
@@ -2869,6 +2869,12 @@ void ASTStmtWriter::VisitOMPAssumeDirective(OMPAssumeDirective *D) {
   Code = serialization::STMT_OMP_ASSUME_DIRECTIVE;
 }
 
+void ASTStmtWriter::VisitOMPTaskgraphDirective(OMPTaskgraphDirective *D) {
+  VisitStmt(D);
+  VisitOMPExecutableDirective(D);
+  Code = serialization::STMT_OMP_TASKGRAPH_DIRECTIVE;
+}
+
 void ASTStmtWriter::VisitOMPErrorDirective(OMPErrorDirective *D) {
   VisitStmt(D);
   Record.push_back(D->getNumClauses());
@@ -3319,7 +3325,12 @@ void ASTWriter::WriteSubStmt(ASTContext &Context, Stmt *S) {
 
   llvm::DenseMap<Stmt *, uint64_t>::iterator I = SubStmtEntries.find(S);
   if (I != SubStmtEntries.end()) {
-    Record.push_back(I->second);
+    // Write this offset relative to the DECLTYPES block so that it doesn't
+    // depend on the size of the unhashed control block.
+    assert(DeclTypesBlockStartOffset &&
+           I->second >= DeclTypesBlockStartOffset &&
+           "STMT_REF_PTR offset outside DECLTYPES block");
+    Record.push_back(I->second - DeclTypesBlockStartOffset);
     Stream.EmitRecord(serialization::STMT_REF_PTR, Record);
     return;
   }

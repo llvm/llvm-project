@@ -206,6 +206,10 @@ int unevaluated_recursive_function() {
   return 0;
 }
 
+void noexcept_recursive_function() {
+  (void)noexcept(noexcept_recursive_function()); // no-warning: unevaluated
+}
+
 void func1(int i) { // expected-warning {{call itself}}
   if (i || !i)
     func1(i);

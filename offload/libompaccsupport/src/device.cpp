@@ -70,7 +70,9 @@ int HostDataToTargetTy::addEventIfNecessary(DeviceTy &Device,
 DeviceTy::DeviceTy(int32_t DeviceID, ol_platform_handle_t Platform,
                    ol_device_handle_t DeviceHandle, PluginManager *PM)
     : DeviceID(DeviceID), Platform(Platform), DeviceHandle(DeviceHandle),
-      PM(PM), MappingInfo(*this) {}
+      PM(PM), MappingInfo(*this) {
+  (void)dbgs(); // Referenced in destructor => ensure it is destructed after us.
+}
 
 DeviceTy::~DeviceTy() {
   if (DeviceID == -1 || !INFO_VERBOSITY(OMP_INFOTYPE_DUMP_TABLE))
@@ -1612,7 +1614,7 @@ int32_t DeviceTy::launchKernel(void *TgtEntryPtr, void **TgtVarsPtr,
 }
 
 int32_t DeviceTy::synchronize(AsyncInfoTy &AsyncInfo) {
-  ol_queue_handle_t Queue = AsyncInfo.getQueue();
+  ol_queue_handle_t Queue = AsyncInfo.getQueueIfCreated();
   if (!Queue)
     return OFFLOAD_SUCCESS;
   if (auto Res = olSyncQueue(Queue)) {
@@ -1624,7 +1626,7 @@ int32_t DeviceTy::synchronize(AsyncInfoTy &AsyncInfo) {
 }
 
 int32_t DeviceTy::queryAsync(AsyncInfoTy &AsyncInfo) {
-  ol_queue_handle_t Queue = AsyncInfo.getQueue();
+  ol_queue_handle_t Queue = AsyncInfo.getQueueIfCreated();
   if (!Queue)
     return OFFLOAD_SUCCESS;
   if (auto Res = olQueryQueue(Queue, /*IsComplete=*/nullptr)) {

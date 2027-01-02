@@ -1422,9 +1422,6 @@ template <class ELFT> Triple::ArchType ELFObjectFile<ELFT>::getArch() const {
       return Triple::UnknownArch;
 
     unsigned MACH = EF.getHeader().e_flags & ELF::EF_AMDGPU_MACH;
-    if (MACH >= ELF::EF_AMDGPU_MACH_R600_FIRST &&
-        MACH <= ELF::EF_AMDGPU_MACH_R600_LAST)
-      return Triple::r600;
     if (MACH >= ELF::EF_AMDGPU_MACH_AMDGCN_FIRST &&
         MACH <= ELF::EF_AMDGPU_MACH_AMDGCN_LAST)
       return Triple::amdgpu;

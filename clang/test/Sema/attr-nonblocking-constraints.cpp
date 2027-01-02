@@ -618,6 +618,58 @@ void nb28() [[clang::nonblocking]] {
 	bool x = __is_constructible(int, const int&);
 }
 
+// --- Make sure we don't traverse constant expressions. ---
+
+namespace ConstantExprTest {
+
+void blocking(); // expected-note {{declaration cannot be inferred 'nonblocking' because it has no definition in this translation unit}}
+
+consteval int immediate(int x) { if (x < 0) throw 42; return x; }
+consteval int immediate_blocking() [[clang::nonblocking(false)]] { return 1; }
+constexpr int maybe_runtime(int x) { if (x < 0) throw 42; return x; } // expected-note {{function cannot be inferred 'nonblocking' because it throws or catches exceptions}}
+
+struct ImmediateCtor {
+	int x;
+	consteval ImmediateCtor(int x) : x(x) { if (x < 0) throw 42; }
+};
+
+struct ImmediateCtorUnsafeDtor {
+	int x;
+	consteval ImmediateCtorUnsafeDtor(int x) : x(x) { if (x < 0) throw 42; }
+	constexpr ~ImmediateCtorUnsafeDtor() { if (x < 0) blocking(); } // expected-note {{destructor cannot be inferred 'nonblocking' because it calls non-'nonblocking' function 'ConstantExprTest::blocking'}}
+};
+
+template <int N>
+struct Int { static constexpr int value = N; };
+
+void immediate_calls() [[clang::nonblocking]]
+{
+	int a = immediate(1);
+	int b = immediate_blocking();
+	ImmediateCtor c(1);
+}
+
+void constant_contexts(int x) [[clang::nonblocking]]
+{
+	switch (x) {
+	case maybe_runtime(1):
+		break;
+	}
+	if constexpr (maybe_runtime(1) == 1) {}
+	int a = Int<maybe_runtime(2)>::value;
+	enum { K = maybe_runtime(3) };
+	static_assert(maybe_runtime(4) == 4);
+}
+
+// Code which does run is still diagnosed.
+void runtime_code(int x) [[clang::nonblocking]]
+{
+	int a = immediate(1) + maybe_runtime(x); // expected-warning {{function with 'nonblocking' attribute must not call non-'nonblocking' function 'ConstantExprTest::maybe_runtime'}}
+	ImmediateCtorUnsafeDtor b(1); // expected-warning {{function with 'nonblocking' attribute must not call non-'nonblocking' destructor 'ConstantExprTest::ImmediateCtorUnsafeDtor::~ImmediateCtorUnsafeDtor'}}
+}
+
+} // namespace ConstantExprTest
+
 // --- nonblocking implies noexcept ---
 #pragma clang diagnostic warning "-Wperf-constraint-implies-noexcept"
 

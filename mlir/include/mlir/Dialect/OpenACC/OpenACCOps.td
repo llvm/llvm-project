@@ -3068,7 +3068,8 @@ def OpenACC_LoopOp
 def OpenACC_YieldOp : OpenACC_Op<"yield", [Pure, ReturnLike, Terminator,
     ParentOneOf<["FirstprivateRecipeOp, LoopOp, ParallelOp, PrivateRecipeOp,"
                  "ReductionRecipeOp, ReductionInitOp, ReductionCombineRegionOp,"
-                 "ReductionDestroyOp, SerialOp, AtomicUpdateOp, ComputeRegionOp"]>]> {
+                 "ReductionDestroyOp, SerialOp, AtomicUpdateOp, ComputeRegionOp,"
+                 "PredicateRegionOp"]>]> {
   let summary = "Acc yield and termination operation";
 
   let description = [{

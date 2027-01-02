@@ -147,3 +147,37 @@ TEST(IntervalSetTest, Overlaps) {
   EXPECT_FALSE(S.overlaps(5, 7));
   EXPECT_FALSE(S.overlaps(10, 12));
 }
+
+TEST(IntervalSetTest, Contains) {
+  // Check that contains forwards to the underlying map. Edge cases are
+  // covered by the IntervalMap::contains tests.
+  IntervalSet<unsigned, IntervalCoalescing::Enabled> S;
+
+  EXPECT_FALSE(S.contains(7, 10));
+
+  S.insert(7, 10);
+
+  EXPECT_TRUE(S.contains(8, 9));
+  EXPECT_FALSE(S.contains(5, 8));
+  EXPECT_FALSE(S.contains(9, 12));
+}
+
+TEST(IntervalSetTest, ContainsAcrossAdjacentRanges) {
+  // Check that a query spanning two abutting ranges is contained only if the
+  // ranges were coalesced.
+  IntervalSet<unsigned, IntervalCoalescing::Enabled> S1;
+
+  S1.insert(7, 8);
+  S1.insert(8, 9);
+
+  EXPECT_TRUE(S1.contains(7, 9));
+
+  IntervalSet<unsigned, IntervalCoalescing::Disabled> S2;
+
+  S2.insert(7, 8);
+  S2.insert(8, 9);
+
+  EXPECT_TRUE(S2.contains(7, 8));
+  EXPECT_TRUE(S2.contains(8, 9));
+  EXPECT_FALSE(S2.contains(7, 9));
+}

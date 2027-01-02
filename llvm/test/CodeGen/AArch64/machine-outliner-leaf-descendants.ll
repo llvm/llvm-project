@@ -99,7 +99,7 @@ define i32 @_Z2f6v() minsize {
 ; CHECK-BASELINE-NEXT: mov     w2, #0x3
 ; CHECK-BASELINE-NEXT: mov     w3, #0x4
 ; CHECK-BASELINE-NEXT: mov     w4, #0x5
-; CHECK-BASELINE-NEXT: mov     w5, #0x8
+; CHECK-BASELINE-NEXT: mov     w5, #0x7
 ; CHECK-BASELINE-NEXT: b
 
 ; CHECK-BASELINE: <_OUTLINED_FUNCTION_2>:
@@ -108,7 +108,7 @@ define i32 @_Z2f6v() minsize {
 ; CHECK-BASELINE-NEXT: mov     w2, #0x3
 ; CHECK-BASELINE-NEXT: mov     w3, #0x4
 ; CHECK-BASELINE-NEXT: mov     w4, #0x5
-; CHECK-BASELINE-NEXT: mov     w5, #0x7
+; CHECK-BASELINE-NEXT: mov     w5, #0x8
 ; CHECK-BASELINE-NEXT: b
 
 ; CHECK-LEAF-DESCENDANTS: <_OUTLINED_FUNCTION_0>:

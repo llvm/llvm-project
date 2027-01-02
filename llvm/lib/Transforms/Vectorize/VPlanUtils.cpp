@@ -704,7 +704,6 @@ VPScalarIVStepsRecipe *vputils::createScalarIVSteps(
     Type *ResultTy, VPValue *StartV, VPValue *Step, DebugLoc DL,
     VPBuilder &Builder, const VPIRFlags::WrapFlagsTy &Flags) {
   VPRegionBlock *LoopRegion = Plan.getVectorLoopRegion();
-  VPBasicBlock *HeaderVPBB = LoopRegion->getEntryBasicBlock();
   VPValue *CanonicalIV = LoopRegion->getCanonicalIV();
   VPValue *BaseIV =
       Builder.createDerivedIV(Kind, FPBinOp, StartV, CanonicalIV, Step, Flags);
@@ -722,10 +721,8 @@ VPScalarIVStepsRecipe *vputils::createScalarIVSteps(
     assert(StepTy->getPrimitiveSizeInBits() >=
                ResultTy->getPrimitiveSizeInBits() &&
            "Step's type must be at least as large as ResultTy");
-    auto *VecPreheader =
-        cast<VPBasicBlock>(HeaderVPBB->getSingleHierarchicalPredecessor());
     VPBuilder::InsertPointGuard Guard(Builder);
-    Builder.setInsertPoint(VecPreheader);
+    Builder.setInsertPoint(Plan.getVectorPreheader());
     Step = Builder.createScalarZExtOrTrunc(Step, ResultTy, DL);
   }
   return Builder.createScalarIVSteps(InductionOpcode, FPBinOp, BaseIV, Step,
@@ -1258,11 +1255,8 @@ VPValue *VPSCEVExpander::expandImpl(const SCEV *S) {
       // pointer-typed min/max as cmp + select, matching SCEVExpander.
       VPValue *Cmp = Builder.createICmp(
           MinMaxIntrinsic::getPredicate(IntrinsicID), Result, Op, DL);
-      Result = Builder.createSelect(Cmp, Result, Op, DL);
-      Function &F = *Builder.getPlan().getIRFunction();
-      if (MDNode *MD =
-              getExplicitlyUnknownBranchWeightsIfProfiled(F, "scev-expander"))
-        cast<VPInstruction>(Result)->setMetadata(LLVMContext::MD_prof, MD);
+      Result = Builder.createSelectWithUnknownProfile(Cmp, Result, Op,
+                                                      "scev-expander", DL);
     }
     return Result;
   }

@@ -45,7 +45,7 @@ for.end:                                          ; preds = %length.exit, %entry
 ; CHECK-LABEL: @with_landingpad
 ; CHECK: catch.preheader:
 ; CHECK:   br label %catch, !dbg [[LPAD_PREHEADER_LOC:![0-9]+]]
-; CHECK: catch.preheader.split-lp:
+; CHECK: catch.preheader.split-lp.backedge:
 ; CHECK:   br label %catch, !dbg [[LPAD_PREHEADER_LOC]]
 
 define void @with_landingpad() uwtable ssp personality ptr @__gxx_personality_v0 {

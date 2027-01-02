@@ -939,11 +939,11 @@ static Decomposition decomposeImpl(Value *V, ConstraintInfo &Info,
     return V;
   }
 
-  if (match(V, m_Exact(m_Shr(m_Value(Op0), m_ConstantInt(CI))))) {
+  uint64_t ShAmt;
+  if (match(V, m_Exact(m_Shr(m_Value(Op0), m_ShiftAmt(ShAmt))))) {
     bool IsAShr = cast<Operator>(V)->getOpcode() == Instruction::AShr;
-    if (CI->getValue().ult(std::min(63u, CI->getBitWidth())) &&
-        (IsSigned == IsAShr || Info.isKnownNonNegative(Op0))) {
-      int64_t Factor = int64_t(1) << CI->getZExtValue();
+    if (ShAmt < 63 && (IsSigned == IsAShr || Info.isKnownNonNegative(Op0))) {
+      int64_t Factor = int64_t(1) << ShAmt;
       auto Result = decompose(Op0, Info, IsSigned, DL);
       if (Result.Offset % Factor == 0 &&
           all_of(Result.Vars, [Factor](const DecompEntry &E) {
@@ -1742,10 +1742,7 @@ static bool getConstraintFromMemoryAccess(GetElementPtrInst &GEP,
   if (auto *InnerGEP = dyn_cast<GetElementPtrInst>(Base))
     Base = InnerGEP->getPointerOperand();
 
-  // Set RoundToAlign=true to be conservative, since we are not clear on
-  // whether an out of bounds access to the padding is UB or not.
-  std::optional<TypeSize> Size =
-      getBaseObjectSize(Base, DL, &TLI, /*RoundToAlign=*/true);
+  std::optional<TypeSize> Size = getBaseObjectSize(Base, DL, &TLI);
   if (!Size || Size->isScalable())
     return false;
 
@@ -2310,7 +2307,7 @@ static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
 
     auto &CSToUse = Info.getCS(R.IsSigned);
     if (auto ImpliedCondition = R.isImpliedBy(CSToUse)) {
-      if (!DebugCounter::shouldExecute(EliminatedCounter))
+      if (!A->getContext().getDebugCounters().shouldExecute(EliminatedCounter))
         return std::nullopt;
       LLVM_DEBUG({
         dbgs() << "Condition ";
@@ -2369,7 +2366,7 @@ static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
     CmpInst::Predicate P = Inverse ? CmpInst::getInversePredicate(Pred) : Pred;
     if (!isMinMaxCmpKnownTrue(P, A, B, Info))
       continue;
-    if (!DebugCounter::shouldExecute(EliminatedCounter))
+    if (!A->getContext().getDebugCounters().shouldExecute(EliminatedCounter))
       return std::nullopt;
 
     LLVM_DEBUG({

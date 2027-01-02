@@ -122,6 +122,16 @@ def AutomapToTargetDataPass
   let dependentDialects = ["mlir::omp::OpenMPDialect"];
 }
 
+def IndirectCallLookupPass
+    : FlangOpenMPPass<"omp-indirect-call-lookup", "mlir::ModuleOp"> {
+  let summary = "Route GPU indirect calls with unknown callees through the "
+                "OpenMP indirect-call lookup runtime function.";
+  let dependentDialects = [
+    "mlir::func::FuncDialect",
+    "fir::FIROpsDialect"
+  ];
+}
+
 def UnimplementedDeviceCheckPass
     : FlangOpenMPPass<"omp-unimplemented-device-check", "::mlir::ModuleOp"> {
   let summary = "Report not-yet-implemented situations on target device code";

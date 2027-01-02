@@ -1682,6 +1682,94 @@ if.end:
   ret i1  %cmp1
 }
 
+define i1 @phi_knownnonzero_samesign(i1 %c1, i1 %c2, i8 %x) {
+; CHECK-LABEL: @phi_knownnonzero_samesign(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[C1:%.*]], label [[END:%.*]], label [[A:%.*]]
+; CHECK:       a:
+; CHECK-NEXT:    br i1 [[C2:%.*]], label [[END]], label [[B:%.*]]
+; CHECK:       b:
+; CHECK-NEXT:    br label [[END]]
+; CHECK:       end:
+; CHECK-NEXT:    [[P:%.*]] = phi i8 [ [[X:%.*]], [[ENTRY:%.*]] ], [ -1, [[A]] ], [ -1, [[B]] ]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i8 [[P]], 0
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+entry:
+  br i1 %c1, label %end, label %a
+
+a:
+  br i1 %c2, label %end, label %b
+
+b:
+  br label %end
+
+end:
+  %p = phi i8 [ %x, %entry ], [ -1, %a ], [ 1, %b ]
+  %cmp = icmp samesign eq i8 %p, 0
+  ret i1 %cmp
+}
+
+define i1 @phi_knownnonzero_samesign_or(i1 %c1, i1 %c2, i8 %x, i8 %mask) {
+; CHECK-LABEL: @phi_knownnonzero_samesign_or(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[C1:%.*]], label [[END:%.*]], label [[A:%.*]]
+; CHECK:       a:
+; CHECK-NEXT:    br i1 [[C2:%.*]], label [[END]], label [[B:%.*]]
+; CHECK:       b:
+; CHECK-NEXT:    br label [[END]]
+; CHECK:       end:
+; CHECK-NEXT:    [[P:%.*]] = phi i8 [ [[X:%.*]], [[ENTRY:%.*]] ], [ -1, [[A]] ], [ -1, [[B]] ]
+; CHECK-NEXT:    [[OR:%.*]] = or i8 [[P]], [[MASK:%.*]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i8 [[OR]], 0
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+entry:
+  br i1 %c1, label %end, label %a
+
+a:
+  br i1 %c2, label %end, label %b
+
+b:
+  br label %end
+
+end:
+  %p = phi i8 [ %x, %entry ], [ -1, %a ], [ 1, %b ]
+  %or = or disjoint i8 %p, %mask
+  %cmp = icmp samesign ne i8 %or, 0
+  ret i1 %cmp
+}
+
+define i1 @phi_knownnonzero_samesign_or_positive(i1 %c1, i1 %c2, i8 %x, i8 %mask) {
+; CHECK-LABEL: @phi_knownnonzero_samesign_or_positive(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[C1:%.*]], label [[END:%.*]], label [[A:%.*]]
+; CHECK:       a:
+; CHECK-NEXT:    br i1 [[C2:%.*]], label [[END]], label [[B:%.*]]
+; CHECK:       b:
+; CHECK-NEXT:    br label [[END]]
+; CHECK:       end:
+; CHECK-NEXT:    [[P:%.*]] = phi i8 [ [[X:%.*]], [[ENTRY:%.*]] ], [ 2, [[A]] ], [ 2, [[B]] ]
+; CHECK-NEXT:    [[OR:%.*]] = or i8 [[P]], [[MASK:%.*]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ne i8 [[OR]], 0
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+entry:
+  br i1 %c1, label %end, label %a
+
+a:
+  br i1 %c2, label %end, label %b
+
+b:
+  br label %end
+
+end:
+  %p = phi i8 [ %x, %entry ], [ 2, %a ], [ 1, %b ]
+  %or = or disjoint i8 %p, %mask
+  %cmp = icmp samesign ne i8 %or, 0
+  ret i1 %cmp
+}
+
 define i1 @phi_knownnonzero_ne_oricmp(i32 %n, i32 %s, ptr %P, i32 %val) {
 ; CHECK-LABEL: @phi_knownnonzero_ne_oricmp(
 ; CHECK-NEXT:  entry:

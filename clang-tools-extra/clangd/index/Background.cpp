@@ -233,9 +233,9 @@ void BackgroundIndex::update(
       const auto &Hash = FileIt.getValue().second;
       auto DigestIt = ShardVersions.try_emplace(Path);
       ShardVersion &SV = DigestIt.first->second;
-      // Skip if file is already up to date, unless previous index was broken
-      // and this one is not.
-      if (!DigestIt.second && SV.Digest == Hash && SV.HadErrors && !HadErrors)
+      // Don't replace an index without errors with one that has errors, if the
+      // file is unchanged.
+      if (!DigestIt.second && SV.Digest == Hash && !SV.HadErrors && HadErrors)
         continue;
       SV.Digest = Hash;
       SV.HadErrors = HadErrors;

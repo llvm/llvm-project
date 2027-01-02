@@ -1,0 +1,44 @@
+# REQUIRES: asserts
+# RUN: not llc -mtriple=x86_64 -run-pass=x86-compress-evex -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64 -passes=x86-compress-evex -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64 -run-pass=x86-expand-pseudo -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64 -passes=x86-expand-pseudo -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64 -run-pass=x86-fixup-bw-insts -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64 -passes=x86-fixup-bw-insts -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64 -run-pass=x86-fixup-inst-tuning -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64 -passes=x86-fixup-inst-tuning -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64 -run-pass=x86-fixup-leas -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64 -passes=x86-fixup-leas -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64 -run-pass=x86-fixup-vector-constants -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64 -passes=x86-fixup-vector-constants -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64 -run-pass=x86-fp-stackifier -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64 -passes=x86-fp-stackifier -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64 -run-pass=x86-insert-vzeroupper -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64 -passes=x86-insert-vzeroupper -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64 -run-pass=x86-pad-short-functions -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64 -passes=x86-pad-short-functions -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64 -run-pass=x86-lower-tile-copy -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64 -passes=x86-lower-tile-copy -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=x86_64 -run-pass=x86-lvi-load -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=x86_64 -passes=x86-lvi-load -filetype=null %s 2>&1 | FileCheck %s
+
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function has_vregs.
+# CHECK-NEXT: Required properties: NoVRegs
+# CHECK-NEXT: Current properties: IsSSA, NoPHIs, TracksLiveness{{$}}
+---
+name:            has_vregs
+body:             |
+  bb.0:
+    liveins: $edi
+    %0:gr32 = COPY $edi
+...

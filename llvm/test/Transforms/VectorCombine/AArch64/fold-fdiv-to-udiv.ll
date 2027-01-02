@@ -32,9 +32,9 @@ define <4 x i32> @fold_v4i32_constant(<4 x i32> %x) {
 }
 
 ; ValueTracking proves %nz is non-zero via bitwise OR. Should fold.
-define <4 x i32> @fold_vector_value_tracking(<4 x i32> %x, <4 x i32> %y) {
+define <4 x i32> @fold_vector_value_tracking(<4 x i32> %x, <4 x i32> noundef %y) {
 ; CHECK-LABEL: define <4 x i32> @fold_vector_value_tracking(
-; CHECK-SAME: <4 x i32> [[X:%.*]], <4 x i32> [[Y:%.*]]) #[[ATTR0]] {
+; CHECK-SAME: <4 x i32> [[X:%.*]], <4 x i32> noundef [[Y:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[NZ:%.*]] = or <4 x i32> [[Y]], splat (i32 1)
 ; CHECK-NEXT:    [[RES:%.*]] = udiv <4 x i32> [[X]], [[NZ]]
 ; CHECK-NEXT:    ret <4 x i32> [[RES]]
@@ -222,9 +222,9 @@ define i32 @no_fold_scalar_constant_zero(i32 %x) {
   ret i32 %res
 }
 
-define i32 @fold_scalar_constant_numerator(i32 %y) {
+define i32 @fold_scalar_constant_numerator(i32 noundef %y) {
 ; CHECK-LABEL: define i32 @fold_scalar_constant_numerator(
-; CHECK-SAME: i32 [[Y:%.*]]) #[[ATTR0]] {
+; CHECK-SAME: i32 noundef [[Y:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[NZ:%.*]] = or i32 [[Y]], 1
 ; CHECK-NEXT:    [[RES:%.*]] = udiv i32 10, [[NZ]]
 ; CHECK-NEXT:    ret i32 [[RES]]

@@ -109,6 +109,8 @@ class HexagonMCChecker {
   // same packet with another HLX instruction that uses a scalar register or
   // an immediate. HLX loads and stores are excluded.
   bool checkHLX64BitRegUse();
+  // Prior to v73, the pause immediate is limited to 8 bits.
+  bool checkValidPause();
 
   static void compoundRegisterMap(unsigned &);
 

@@ -3040,8 +3040,12 @@ bool GCNHazardRecognizer::fixShift64HighRegBug(MachineInstr *MI) {
   Register DstReg = MI->getOperand(0).getReg();
   if (!Src1->isReg() || Src1->getReg() != DstReg) {
     Register DstLo = TRI.getSubReg(DstReg, AMDGPU::sub0);
-    runOnInstruction(
-        BuildMI(*MBB, MI, DL, TII.get(AMDGPU::V_MOV_B32_e32), DstLo).add(*Amt));
+    MachineInstr *MovMI =
+        BuildMI(*MBB, MI, DL, TII.get(AMDGPU::V_MOV_B32_e32), DstLo).add(*Amt);
+    // The shift might still read the shift amount register as part of Src1.
+    if (Src1->isReg() && TRI.regsOverlap(Src1->getReg(), AmtReg))
+      MovMI->getOperand(1).setIsKill(false);
+    runOnInstruction(MovMI);
     Amt->setReg(DstLo);
     Amt->setIsKill(true);
     return true;
@@ -4093,7 +4097,7 @@ bool GCNHazardRecognizer::ShouldPreferAnother(SUnit *SU) const {
   return false;
 }
 
-// Adjust global offsets for instructions bundled with S_GETPC_B64 after
+// Adjust offsets for instructions bundled with S_GETPC_B64 after
 // insertion of a new instruction.
 static void updateGetPCBundle(MachineInstr *NewMI) {
   if (!NewMI->isBundled())
@@ -4118,7 +4122,7 @@ static void updateGetPCBundle(MachineInstr *NewMI) {
   auto End = NewMI->getParent()->end();
   while (NextMI != End && NextMI->isBundledWithPred()) {
     for (auto &Operand : NextMI->operands()) {
-      if (Operand.isGlobal())
+      if (Operand.isGlobal() || Operand.isBlockAddress())
         Operand.setOffset(Operand.getOffset() + NewBytes);
     }
     NextMI++;

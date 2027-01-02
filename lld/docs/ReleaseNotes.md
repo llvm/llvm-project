@@ -32,6 +32,13 @@ from the [LLVM releases web site](https://llvm.org/releases/).
 * Added `--pass-plugin-arg=<plugin>,<arg>`, which passes `<arg>` to the pass plugin named `<plugin>`.
 * `--mmap-output-file` and `--no-mmap-output-file` were swapped in LLVM 21 and 22.
   They now mean what they say again; the default behavior is unchanged.
+* ELF linker scripts now support `EXCLUDE_FILE` before a filename pattern.
+  `EXCLUDE_FILE(foo.o) *(.text .rodata)` excludes both sections from `foo.o`.
+  Inside the list, `EXCLUDE_FILE` now applies only to the next pattern, so
+  `*(EXCLUDE_FILE(foo.o) .text .rodata)` still matches `.rodata` from `foo.o`.
+* With `--gc-sections`, `KEEP` now honors `EXCLUDE_FILE` whether it appears
+  before the filename pattern or inside the section list. Sections excluded
+  from a `KEEP` rule remain eligible for garbage collection.
 
 ### Breaking changes
 
@@ -62,6 +69,9 @@ from the [LLVM releases web site](https://llvm.org/releases/).
 * Added `--icf=relaxed_thunks` on arm64, which allows direct calls to bypass
   thunks and branch directly to the function body. This mode may affect debugger
   and tooling assumptions about function entry addresses.
+* `-segalign <boundary>` is now implemented: it aligns the address, size and
+  file offset of every segment to `<boundary>`, a power of 2 of at least the
+  page size. Previously the option was accepted but ignored with a warning.
 * `-objc_category_merging` now implies `--check-category-conflicts`, reporting
   conflicting Objective-C category and class methods.
 * Added `--pass-plugin-arg=<plugin>,<arg>`, as in ELF.

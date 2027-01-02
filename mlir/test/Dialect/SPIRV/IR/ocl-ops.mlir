@@ -597,6 +597,10 @@ func.func @fmaxmin(%arg0 : f32, %arg1 : f32) {
   %1 = spirv.CL.fmax %arg0, %arg1 : f32
   // CHECK: spirv.CL.fmin {{%.*}}, {{%.*}} : f32
   %2 = spirv.CL.fmin %arg0, %arg1 : f32
+  // CHECK: spirv.CL.fmax_common {{%.*}}, {{%.*}} : f32
+  %3 = spirv.CL.fmax_common %arg0, %arg1 : f32
+  // CHECK: spirv.CL.fmin_common {{%.*}}, {{%.*}} : f32
+  %4 = spirv.CL.fmin_common %arg0, %arg1 : f32
   return
 }
 
@@ -605,6 +609,10 @@ func.func @fmaxminvec(%arg0 : vector<3xf16>, %arg1 : vector<3xf16>) {
   %1 = spirv.CL.fmax %arg0, %arg1 : vector<3xf16>
   // CHECK: spirv.CL.fmin {{%.*}}, {{%.*}} : vector<3xf16>
   %2 = spirv.CL.fmin %arg0, %arg1 : vector<3xf16>
+  // CHECK: spirv.CL.fmax_common {{%.*}}, {{%.*}} : vector<3xf16>
+  %3 = spirv.CL.fmax_common %arg0, %arg1 : vector<3xf16>
+  // CHECK: spirv.CL.fmin_common {{%.*}}, {{%.*}} : vector<3xf16>
+  %4 = spirv.CL.fmin_common %arg0, %arg1 : vector<3xf16>
   return
 }
 

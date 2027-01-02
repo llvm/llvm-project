@@ -528,3 +528,40 @@ gpu.module @locality_domain_sm100 [#nvvm.target<chip = "sm_100">] {
     return
   }
 }
+
+//===----------------------------------------------------------------------===//
+// Applypriority
+//===----------------------------------------------------------------------===//
+
+// -----
+
+// The base `sm_107` is not sufficient: the requirement is family-specific.
+gpu.module @applypriority_bulk_sm107 [#nvvm.target<chip = "sm_107">] {
+  func.func @applypriority_bulk_sm107(%src: !llvm.ptr<1>, %size: i32) {
+    // expected-error @below {{'nvvm.applypriority.async.bulk' op is not supported on sm_107}}
+    nvvm.applypriority.async.bulk %src, %size
+    return
+  }
+}
+
+// -----
+
+// A family member below the required version is rejected.
+gpu.module @applypriority_tensor_sm100f [#nvvm.target<chip = "sm_100f">] {
+  func.func @applypriority_tensor_sm100f(%tma_desc: !llvm.ptr, %d0: i32) {
+    // expected-error @below {{'nvvm.applypriority.async.bulk.tensor' op is not supported on sm_100f}}
+    nvvm.applypriority.async.bulk.tensor %tma_desc, box[%d0] : !llvm.ptr
+    return
+  }
+}
+
+// -----
+
+// A different family is rejected: this is not a numeric minimum.
+gpu.module @applypriority_override_sm110f [#nvvm.target<chip = "sm_110f">] {
+  func.func @applypriority_override_sm110f(%tma_desc: !llvm.ptr, %src: !llvm.ptr<1>, %d0: i32) {
+    // expected-error @below {{'nvvm.applypriority.async.bulk.tensor.override' op is not supported on sm_110f}}
+    nvvm.applypriority.async.bulk.tensor.override %tma_desc, %src, box[%d0] : !llvm.ptr, !llvm.ptr<1>
+    return
+  }
+}

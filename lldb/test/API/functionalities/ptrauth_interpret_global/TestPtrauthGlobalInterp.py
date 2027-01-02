@@ -10,6 +10,7 @@ from lldbsuite.test.lldbarm64e import Arm64eTestBase
 
 class TestPtrauthGlobalInterp(Arm64eTestBase):
     NO_DEBUG_INFO_TESTCASE = True
+    SHARED_BUILD_TESTCASE = False
 
     def test_ptrauth_global_interp(self):
         self.build()

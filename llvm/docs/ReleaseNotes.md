@@ -240,6 +240,12 @@ Makes programs 10x faster by doing Special New Thing.
   only to allow incremental migration of LLVM IR tests, and will be removed in
   the near future.
 
+* The `StructurizeCFG` pass now always leaves regions that only contain uniform
+  branches unstructurized, so it has no effect on targets without branch
+  divergence. The `SkipUniformRegions` argument of `createStructurizeCFGPass()`
+  and `StructurizeCFGPass`, the `skip-uniform-regions` pass parameter and the
+  `-structurizecfg-skip-uniform-regions` option are removed.
+
 ### Changes to building LLVM
 
 * The minimum required CMake version to build LLVM has been raised from 3.20.0
@@ -357,6 +363,9 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to the AMDGPU Backend
 
+* Removed the R600 backend, which supported the TeraScale GPUs (Radeon HD 2000
+  to HD 6000 series). The `r600` target is no longer available.
+
 * Initial support for gfx1260
 
 * Added a compiler workaround for async barrier arrivals on gfx1250 and gfx1251
@@ -443,6 +452,15 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to the MIPS Backend
 
+### Changes to the NVPTX Backend
+
+* NVPTX now generates loads and stores for Boolean vectors (`<N x i1>`) that
+  preserve their packed memory layout, previously treating each Boolean lane
+  as a separate byte. This changes the ABI for device-function arguments and
+  return values. Separately compiled objects built with different LLVM versions
+  may disagree on the layout of these vectors. Recompile the caller and callee
+  with the same LLVM version.
+
 ### Changes to the PowerPC Backend
 
 ### Changes to the RISC-V Backend
@@ -454,6 +472,7 @@ Makes programs 10x faster by doing Special New Thing.
 * Added `-mcpu=xt-c908x1fdv` and `-mcpu=xt-c908x1fdvt` for the XuanTie C908X processor.
 * Added `-mcpu=xt-c9061t` and `-mcpu=xt-c9061fdt` for the XuanTie C906 processor.
 * Added `-mcpu=xt-c9071t`, `-mcpu=xt-c9071fdt`, `-mcpu=xt-c9071fdvt`, `-mcpu=xt-c9071t-rv32`, `-mcpu=xt-c9071fdt-rv32` and `-mcpu=xt-c9071fdvt-rv32` for the XuanTie C907 processor.
+* Added `-mcpu=xt-c9251fdt`, `-mcpu=xt-c9251fdvt`, `-mcpu=xt-c9251fdvkt`, `-mcpu=xt-c9301fdt` and `-mcpu=xt-c9301fdvkt` for the XuanTie C925/C930 processor.
 * `-mcpu=xt-c910v2` and `-mcpu=xt-c920v2` are deprecated in favor of `-mcpu=xt-c9202fdt` and `-mcpu=xt-c9202fdvt`; they are retained as aliases.
 * Added experimental MC support for the ACLIC v0.21 extensions: `Smidctrl`,
   `Ssidctrl`, `Smnip`, `Ssnip`, `Smijt`, `Ssijt`, `Smehv`, `Ssehv`, `Smcsps`,
@@ -486,6 +505,7 @@ Makes programs 10x faster by doing Special New Thing.
 * Added `-mcpu=chipsalliance-veer-eh1` for the CHIPS Alliance VeeR EH1
   processor, with a scheduling model.
 * The behavior of i128 arguments with the LP64E ABI now matches gcc.
+* Updated P extension to 0.61.
 
 ### Changes to the WebAssembly Backend
 
@@ -503,10 +523,17 @@ Makes programs 10x faster by doing Special New Thing.
 
 * Added assembler and code generation support for the `AVX10_V2_AUX`
   instruction set.
+* Added assembler and code generation support for the `AVX10_V1_AUX`
+  instruction set.
+* Added assembler and code generation support for ACE FP16/FP32 outer product instructions (`TOP2PHPS`, `TOP1PS`).
 * Added `avx10.3` target feature and assembler and code generation support for
   the AVX10.3 `VPINTERLEAVE` instructions.
+* Added assembler and code generation support for the `AVX10_VPMLDSABFLYDQ`
+  instruction set.
 * AMD Bulldozer CPUs (bdver1/2/3/4) now only vectorize to 128-bit vector widths
   by default to improve multi-threaded performance.
+* Now avoids creating SSE4A EXTRQ and INSERTQ instructions on znver1, znver2 and znver3
+  targets to prevent stalls, and added a `slow-sse4a` attribute to allow fine control.
 * The AMX intrinsics that name tile registers (`llvm.x86.tileloadd64`,
   `llvm.x86.tdpbssd` and the others outside the `_internal` forms) now declare
   their memory effects: they read or write the tile state as `target_mem0`,
@@ -718,6 +745,11 @@ Makes programs 10x faster by doing Special New Thing.
   memory maps and library lists from GDB remote stubs, no longer depend on how
   LLDB was built. The `LLDB_ENABLE_LIBXML2` and `LLDB_LIBXML2_VERSION` CMake
   options have been removed and are now ignored.
+* LLDB now supports native user-space debugging on OpenBSD for i386, x86_64,
+  ARM, AArch64, PPC, PPC64 and RISCV64.
+* The libedit based readline module for the embedded Python interpreter is now
+  enabled on OpenBSD. GNU readline is no longer loaded together with libedit,
+  which fixes the symbol size mismatch warnings printed when LLDB starts.
 
 #### SBAPI
 

@@ -1226,6 +1226,16 @@ private:
       return true;
     }
 
+    bool TraverseConstantExpr(ConstantExpr *Node) override { return true; }
+
+    bool TraverseStaticAssertDecl(StaticAssertDecl *D) override { return true; }
+
+    bool TraverseVarDecl(VarDecl *Var) override {
+      if (Var->isConstexpr())
+        return VisitVarDecl(Var);
+      return DynamicRecursiveASTVisitor::TraverseVarDecl(Var);
+    }
+
     bool VisitVarDecl(VarDecl *Var) override {
       LLVM_DEBUG(llvm::dbgs()
                      << "VisitVarDecl : "

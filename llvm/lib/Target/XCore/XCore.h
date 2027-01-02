@@ -30,6 +30,7 @@ class PassRegistry;
 class TargetMachine;
 class XCoreTargetMachine;
 
+void initializeXCoreFrameToArgsOffsetEliminationLegacyPass(PassRegistry &);
 void initializeXCoreLowerThreadLocalLegacyPass(PassRegistry &p);
 
 class XCoreFrameToArgsOffsetEliminationPass
@@ -37,6 +38,10 @@ class XCoreFrameToArgsOffsetEliminationPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createXCoreFrameToArgsOffsetEliminationLegacyPass();

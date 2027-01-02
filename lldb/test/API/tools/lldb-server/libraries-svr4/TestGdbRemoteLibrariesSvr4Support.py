@@ -111,19 +111,16 @@ class TestGdbRemoteLibrariesSvr4Support(gdbremote_testcase.GdbRemoteTestCaseBase
         self.assertTrue(self.has_libraries_svr4_support())
 
     @skipUnlessPlatform(["linux", "android", "freebsd", "netbsd"])
-    @expectedFailureNetBSD
     def test_libraries_svr4_well_formed(self):
         self.setup_test()
         self.libraries_svr4_well_formed()
 
     @skipUnlessPlatform(["linux", "android", "freebsd", "netbsd"])
-    @expectedFailureNetBSD
     def test_libraries_svr4_load_addr(self):
         self.setup_test()
         self.libraries_svr4_has_correct_load_addr()
 
     @skipUnlessPlatform(["linux", "android", "freebsd", "netbsd"])
-    @expectedFailureNetBSD
     def test_libraries_svr4_libs_present(self):
         self.setup_test()
         self.libraries_svr4_libs_present()

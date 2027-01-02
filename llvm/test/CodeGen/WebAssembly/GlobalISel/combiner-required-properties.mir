@@ -1,0 +1,36 @@
+# REQUIRES: asserts
+# RUN: split-file %s %t
+
+# RUN: not llc -mtriple=wasm32 -run-pass=wasm-prelegalizer-combiner -filetype=null %t/not-ssa.mir 2>&1 | FileCheck -check-prefixes=CHECK,PRELEGAL %t/not-ssa.mir
+# RUN: not llc -mtriple=wasm32 -passes=wasm-prelegalizer-combiner -filetype=null %t/not-ssa.mir 2>&1 | FileCheck -check-prefixes=CHECK,PRELEGAL %t/not-ssa.mir
+
+# RUN: not llc -mtriple=wasm32 -run-pass=wasm-postlegalizer-combiner -filetype=null %t/not-ssa.mir 2>&1 | FileCheck -check-prefixes=CHECK,POSTLEGAL %t/not-ssa.mir
+# RUN: not llc -mtriple=wasm32 -passes=wasm-postlegalizer-combiner -filetype=null %t/not-ssa.mir 2>&1 | FileCheck -check-prefixes=CHECK,POSTLEGAL %t/not-ssa.mir
+
+# RUN: not llc -mtriple=wasm32 -run-pass=wasm-postlegalizer-combiner -filetype=null %t/not-legalized.mir 2>&1 | FileCheck %t/not-legalized.mir
+# RUN: not llc -mtriple=wasm32 -passes=wasm-postlegalizer-combiner -filetype=null %t/not-legalized.mir 2>&1 | FileCheck %t/not-legalized.mir
+
+#--- not-ssa.mir
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function not_ssa.
+# PRELEGAL-NEXT: Required properties: IsSSA{{$}}
+# POSTLEGAL-NEXT: Required properties: IsSSA, Legalized{{$}}
+# CHECK-NEXT: Current properties: NoPHIs, TracksLiveness, Legalized{{$}}
+---
+name:            not_ssa
+legalized:       true
+body:             |
+  bb.0:
+    %0:i32 = IMPLICIT_DEF
+    %0:i32 = IMPLICIT_DEF
+...
+
+#--- not-legalized.mir
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function not_legalized.
+# CHECK-NEXT: Required properties: IsSSA, Legalized{{$}}
+# CHECK-NEXT: Current properties: IsSSA, NoPHIs, TracksLiveness{{$}}
+---
+name:            not_legalized
+body:             |
+  bb.0:
+    %0:i32 = IMPLICIT_DEF
+...

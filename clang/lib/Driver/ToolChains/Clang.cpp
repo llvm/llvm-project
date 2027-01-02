@@ -337,6 +337,20 @@ static void addCoveragePrefixMapArg(const Driver &D, const ArgList &Args,
   }
 }
 
+/// Add a CC1 option to specify the file path prefix map for paths serialized
+/// into C++20 named module BMIs.
+static void addModuleSerializationPrefixMapArg(const ArgList &Args,
+                                               ArgStringList &CmdArgs) {
+  // Invalid values are diagnosed by the other prefix map helpers.
+  for (const Arg *A : Args.filtered(options::OPT_ffile_prefix_map_EQ)) {
+    StringRef Map = A->getValue();
+    if (Map.contains('='))
+      CmdArgs.push_back(
+          Args.MakeArgString("-fmodule-serialization-prefix-map=" + Map));
+    A->claim();
+  }
+}
+
 /// Add -x lang to \p CmdArgs for \p Input.
 static void addDashXForInput(const ArgList &Args, const InputInfo &Input,
                              ArgStringList &CmdArgs) {
@@ -1228,6 +1242,7 @@ void Clang::AddPreprocessingOptions(Compilation &C, const JobAction &JA,
 
   addMacroPrefixMapArg(D, Args, CmdArgs);
   addCoveragePrefixMapArg(D, Args, CmdArgs);
+  addModuleSerializationPrefixMapArg(Args, CmdArgs);
 
   Args.AddLastArg(CmdArgs, options::OPT_ffile_reproducible,
                   options::OPT_fno_file_reproducible);
@@ -2860,10 +2875,9 @@ static void CollectArgsForIntegratedAssembler(Compilation &C,
         }
         SparcTargetFeatures =
             llvm::StringSwitch<llvm::SmallVector<const char *>>(Value)
-                // The architectures GNU as accepts for -A. LLVM has no
-                // features for the M7 and M8 additions, so those get the
-                // nearest set of features. -Aleon leaves out leonstbar, since
-                // it changes how fences are emitted on other LEON CPUs.
+                // The architectures GNU as accepts for -A. -Aleon leaves out
+                // leonstbar, since it changes how fences are emitted on other
+                // LEON CPUs.
                 .Cases({"-Av6", "-Av7"}, {"-v8plus", "-v8", "-mul"})
                 .Cases({"-Av8", "-Av8a"}, {"-v8plus", "-v9", "+v8"})
                 .Case("-Aleon", {"-v8plus", "-v9", "+v8", "+leon",
@@ -2882,9 +2896,20 @@ static void CollectArgsForIntegratedAssembler(Compilation &C,
                 .Case("-Av8pluse",
                       {"+v8plus", "+v9", "+vis", "+vis2", "+vis3", "+ua2005",
                        "+ua2007", "+osa2011", "+crypto"})
-                .Cases({"-Av8plusv", "-Av8plusm", "-Av8plusm8"},
-                       {"+v8plus", "+v9", "+vis", "+vis2", "+vis3", "+ua2005",
-                        "+ua2007", "+osa2011", "+crypto", "+ima", "+fjfmau"})
+                .Case("-Av8plusv",
+                      {"+v8plus", "+v9", "+vis", "+vis2", "+vis3", "+ua2005",
+                       "+ua2007", "+osa2011", "+crypto", "+ima", "+fjfmau"})
+                .Case("-Av8plusm", {"+v8plus", "+v9", "+vis", "+vis2", "+vis3",
+                                    "+ua2005", "+ua2007", "+osa2011", "+crypto",
+                                    "+ima", "+fjfmau", "+osa2015", "+vis4",
+                                    "+subxc", "+mwait", "+xmpmul", "+xmont"})
+                .Case(
+                    "-Av8plusm8",
+                    {"+v8plus", "+v9",      "+vis",      "+vis2",     "+vis3",
+                     "+ua2005", "+ua2007",  "+osa2011",  "+crypto",   "+ima",
+                     "+fjfmau", "+osa2015", "+vis4",     "+subxc",    "+mwait",
+                     "+xmpmul", "+xmont",   "+osa2017",  "+onaddsub", "+onmul",
+                     "+ondiv",  "+dictunp", "+fpcmpshl", "+rle",      "+sha3"})
                 .Cases({"-Av9", "-Asparc"}, {"+v9"})
                 .Cases({"-Av9a", "-Asparcvis"}, {"+v9", "+vis"})
                 // GNU as accepts only the -Av9b instructions for -Asparcfmaf,
@@ -2897,10 +2922,20 @@ static void CollectArgsForIntegratedAssembler(Compilation &C,
                       {"+v9", "+vis", "+vis2", "+vis3", "+ua2005", "+ua2007"})
                 .Case("-Av9e", {"+v9", "+vis", "+vis2", "+vis3", "+ua2005",
                                 "+ua2007", "+osa2011", "+crypto"})
-                .Cases({"-Av9v", "-Av9m", "-Av9m8", "-Asparc4", "-Asparc5",
-                        "-Asparc6"},
+                .Cases({"-Av9v", "-Asparc4"},
                        {"+v9", "+vis", "+vis2", "+vis3", "+ua2005", "+ua2007",
                         "+osa2011", "+crypto", "+ima", "+fjfmau"})
+                .Cases({"-Av9m", "-Asparc5"},
+                       {"+v9", "+vis", "+vis2", "+vis3", "+ua2005", "+ua2007",
+                        "+osa2011", "+crypto", "+ima", "+fjfmau", "+osa2015",
+                        "+vis4", "+subxc", "+mwait", "+xmpmul", "+xmont"})
+                .Cases({"-Av9m8", "-Asparc6"},
+                       {"+v9",      "+vis",      "+vis2",    "+vis3",
+                        "+ua2005",  "+ua2007",   "+osa2011", "+crypto",
+                        "+ima",     "+fjfmau",   "+osa2015", "+vis4",
+                        "+subxc",   "+mwait",    "+xmpmul",  "+xmont",
+                        "+osa2017", "+onaddsub", "+onmul",   "+ondiv",
+                        "+dictunp", "+fpcmpshl", "+rle",     "+sha3"})
                 .Default({});
         // As in GNU as, -Asparc and the other V9 based -Asparc* names select
         // the -Av8plus* environment when the word size is 32-bit.
@@ -3986,11 +4021,15 @@ static void RenderSCPOptions(const ToolChain &TC, const ArgList &Args,
                              ArgStringList &CmdArgs) {
   const llvm::Triple &EffectiveTriple = TC.getEffectiveTriple();
 
-  if (!EffectiveTriple.isOSFreeBSD() && !EffectiveTriple.isOSLinux() &&
-      !EffectiveTriple.isOSFuchsia())
+  // Hexagon stack probes are pure codegen with no OS or runtime dependency, so
+  // allow them on baremetal targets as well.
+  bool IsHexagon = EffectiveTriple.getArch() == llvm::Triple::hexagon;
+
+  if (!IsHexagon && !EffectiveTriple.isOSFreeBSD() &&
+      !EffectiveTriple.isOSLinux() && !EffectiveTriple.isOSFuchsia())
     return;
 
-  if (!EffectiveTriple.isX86() && !EffectiveTriple.isSystemZ() &&
+  if (!IsHexagon && !EffectiveTriple.isX86() && !EffectiveTriple.isSystemZ() &&
       !EffectiveTriple.isPPC64() && !EffectiveTriple.isAArch64() &&
       !EffectiveTriple.isRISCV() && !EffectiveTriple.isLoongArch())
     return;
@@ -5732,7 +5771,7 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
     } else if (JA.getType() == types::TY_LLVM_BC ||
                JA.getType() == types::TY_LTO_BC) {
       // Emit textual llvm IR for AMDGPU offloading for -emit-llvm -S
-      if (Triple.isAMDGCN() && IsOpenMPDevice && Args.hasArg(options::OPT_S) &&
+      if (Triple.isAMDGPU() && IsOpenMPDevice && Args.hasArg(options::OPT_S) &&
           Args.hasArg(options::OPT_emit_llvm)) {
         CmdArgs.push_back("-emit-llvm");
       } else {
@@ -10341,4 +10380,12 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
   // wrapper.
   LinkCommand->replaceExecutable(Exec);
   LinkCommand->replaceArguments(CmdArgs);
+
+  // The wrapper reads response files by the host OS.
+  // See cl::expandResponseFiles
+#ifdef _WIN32
+  LinkCommand->setWindowsQuoting(true);
+#else
+  LinkCommand->setWindowsQuoting(false);
+#endif
 }

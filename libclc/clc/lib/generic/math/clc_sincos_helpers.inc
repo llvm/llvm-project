@@ -47,11 +47,11 @@ __clc_sincospi_reduced_eval(__CLC_GENTYPE x) {
 
   __CLC_GENTYPE sx =
       __clc_mad(t,
-                __clc_mad(t, __clc_mad(t, 0x1.eb5482p-3f, -0x1.3e497cp-1f),
-                          0x1.468e6cp+1f),
-                -0x1.4abc1cp+2f);
+                __clc_mad(t, __clc_mad(t, 0x1.46c086p-4f, -0x1.32b5ap-1f),
+                          0x1.466b84p+1f),
+                -0x1.4abbcep+2f);
   sx = x * t * sx;
-  sx = __clc_mad(x, 0x1.921fb6p+1f, sx);
+  sx = __clc_fma(x, 0x1.921fb6p+1f, __clc_fma(x, -0x1.777a5cp-24f, sx));
 
   __CLC_GENTYPE cx = __clc_mad(
       t,

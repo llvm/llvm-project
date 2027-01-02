@@ -781,18 +781,15 @@ struct WarpOpElementwise : public WarpDistributionPattern {
     SmallVector<Type> retTypes;
     Location loc = warpOp.getLoc();
     for (OpOperand &operand : elementWise->getOpOperands()) {
-      Type targetType;
-      if (auto vecType = dyn_cast<VectorType>(distributedVal.getType())) {
-        // If the result type is a vector, the operands must also be vectors.
-        auto operandType = cast<VectorType>(operand.get().getType());
+      Type targetType = operand.get().getType();
+      if (auto operandType = dyn_cast<VectorType>(targetType)) {
+        // Vector operands imply a vector result for elementwise ops.
+        auto vecType = cast<VectorType>(distributedVal.getType());
         targetType =
             VectorType::get(vecType.getShape(), operandType.getElementType());
-      } else {
-        auto operandType = operand.get().getType();
-        assert(!isa<VectorType>(operandType) &&
-               "unexpected yield of vector from op with scalar result type");
-        targetType = operandType;
       }
+      // Scalar operands are uniform across lanes and keep their type. They may
+      // be mixed with vector operands, e.g., the condition of `arith.select`.
       retTypes.push_back(targetType);
       yieldValues.push_back(operand.get());
     }

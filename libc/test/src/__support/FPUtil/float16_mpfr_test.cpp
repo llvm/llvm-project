@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/FPUtil/float16.h"
 #include "src/__support/macros/properties/types.h"
 #include "test/UnitTest/FPMatcher.h"
 #include "test/UnitTest/Test.h"
@@ -147,26 +148,32 @@ template <typename T> void check_overflow_boundaries() {
                             false);
 }
 
+using Float16 = LIBC_NAMESPACE::fputil::Float16;
+
 TEST(LlvmLibcFloat16MPFRTest, SpecialValuesAndRoundTrip) {
 #ifdef LIBC_TYPES_HAS_FLOAT16
   check_special_values_and_round_trip<float16>();
 #endif
+  check_special_values_and_round_trip<Float16>();
 }
 
 TEST(LlvmLibcFloat16MPFRTest, NormalRoundingAndNoDoubleRounding) {
 #ifdef LIBC_TYPES_HAS_FLOAT16
   check_normal_rounding_and_no_double_rounding<float16>();
 #endif
+  check_normal_rounding_and_no_double_rounding<Float16>();
 }
 
 TEST(LlvmLibcFloat16MPFRTest, SubnormalAndUnderflowBoundaries) {
 #ifdef LIBC_TYPES_HAS_FLOAT16
   check_subnormal_and_underflow_boundaries<float16>();
 #endif
+  check_subnormal_and_underflow_boundaries<Float16>();
 }
 
 TEST(LlvmLibcFloat16MPFRTest, OverflowBoundaries) {
 #ifdef LIBC_TYPES_HAS_FLOAT16
   check_overflow_boundaries<float16>();
 #endif
+  check_overflow_boundaries<Float16>();
 }

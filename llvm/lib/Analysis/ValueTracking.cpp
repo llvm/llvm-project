@@ -971,7 +971,6 @@ static void computeKnownBitsFromCmp(const Value *V, CmpInst::Predicate Pred,
     return;
   }
 
-  unsigned BitWidth = Known.getBitWidth();
   auto m_V =
       m_CombineOr(m_Specific(V), m_PtrToIntSameSize(Q.DL, m_Specific(V)));
 
@@ -999,16 +998,14 @@ static void computeKnownBitsFromCmp(const Value *V, CmpInst::Predicate Pred,
       if (match(Y, m_APInt(Mask)))
         Known.One |= *C & ~*Mask;
       // assume(V << ShAmt = C)
-    } else if (match(LHS, m_Shl(m_V, m_ConstantInt(ShAmt))) &&
-               ShAmt < BitWidth) {
+    } else if (match(LHS, m_Shl(m_V, m_ShiftAmt(ShAmt)))) {
       // For those bits in C that are known, we can propagate them to known
       // bits in V shifted to the right by ShAmt.
       KnownBits RHSKnown = KnownBits::makeConstant(*C);
       RHSKnown >>= ShAmt;
       Known = Known.unionWith(RHSKnown);
       // assume(V >> ShAmt = C)
-    } else if (match(LHS, m_Shr(m_V, m_ConstantInt(ShAmt))) &&
-               ShAmt < BitWidth) {
+    } else if (match(LHS, m_Shr(m_V, m_ShiftAmt(ShAmt)))) {
       // For those bits in RHS that are known, we can propagate them to known
       // bits in V shifted to the right by C.
       KnownBits RHSKnown = KnownBits::makeConstant(*C);
@@ -2450,28 +2447,6 @@ static void computeKnownBitsFromOperator(const Operator *I,
             I, DemandedElts, Q, Depth, KnownBits::ssub_sat);
         break;
       }
-      case Intrinsic::riscv_vsetvli:
-      case Intrinsic::riscv_vsetvlimax: {
-        bool HasAVL = II->getIntrinsicID() == Intrinsic::riscv_vsetvli;
-        const ConstantRange Range = getVScaleRange(II->getFunction(), BitWidth);
-        uint64_t SEW = RISCVVType::decodeVSEW(
-            cast<ConstantInt>(II->getArgOperand(HasAVL))->getZExtValue());
-        RISCVVType::VLMUL VLMUL = static_cast<RISCVVType::VLMUL>(
-            cast<ConstantInt>(II->getArgOperand(1 + HasAVL))->getZExtValue());
-        uint64_t MaxVLEN =
-            Range.getUnsignedMax().getZExtValue() * RISCV::RVVBitsPerBlock;
-        uint64_t MaxVL = MaxVLEN / RISCVVType::getSEWLMULRatio(SEW, VLMUL);
-
-        // Result of vsetvli must be not larger than AVL.
-        if (HasAVL)
-          if (auto *CI = dyn_cast<ConstantInt>(II->getArgOperand(0)))
-            MaxVL = std::min(MaxVL, CI->getZExtValue());
-
-        unsigned KnownZeroFirstBit = Log2_32(MaxVL) + 1;
-        if (BitWidth > KnownZeroFirstBit)
-          Known.Zero.setBitsFrom(KnownZeroFirstBit);
-        break;
-      }
       case Intrinsic::amdgcn_mbcnt_hi:
       case Intrinsic::amdgcn_mbcnt_lo: {
         // Wave64 mbcnt_lo returns at most 32 + src1. Otherwise these return at
@@ -2843,9 +2818,9 @@ static bool isPowerOfTwoRecurrence(const PHINode *PN, bool OrZero,
             Q.IIQ.hasNoSignedWrap(BO)) &&
            isKnownToBeAPowerOfTwo(Step, OrZero, Q, Depth);
   case Instruction::SDiv:
-    // Start value must not be signmask for signed division, so simply being a
-    // power of two is not sufficient, and it has to be a constant.
-    if (!match(Start, m_Power2()) || match(Start, m_SignMask()))
+    // No lane of the start value may be signmask for signed division, so simply
+    // being a power of two is not sufficient, and it has to be a constant.
+    if (!match(Start, m_Power2()) || !match(Start, m_StrictlyPositive()))
       return false;
     [[fallthrough]];
   case Instruction::UDiv:
@@ -2857,7 +2832,7 @@ static bool isPowerOfTwoRecurrence(const PHINode *PN, bool OrZero,
   case Instruction::Shl:
     return OrZero || Q.IIQ.hasNoUnsignedWrap(BO) || Q.IIQ.hasNoSignedWrap(BO);
   case Instruction::AShr:
-    if (!match(Start, m_Power2()) || match(Start, m_SignMask()))
+    if (!match(Start, m_Power2()) || !match(Start, m_StrictlyPositive()))
       return false;
     [[fallthrough]];
   case Instruction::LShr:
@@ -3293,6 +3268,11 @@ static bool isNonZeroRecurrence(const PHINode *PN) {
       !match(Start, m_APInt(StartC)) || StartC->isZero())
     return false;
 
+  // A shift only keeps the phi non-zero if the phi is the shifted value. If the
+  // phi is the shift amount, a zero step makes the next value zero.
+  if (BO->isShift() && BO->getOperand(0) != PN)
+    return false;
+
   switch (BO->getOpcode()) {
   case Instruction::Add:
     // Starting from non-zero and stepping away from zero can never wrap back
@@ -3628,15 +3608,15 @@ static bool isKnownNonZeroFromOperator(const Operator *I,
     // shr (add nuw A, B), C is non-zero if A or B has a known-one bit at
     // position >= C, because the sum >= max(A, B).
     Value *A, *B;
-    const APInt *C;
+    uint64_t C;
     if (Depth + 1 < MaxAnalysisRecursionDepth &&
         match(I->getOperand(0), m_NUWAdd(m_Value(A), m_Value(B))) &&
-        match(I->getOperand(1), m_APInt(C)) && C->ult(BitWidth)) {
+        match(I->getOperand(1), m_ShiftAmt(C))) {
       KnownBits KnownA = computeKnownBits(A, DemandedElts, Q, Depth + 1);
-      if (!KnownA.One.lshr(*C).isZero())
+      if (!KnownA.One.lshr(C).isZero())
         return true;
       KnownBits KnownB = computeKnownBits(B, DemandedElts, Q, Depth + 1);
-      if (!KnownB.One.lshr(*C).isZero())
+      if (!KnownB.One.lshr(C).isZero())
         return true;
     }
 
@@ -4725,25 +4705,22 @@ static unsigned computeNumSignBitsImpl(const Value *V,
       return Tmp;
     }
     case Instruction::Shl: {
-      const APInt *ShAmt;
+      uint64_t ShAmt;
       Value *X = nullptr;
-      if (match(U->getOperand(1), m_APInt(ShAmt))) {
+      if (match(U->getOperand(1), m_ShiftAmt(ShAmt))) {
         // shl destroys sign bits.
-        if (ShAmt->uge(TyBits))
-          break; // Bad shift.
         // We can look through a zext (more or less treating it as a sext) if
         // all extended bits are shifted out.
         if (match(U->getOperand(0), m_ZExt(m_Value(X))) &&
-            ShAmt->uge(TyBits - X->getType()->getScalarSizeInBits())) {
+            ShAmt >= TyBits - X->getType()->getScalarSizeInBits()) {
           Tmp = computeNumSignBits(X, DemandedElts, Q, Depth + 1);
           Tmp += TyBits - X->getType()->getScalarSizeInBits();
         } else
           Tmp =
               computeNumSignBits(U->getOperand(0), DemandedElts, Q, Depth + 1);
-        if (ShAmt->uge(Tmp))
+        if (ShAmt >= Tmp)
           break; // Shifted all sign bits out.
-        Tmp2 = ShAmt->getZExtValue();
-        return Tmp - Tmp2;
+        return Tmp - ShAmt;
       }
       break;
     }
@@ -6017,9 +5994,16 @@ AllocaInst *llvm::findAllocaForValue(Value *V, bool OffsetZero) {
 bool llvm::isNotCrossLaneOperation(const Instruction *I) {
   if (auto *II = dyn_cast<IntrinsicInst>(I))
     return isTriviallyVectorizable(II->getIntrinsicID());
+  // A bitcast between vectors with the same number of elements preserves lanes.
+  if (auto *BC = dyn_cast<BitCastInst>(I)) {
+    auto *SrcTy = dyn_cast<VectorType>(BC->getSrcTy());
+    auto *DestTy = dyn_cast<VectorType>(BC->getDestTy());
+    return SrcTy && DestTy &&
+           SrcTy->getElementCount() == DestTy->getElementCount();
+  }
   auto *Shuffle = dyn_cast<ShuffleVectorInst>(I);
   return (!Shuffle || Shuffle->isSelect()) &&
-         !isa<CallBase, BitCastInst, ExtractElementInst>(I);
+         !isa<CallBase, ExtractElementInst>(I);
 }
 
 bool llvm::isSafeToSpeculativelyExecute(
@@ -6474,6 +6458,16 @@ static bool canCreateUndefOrPoison(const Operator *Op, UndefPoisonKind Kind,
             shiftAmountKnownInRange(II->getArgOperand(1)))
           return false;
         break;
+      case Intrinsic::vscale: {
+        if (!II->getParent() || !II->getFunction())
+          break;
+        std::optional<unsigned> Max =
+            II->getFunction()->getAttributes().getFnAttrs().getVScaleRangeMax();
+        // vscale is poison if it doesn't fit in the result type.
+        if (Max && isUIntN(II->getType()->getScalarSizeInBits(), *Max))
+          return false;
+        break;
+      }
       }
     }
     [[fallthrough]];
@@ -6491,6 +6485,26 @@ static bool canCreateUndefOrPoison(const Operator *Op, UndefPoisonKind Kind,
       return !Idx ||
              Idx->getValue().uge(VTy->getElementCount().getKnownMinValue());
     return false;
+  }
+  case Instruction::BitInsert:
+  case Instruction::BitExtract: {
+    if (!includesPoison(Kind))
+      return false;
+
+    auto *I = cast<Instruction>(Op);
+    // Bail out if we can't get the data layout from the instruction.
+    if (!I->getParent() || !I->getFunction())
+      return true;
+
+    // If the range exceeds the width of the byte, the result is poison.
+    bool IsInsert = Opcode == Instruction::BitInsert;
+    unsigned OffsetOp = IsInsert ? 2 : 1;
+    Type *Ty = IsInsert ? Op->getOperand(1)->getType() : Op->getType();
+    unsigned BaseBits = Op->getOperand(0)->getType()->getScalarSizeInBits();
+    unsigned Bits = getBitWidth(Ty, I->getDataLayout());
+    APInt MaxOffset(32, BaseBits - Bits);
+    return !match(Op->getOperand(OffsetOp), m_SpecificInt_ICMP_ForbidPoison(
+                                                ICmpInst::ICMP_ULE, MaxOffset));
   }
   case Instruction::ShuffleVector: {
     ArrayRef<int> Mask = isa<ConstantExpr>(Op)
@@ -6566,6 +6580,11 @@ static bool impliesPoison(const Value *ValAssumedPoison, const Value *V,
   if (isGuaranteedNotToBePoison(ValAssumedPoison))
     return true;
 
+  // A scalar byte may hold several lanes of V. Since bytes track poison per
+  // bit, a poison bit may only poison one of those lanes.
+  if (V->getType()->isVectorTy() && ValAssumedPoison->getType()->isByteTy())
+    return false;
+
   if (directlyImpliesPoison(ValAssumedPoison, V, /* Depth */ 0))
     return true;
 
@@ -6574,6 +6593,10 @@ static bool impliesPoison(const Value *ValAssumedPoison, const Value *V,
     return false;
 
   const auto *I = dyn_cast<Instruction>(ValAssumedPoison);
+  // A cross-lane operation may move poison to a different lane.
+  if (I && V->getType()->isVectorTy() && !isNotCrossLaneOperation(I))
+    return false;
+
   if (I && !canCreatePoison(cast<Operator>(I))) {
     return all_of(I->operands(), [=](const Value *Op) {
       return impliesPoison(Op, V, Depth + 1);
@@ -7326,6 +7349,13 @@ static bool programUndefinedIfUndefOrPoison(const Value *V,
       }
     }
 
+    // Workaround for passes such as AtomicExpand that use
+    // IRBuilder<InstSimplifyFolder> on a block without a terminator. This is
+    // invalid IR, which InstSimplify does not support; this check only avoids
+    // a crash.
+    if (!BB->hasTerminator())
+      break;
+
     BB = BB->getSingleSuccessor();
     if (!BB || !Visited.insert(BB).second)
       break;
@@ -7480,10 +7510,12 @@ static SelectPatternResult matchClamp(CmpInst::Predicate Pred,
 
 /// If the input value is the result of a 'not' op, constant integer, or vector
 /// splat of a constant integer, return the bitwise-not source value.
+/// The 'not' must not have poison elements. A min/max would also be poison
+/// there if the select picks the other arm.
 /// TODO: This could be extended to handle non-splat vector integer constants.
 static Value *getNotValue(Value *V) {
   Value *NotV;
-  if (match(V, m_Not(m_Value(NotV))))
+  if (match(V, m_NotForbidPoison(m_Value(NotV))))
     return NotV;
 
   const APInt *C;
@@ -8548,8 +8580,8 @@ isImpliedCondICmps(CmpPredicate LPred, const Value *L0, const Value *L1,
   // (a - b) pred C -> a != b, if 0 pred C is false
   // (ptrtoint(a) - ptrtoint(b)) pred C -> a != b, if 0 pred C is false
   Value *A, *B;
-  if (ICmpInst::isEquality(RPred) && cmpExcludesZero(LPred, L1) &&
-      match(L0, m_Sub(m_Value(A), m_Value(B))) &&
+  if (ICmpInst::isEquality(RPred) && match(L0, m_Sub(m_Value(A), m_Value(B))) &&
+      cmpExcludesZero(LPred, L1) &&
       ((A == R0 && B == R1) || (A == R1 && B == R0) ||
        (match(A, m_PtrToIntOrAddr(m_Specific(R0))) &&
         match(B, m_PtrToIntOrAddr(m_Specific(R1)))) ||
@@ -8850,6 +8882,7 @@ static void setLimitsForBinOp(const BinaryOperator &BO, APInt &Lower,
                               bool PreferSignedRange) {
   unsigned Width = Lower.getBitWidth();
   const APInt *C;
+  uint64_t ShAmt;
   switch (BO.getOpcode()) {
   case Instruction::Sub:
     if (match(BO.getOperand(0), m_APInt(C))) {
@@ -8928,10 +8961,10 @@ static void setLimitsForBinOp(const BinaryOperator &BO, APInt &Lower,
     break;
 
   case Instruction::AShr:
-    if (match(BO.getOperand(1), m_APInt(C)) && C->ult(Width)) {
+    if (match(BO.getOperand(1), m_ShiftAmt(ShAmt))) {
       // 'ashr x, C' produces [INT_MIN >> C, INT_MAX >> C].
-      Lower = APInt::getSignedMinValue(Width).ashr(*C);
-      Upper = APInt::getSignedMaxValue(Width).ashr(*C) + 1;
+      Lower = APInt::getSignedMinValue(Width).ashr(ShAmt);
+      Upper = APInt::getSignedMaxValue(Width).ashr(ShAmt) + 1;
     } else if (match(BO.getOperand(0), m_APInt(C))) {
       unsigned ShiftAmount = Width - 1;
       if (!C->isZero() && IIQ.isExact(&BO))
@@ -8949,9 +8982,9 @@ static void setLimitsForBinOp(const BinaryOperator &BO, APInt &Lower,
     break;
 
   case Instruction::LShr:
-    if (match(BO.getOperand(1), m_APInt(C)) && C->ult(Width)) {
+    if (match(BO.getOperand(1), m_ShiftAmt(ShAmt))) {
       // 'lshr x, C' produces [0, UINT_MAX >> C].
-      Upper = APInt::getAllOnes(Width).lshr(*C) + 1;
+      Upper = APInt::getAllOnes(Width).lshr(ShAmt) + 1;
     } else if (match(BO.getOperand(0), m_APInt(C))) {
       // 'lshr C, x' produces [C >> (Width-1), C].
       unsigned ShiftAmount = Width - 1;
@@ -8992,8 +9025,8 @@ static void setLimitsForBinOp(const BinaryOperator &BO, APInt &Lower,
         // consecutative sequence of ones (naive method is O(Width) loop).
         Upper = APInt::getHighBitsSet(Width, C->popcount()) + 1;
       }
-    } else if (match(BO.getOperand(1), m_APInt(C)) && C->ult(Width)) {
-      Upper = APInt::getBitsSetFrom(Width, C->getZExtValue()) + 1;
+    } else if (match(BO.getOperand(1), m_ShiftAmt(ShAmt))) {
+      Upper = APInt::getBitsSetFrom(Width, ShAmt) + 1;
     }
     break;
 
@@ -9282,6 +9315,7 @@ ConstantRange llvm::computeConstantRange(const Value *V, bool ForSigned,
 
   unsigned BitWidth = V->getType()->getScalarSizeInBits();
   ConstantRange CR = ConstantRange::getFull(BitWidth);
+  const Value *BitCastSrc;
   if (auto *BO = dyn_cast<BinaryOperator>(V)) {
     APInt Lower = APInt(BitWidth, 0);
     APInt Upper = APInt(BitWidth, 0);
@@ -9310,6 +9344,13 @@ ConstantRange llvm::computeConstantRange(const Value *V, bool ForSigned,
     ConstantRange SrcCR =
         computeConstantRange(SExt->getOperand(0), ForSigned, SQ, Depth + 1);
     CR = SrcCR.signExtend(BitWidth);
+  } else if (match(V, m_ElementWiseBitCast(m_Value(BitCastSrc))) &&
+             BitCastSrc->getType()->isFPOrFPVectorTy()) {
+    KnownFPClass KnownSrc =
+        computeKnownFPClass(BitCastSrc, fcAllFlags, SQ, Depth + 1);
+    CR = ConstantRange::fromKnownFPClass(
+        KnownSrc, BitCastSrc->getType()->getScalarType()->getFltSemantics(),
+        ForSigned);
   } else if (isa<FPToUIInst>(V) || isa<FPToSIInst>(V)) {
     APInt Lower = APInt(BitWidth, 0);
     APInt Upper = APInt(BitWidth, 0);

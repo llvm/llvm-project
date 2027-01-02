@@ -60,6 +60,7 @@
 #include "clang/ASTMatchers/ASTMatchFinder.h"
 #include "clang/ASTMatchers/ASTMatchers.h"
 #include "clang/Analysis/ProgramPoint.h"
+#include "clang/Basic/Builtins.h"
 #include "clang/Basic/LLVM.h"
 #include "clang/Basic/SourceManager.h"
 #include "clang/Basic/TargetInfo.h"
@@ -1180,13 +1181,35 @@ public:
 };
 } // end anonymous namespace
 
+// Sema only lets __builtin_operator_new and __builtin_operator_delete select
+// the replaceable non-array overloads, which keep the standard semantics even
+// when the user replaces them.
+static OverloadedOperatorKind getNewDeleteKind(const FunctionDecl *FD) {
+  switch (FD->getBuiltinID()) {
+  case Builtin::BI__builtin_operator_new:
+    return OO_New;
+  case Builtin::BI__builtin_operator_delete:
+    return OO_Delete;
+  default:
+    return FD->getOverloadedOperator();
+  }
+}
+
+static bool isNewDeleteBuiltin(const FunctionDecl *FD) {
+  unsigned ID = FD->getBuiltinID();
+  return ID == Builtin::BI__builtin_operator_new ||
+         ID == Builtin::BI__builtin_operator_delete;
+}
+
 static bool isStandardNew(const FunctionDecl *FD) {
   if (!FD)
     return false;
 
-  OverloadedOperatorKind Kind = FD->getOverloadedOperator();
+  OverloadedOperatorKind Kind = getNewDeleteKind(FD);
   if (Kind != OO_New && Kind != OO_Array_New)
     return false;
+  if (isNewDeleteBuiltin(FD))
+    return true;
 
   // This is standard if and only if it's not defined in a user file.
   SourceLocation L = FD->getLocation();
@@ -1200,9 +1223,11 @@ static bool isStandardDelete(const FunctionDecl *FD) {
   if (!FD)
     return false;
 
-  OverloadedOperatorKind Kind = FD->getOverloadedOperator();
+  OverloadedOperatorKind Kind = getNewDeleteKind(FD);
   if (Kind != OO_Delete && Kind != OO_Array_Delete)
     return false;
+  if (isNewDeleteBuiltin(FD))
+    return true;
 
   bool HasBody = FD->hasBody(); // Prefer using the definition.
 
@@ -1537,7 +1562,7 @@ void MallocChecker::checkCXXNewOrCXXDelete(ProgramStateRef State,
     return;
   }
 
-  switch (FD->getOverloadedOperator()) {
+  switch (getNewDeleteKind(FD)) {
   case OO_New:
     State = MallocMemAux(C, Call, CE->getArg(0), UndefinedVal(), State,
                          AllocationFamily(AF_CXXNew));
@@ -2225,6 +2250,11 @@ static bool printMemFnName(raw_ostream &os, CheckerContext &C, const Expr *E) {
     const FunctionDecl *FD = CE->getDirectCallee();
     if (!FD)
       return false;
+
+    if (isNewDeleteBuiltin(FD)) {
+      os << "'operator " << getOperatorSpelling(getNewDeleteKind(FD)) << "'";
+      return true;
+    }
 
     os << '\'' << *FD;
 

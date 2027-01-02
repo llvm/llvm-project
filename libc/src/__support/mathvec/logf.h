@@ -83,8 +83,21 @@ inline_logf(cpp::simd<uint32_t, N> ux, cpp::simd<int32_t, N> exponent_bias) {
 }
 
 template <size_t N>
-LIBC_INLINE cpp::simd<float, N> special_case(cpp::simd<float, N> x) {
+LIBC_INLINE cpp::simd<float, N> logf_special_result(cpp::simd<float, N> x,
+                                                    cpp::simd<uint32_t, N> ux) {
   using FPBits = fputil::FPBits<float>;
+  auto mag = ux & 0x7fff'ffffU;
+  // Preserve +inf and quiet NaNs. Return a quiet NaN for negative
+  // finite nonzero inputs, -inf, and signaling NaNs.
+  // Both signed zeros return -inf.
+  auto special = (ux == 0x7f80'0000U || mag >= 0x7fc0'0000U)
+                     ? x
+                     : FPBits::quiet_nan().get_val();
+  return mag == 0 ? -FPBits::inf().get_val() : special;
+}
+
+template <size_t N>
+LIBC_INLINE cpp::simd<float, N> special_case(cpp::simd<float, N> x) {
   cpp::simd<uint32_t, N> ux = cpp::bit_cast<cpp::simd<uint32_t, N>>(x);
 
   // If x is subnormal, multiply by 23 to produce a normalised x,
@@ -98,19 +111,18 @@ LIBC_INLINE cpp::simd<float, N> special_case(cpp::simd<float, N> x) {
   // Compute logf with the normalised input.
   cpp::simd<float, N> y = inline_logf(ux, exponent_bias);
 
-  // Handle remaining specialc cases.
-  cpp::simd<bool, N> is_negative = x < 0;
-  cpp::simd<float, N> special = is_negative ? FPBits::quiet_nan().get_val() : x;
-  special = x == 0 ? -FPBits::inf().get_val() : special;
-
-  return ((ux >= 0x7f80'0000U) || (x == 0)) ? special : y;
+  return ((ux >= 0x7f80'0000U) || (ux == 0)) ? logf_special_result(x, ux) : y;
 }
 
 template <size_t N>
 LIBC_INLINE cpp::simd<float, N> logf(cpp::simd<float, N> x) {
   cpp::simd<uint32_t, N> ux = cpp::bit_cast<cpp::simd<uint32_t, N>>(x);
 
-  // Handle zero, inf, nan, and subnormals
+  if (cpp::all_of(ux == 0x3f80'0000U))
+    return 0.0f;
+  if (cpp::all_of(ux >= 0x7f80'0000U))
+    return logf_special_result(x, ux);
+
   cpp::simd<bool, N> is_special = (ux < 0x0080'0000U) || (ux >= 0x7f80'0000U);
   if (LIBC_UNLIKELY(cpp::any_of(is_special)))
     return special_case(x);

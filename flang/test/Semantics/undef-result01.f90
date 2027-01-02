@@ -1,6 +1,6 @@
 ! RUN: %python %S/test_errors.py %s %flang_fc1 -Werror
 
-!WARNING: Function result is never defined [-Wundefined-function-result]
+!WARNING: Function result is never defined [-Werror,-Wundefined-function-result]
 function basic()
 end
 
@@ -29,7 +29,7 @@ function defdByIntentInPtr()
   end
 end
 
-!WARNING: Function result is never defined [-Wundefined-function-result]
+!WARNING: Function result is never defined [-Werror,-Wundefined-function-result]
 function notDefdByCall()
   call intentin(notDefdByCall)
  contains
@@ -38,7 +38,7 @@ function notDefdByCall()
   end
 end
 
-!WARNING: Function result is never defined [-Wundefined-function-result]
+!WARNING: Function result is never defined [-Werror,-Wundefined-function-result]
 function basicAlloc()
   real, allocatable :: basicAlloc
   allocate(basicAlloc)
@@ -126,7 +126,7 @@ integer function defdBySize()
 end
 
 character(40) function defdByIomsg()
-  !WARNING: IOMSG= is useless without either ERR= or IOSTAT=
+  !WARNING: IOMSG= is useless without either ERR= or IOSTAT= [-Werror]
   write(123,*,iomsg=defdByIomsg)
 end
 
@@ -134,7 +134,7 @@ character(20) function defdByInquire()
   inquire(6,status=defdByInquire)
 end
 
-!WARNING: Function result is never defined [-Wundefined-function-result]
+!WARNING: Function result is never defined [-Werror,-Wundefined-function-result]
 character(20) function notDefdByInquire()
   inquire(file=notDefdByInquire)
 end

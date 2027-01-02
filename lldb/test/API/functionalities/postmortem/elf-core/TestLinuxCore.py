@@ -812,7 +812,7 @@ class LinuxCoreTestCase(TestBase):
 
         values = {
             "pc": ("0x000000000001016e", None),
-            "zero": ("0x0", "x0"),
+            "zero": ("0x0000000000000000", "x0"),
             "ra": ("0x00000000000101a4", "x1"),
             "sp": ("0x0000003fffc1d2d0", "x2"),
             "gp": ("0x0000002ae6eccf50", "x3"),
@@ -913,7 +913,7 @@ class LinuxCoreTestCase(TestBase):
 
         values = {
             "pc": ("0x0000000000010164", None),
-            "zero": ("0x0", "x0"),
+            "zero": ("0x0000000000000000", "x0"),
             "ra": ("0x0000000000010194", "x1"),
             "sp": ("0x00fffffff4d5fcc0", "x2"),
             "gp": ("0x0000000000157678", "x3"),

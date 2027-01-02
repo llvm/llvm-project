@@ -414,3 +414,8 @@ void tautological_compare(bool x, int y) {
     calledFun();
 
 }
+
+bool noexcept_of_noreturn_call() {
+  bool b = noexcept(halt());
+  return b; // no-warning: halt() is not called
+}

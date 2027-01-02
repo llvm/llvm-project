@@ -203,15 +203,6 @@ define void @void_func_v3i16_inreg(<3 x i16> inreg %arg0) #0 {
 }
 
 define void @void_func_v4i16_inreg(<4 x i16> inreg %arg0) #0 {
-; GFX89-LABEL: void_func_v4i16_inreg:
-; GFX89:       ; %bb.0:
-; GFX89-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; GFX89-NEXT:    v_mov_b32_e32 v0, s4
-; GFX89-NEXT:    v_mov_b32_e32 v1, s5
-; GFX89-NEXT:    global_store_dwordx2 v[0:1], v[0:1], off
-; GFX89-NEXT:    s_waitcnt vmcnt(0)
-; GFX89-NEXT:    s_setpc_b64 s[30:31]
-;
 ; GFX9-LABEL: void_func_v4i16_inreg:
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
@@ -406,35 +397,6 @@ define void @void_func_v8i32_inreg(<8 x i32> inreg %arg0) #0 {
 }
 
 define void @void_func_v16i32_inreg(<16 x i32> inreg %arg0) #0 {
-; CIGFX89-LABEL: void_func_v16i32_inreg:
-; CIGFX89:       ; %bb.0:
-; CIGFX89-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; CIGFX89-NEXT:    v_mov_b32_e32 v0, s16
-; CIGFX89-NEXT:    v_mov_b32_e32 v1, s17
-; CIGFX89-NEXT:    v_mov_b32_e32 v2, s18
-; CIGFX89-NEXT:    v_mov_b32_e32 v3, s19
-; CIGFX89-NEXT:    global_store_dwordx4 v[0:1], v[0:3], off
-; CIGFX89-NEXT:    s_nop 0
-; CIGFX89-NEXT:    v_mov_b32_e32 v0, s12
-; CIGFX89-NEXT:    v_mov_b32_e32 v1, s13
-; CIGFX89-NEXT:    v_mov_b32_e32 v2, s14
-; CIGFX89-NEXT:    v_mov_b32_e32 v3, s15
-; CIGFX89-NEXT:    global_store_dwordx4 v[0:1], v[0:3], off
-; CIGFX89-NEXT:    s_nop 0
-; CIGFX89-NEXT:    v_mov_b32_e32 v0, s8
-; CIGFX89-NEXT:    v_mov_b32_e32 v1, s9
-; CIGFX89-NEXT:    v_mov_b32_e32 v2, s10
-; CIGFX89-NEXT:    v_mov_b32_e32 v3, s11
-; CIGFX89-NEXT:    global_store_dwordx4 v[0:1], v[0:3], off
-; CIGFX89-NEXT:    s_nop 0
-; CIGFX89-NEXT:    v_mov_b32_e32 v0, s4
-; CIGFX89-NEXT:    v_mov_b32_e32 v1, s5
-; CIGFX89-NEXT:    v_mov_b32_e32 v2, s6
-; CIGFX89-NEXT:    v_mov_b32_e32 v3, s7
-; CIGFX89-NEXT:    global_store_dwordx4 v[0:1], v[0:3], off
-; CIGFX89-NEXT:    s_waitcnt vmcnt(0)
-; CIGFX89-NEXT:    s_setpc_b64 s[30:31]
-;
 ; GFX9-LABEL: void_func_v16i32_inreg:
 ; GFX9:       ; %bb.0:
 ; GFX9-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)

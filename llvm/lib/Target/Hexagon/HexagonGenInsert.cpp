@@ -47,37 +47,6 @@
 
 using namespace llvm;
 
-static cl::opt<unsigned>
-    VRegIndexCutoff("insert-vreg-cutoff", cl::init(~0U), cl::Hidden,
-                    cl::desc("Vreg# cutoff for insert generation."));
-// The distance cutoff is selected based on the precheckin-perf results:
-// cutoffs 20, 25, 35, and 40 are worse than 30.
-static cl::opt<unsigned>
-    VRegDistCutoff("insert-dist-cutoff", cl::init(30U), cl::Hidden,
-                   cl::desc("Vreg distance cutoff for insert "
-                            "generation."));
-
-// Limit the container sizes for extreme cases where we run out of memory.
-static cl::opt<unsigned>
-    MaxORLSize("insert-max-orl", cl::init(4096), cl::Hidden,
-               cl::desc("Maximum size of OrderedRegisterList"));
-static cl::opt<unsigned> MaxIFMSize("insert-max-ifmap", cl::init(1024),
-                                    cl::Hidden,
-                                    cl::desc("Maximum size of IFMap"));
-
-static cl::opt<bool> OptTiming("insert-timing", cl::Hidden,
-                               cl::desc("Enable timing of insert generation"));
-static cl::opt<bool>
-    OptTimingDetail("insert-timing-detail", cl::Hidden,
-                    cl::desc("Enable detailed timing of insert "
-                             "generation"));
-
-static cl::opt<bool> OptSelectAll0("insert-all0", cl::init(false), cl::Hidden);
-static cl::opt<bool> OptSelectHas0("insert-has0", cl::init(false), cl::Hidden);
-// Whether to construct constant values via "insert". Could eliminate constant
-// extenders, but often not practical.
-static cl::opt<bool> OptConst("insert-const", cl::init(false), cl::Hidden);
-
 // The preprocessor gets confused when the DEBUG macro is passed larger
 // chunks of code. Use this function to detect debugging.
 inline static bool isDebug() {
@@ -382,8 +351,8 @@ namespace {
     const unsigned MaxSize;
 
   public:
-    OrderedRegisterList(const RegisterOrdering &RO)
-      : MaxSize(MaxORLSize), Ord(RO) {}
+    OrderedRegisterList(const RegisterOrdering &RO, unsigned MaxORL)
+        : MaxSize(MaxORL), Ord(RO) {}
 
     void insert(unsigned VR);
     void remove(unsigned VR);
@@ -558,6 +527,7 @@ namespace {
 
     const HexagonInstrInfo *HII = nullptr;
     const HexagonRegisterInfo *HRI = nullptr;
+    const HexagonOptions *CLOpts = nullptr;
 
     MachineFunction *MFN;
     MachineRegisterInfo *MRI;
@@ -927,14 +897,14 @@ void HexagonGenInsert::collectInBlock(MachineBasicBlock *B,
   if (!CMS->BT.reached(B))
     return;
 
-  bool DoConst = OptConst;
+  bool DoConst = CLOpts->insert_const;
   // Keep a separate set of registers defined in this block, so that we
   // can remove them from the list of available registers once all DT
   // successors have been processed.
   RegisterSet BlockDefs, InsDefs;
   for (MachineInstr &MI : *B) {
     // Stop if the map size is too large.
-    if (IFMap.size() >= MaxIFMSize)
+    if (IFMap.size() >= CLOpts->insert_max_ifmap)
       break;
 
     InsDefs.clear();
@@ -959,7 +929,7 @@ void HexagonGenInsert::collectInBlock(MachineBasicBlock *B,
 
         findRecordInsertForms(VR, AVs);
         // Stop if the map size is too large.
-        if (IFMap.size() >= MaxIFMSize)
+        if (IFMap.size() >= CLOpts->insert_max_ifmap)
           break;
       }
     }
@@ -1136,7 +1106,7 @@ void HexagonGenInsert::pruneUsesTooFar(unsigned VR, const UnsignedMap &RPO,
   IFMapType::iterator F = IFMap.find(VR);
   assert(F != IFMap.end());
   IFListType &LL = F->second;
-  unsigned Cutoff = VRegDistCutoff;
+  unsigned Cutoff = CLOpts->insert_dist_cutoff;
   const MachineInstr *DefV = MRI->getVRegDef(VR);
 
   for (unsigned i = LL.size(); i > 0; --i) {
@@ -1306,7 +1276,7 @@ void HexagonGenInsert::selectCandidates() {
     UseC[R] = (C > D) ? C-D : 0;  // doz
   }
 
-  bool SelectAll0 = OptSelectAll0, SelectHas0 = OptSelectHas0;
+  bool SelectAll0 = CLOpts->insert_all0, SelectHas0 = CLOpts->insert_has0;
   if (!SelectAll0 && !SelectHas0)
     SelectAll0 = true;
 
@@ -1489,17 +1459,19 @@ bool HexagonGenInsert::runOnMachineFunction(MachineFunction &MF) {
   if (skipFunction(MF.getFunction()))
     return false;
 
-  bool Timing = OptTiming, TimingDetail = Timing && OptTimingDetail;
+  const auto &ST = MF.getSubtarget<HexagonSubtarget>();
+  CLOpts = &ST.getCLOpts();
+  bool Timing = CLOpts->insert_timing,
+       TimingDetail = Timing && CLOpts->insert_timing_detail;
   bool Changed = false;
 
   // Verify: one, but not both.
-  assert(!OptSelectAll0 || !OptSelectHas0);
+  assert(!CLOpts->insert_all0 || !CLOpts->insert_has0);
 
   IFMap.clear();
   BaseOrd.clear();
   CellOrd.clear();
 
-  const auto &ST = MF.getSubtarget<HexagonSubtarget>();
   HII = ST.getInstrInfo();
   HRI = ST.getRegisterInfo();
   MFN = &MF;
@@ -1533,7 +1505,7 @@ bool HexagonGenInsert::runOnMachineFunction(MachineFunction &MF) {
 
   // Collect candidates for conversion into the insert forms.
   MachineBasicBlock *RootB = MDT->getRoot();
-  OrderedRegisterList AvailR(CellOrd);
+  OrderedRegisterList AvailR(CellOrd, CLOpts->insert_max_orl);
 
   const char *const TGName = "hexinsert";
   const char *const TGDesc = "Generate Insert Instructions";
@@ -1578,8 +1550,8 @@ bool HexagonGenInsert::runOnMachineFunction(MachineFunction &MF) {
   }
 
   // Filter out vregs beyond the cutoff.
-  if (VRegIndexCutoff.getPosition()) {
-    unsigned Cutoff = VRegIndexCutoff;
+  if (CLOpts->insert_vreg_cutoff) {
+    unsigned Cutoff = *CLOpts->insert_vreg_cutoff;
     IFMap.remove_if([&](const auto &P) {
       return Register(P.first).virtRegIndex() >= Cutoff;
     });

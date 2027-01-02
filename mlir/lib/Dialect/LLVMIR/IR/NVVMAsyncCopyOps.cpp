@@ -26,6 +26,7 @@
 
 #include <array>
 #include <cassert>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <utility>
@@ -114,6 +115,13 @@ LogicalResult CpAsyncBulkTensorOverrideAddrCommonVerifier(
   if (!isTile && isDimStride) {
     res = emitError(
         loc, "Only tile mode supports override address with dim and stride");
+  }
+
+  // Override the strides when number of dim is greater than 1.
+  if (tensorSize.size() > 1 && lowerStride.empty()) {
+    res =
+        emitError(loc, "Expected lower_stride and upper_stride when overriding "
+                       "multiple tensor dimensions");
   }
 
   return res;
@@ -280,6 +288,26 @@ LogicalResult CpAsyncBulkTensorReduceOverrideAddrOp::verify() {
         "Scatter mode unsupported for CpAsyncBulkTensorReduceOverrideAddrOp");
 
   return failed(commonRes) || failed(overrideAddrRes) ? failure() : success();
+}
+
+//===----------------------------------------------------------------------===//
+// Applypriority
+//===----------------------------------------------------------------------===//
+
+LogicalResult ApplyPriorityAsyncBulkTensorOp::verify() {
+  return verifyTMALoadParams(getCoordinates().size(), getIm2colOffsets().size(),
+                             getMode(), getLoc());
+}
+
+LogicalResult ApplyPriorityAsyncBulkTensorOverrideOp::verify() {
+  if (failed(verifyTMALoadParams(getCoordinates().size(),
+                                 getIm2colOffsets().size(), getMode(),
+                                 getLoc())))
+    return failure();
+
+  return CpAsyncBulkTensorOverrideAddrCommonVerifier(
+      getCoordinates(), getTensorSize(), getLowerStride(), getUpperStride(),
+      getMode() == NVVM::TMALoadMode::TILE, getLoc());
 }
 
 LogicalResult CpAsyncBulkGlobalToSharedClusterOp::verify() {
@@ -931,6 +959,134 @@ static constexpr ID dimStrideIDTable[] = {
   assert(intrinsicID != NI &&
          "Invalid intrinsic for CpAsyncBulkTensorReduceOverrideAddrOp");
   return {intrinsicID, std::move(args)};
+}
+
+//===----------------------------------------------------------------------===//
+// Applypriority
+//===----------------------------------------------------------------------===//
+
+mlir::NVVM::IDArgPair ApplyPriorityAsyncBulkTensorOp::getIntrinsicIDAndArgs(
+    Operation &op, LLVM::ModuleTranslation &mt, llvm::IRBuilderBase &builder) {
+  auto thisOp = cast<NVVM::ApplyPriorityAsyncBulkTensorOp>(op);
+
+  llvm::SmallVector<llvm::Value *> args;
+  args.push_back(mt.lookupValue(thisOp.getTmaDescriptor()));
+  for (Value v : thisOp.getCoordinates())
+    args.push_back(mt.lookupValue(v));
+  for (Value v : thisOp.getIm2colOffsets())
+    args.push_back(mt.lookupValue(v));
+  args.push_back(
+      builder.getInt32(static_cast<uint32_t>(thisOp.getEvictPriority())));
+
+  using namespace llvm::Intrinsic;
+  const unsigned NI = not_intrinsic;
+  // clang-format off
+  // Indexed [mode][number of coordinates].
+  static constexpr ID IDTable[][6] = {
+      {NI, nvvm_applypriority_async_bulk_tensor_evict_priority_tile_1d,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_tile_2d,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_tile_3d,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_tile_4d,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_tile_5d},
+      {NI, NI, NI,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_im2col_3d,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_im2col_4d,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_im2col_5d},
+      {NI, NI, NI,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_im2col_w_3d,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_im2col_w_4d,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_im2col_w_5d},
+      {NI, NI, NI,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_im2col_w_128_3d,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_im2col_w_128_4d,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_im2col_w_128_5d},
+      {NI, NI, NI, NI, NI,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_tile_gather4_2d}};
+  // clang-format on
+
+  static_assert(getMaxEnumValForTMALoadMode() == std::size(IDTable) - 1,
+                "TMALoadModes must match number of rows in IDTable");
+  size_t mode = static_cast<size_t>(thisOp.getMode());
+  size_t dim = thisOp.getCoordinates().size();
+  assert(mode < std::size(IDTable) && dim < std::size(IDTable[mode]) &&
+         "Invalid mode or coordinate count for "
+         "ApplyPriorityAsyncBulkTensorOp");
+  ID id = IDTable[mode][dim];
+  assert(id != NI && "Invalid intrinsic for ApplyPriorityAsyncBulkTensorOp.");
+
+  return {id, std::move(args)};
+}
+
+NVVM::IDArgPair ApplyPriorityAsyncBulkTensorOverrideOp::getIntrinsicIDAndArgs(
+    Operation &op, LLVM::ModuleTranslation &mt, llvm::IRBuilderBase &builder) {
+  auto thisOp = cast<NVVM::ApplyPriorityAsyncBulkTensorOverrideOp>(op);
+
+  llvm::SmallVector<llvm::Value *> args;
+  args.push_back(mt.lookupValue(thisOp.getTmaDescriptor()));
+  args.push_back(mt.lookupValue(thisOp.getOverrideAddr()));
+  for (Value v : thisOp.getTensorSize())
+    args.push_back(mt.lookupValue(v));
+  for (Value v : thisOp.getLowerStride())
+    args.push_back(mt.lookupValue(v));
+  if (thisOp.getUpperStride())
+    args.push_back(mt.lookupValue(thisOp.getUpperStride()));
+  for (Value v : thisOp.getCoordinates())
+    args.push_back(mt.lookupValue(v));
+  for (Value v : thisOp.getIm2colOffsets())
+    args.push_back(mt.lookupValue(v));
+  args.push_back(
+      builder.getInt32(static_cast<uint32_t>(thisOp.getEvictPriority())));
+
+  using namespace llvm::Intrinsic;
+  const unsigned NI = not_intrinsic;
+  // clang-format off
+  // Address-only variants, indexed [mode][number of coordinates].
+  static constexpr ID IDTable[][6] = {
+      {NI, nvvm_applypriority_async_bulk_tensor_evict_priority_tile_override_addr_1d,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_tile_override_addr_2d,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_tile_override_addr_3d,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_tile_override_addr_4d,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_tile_override_addr_5d},
+      {NI, NI, NI,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_im2col_override_addr_3d,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_im2col_override_addr_4d,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_im2col_override_addr_5d},
+      {NI, NI, NI,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_im2col_w_override_addr_3d,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_im2col_w_override_addr_4d,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_im2col_w_override_addr_5d},
+      {NI, NI, NI,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_im2col_w_128_override_addr_3d,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_im2col_w_128_override_addr_4d,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_im2col_w_128_override_addr_5d},
+      {NI, NI, NI, NI, NI,
+       nvvm_applypriority_async_bulk_tensor_evict_priority_tile_gather4_override_addr_2d}};
+
+  // Tile-only dimension (1D) and dimension/stride (2D-5D) variants, indexed
+  // by the number of coordinates.
+  static constexpr ID DimStrideIDTable[6] = {
+      NI,
+      nvvm_applypriority_async_bulk_tensor_evict_priority_tile_override_addr_dim_1d,
+      nvvm_applypriority_async_bulk_tensor_evict_priority_tile_override_addr_dim_stride_2d,
+      nvvm_applypriority_async_bulk_tensor_evict_priority_tile_override_addr_dim_stride_3d,
+      nvvm_applypriority_async_bulk_tensor_evict_priority_tile_override_addr_dim_stride_4d,
+      nvvm_applypriority_async_bulk_tensor_evict_priority_tile_override_addr_dim_stride_5d};
+  // clang-format on
+
+  static_assert(getMaxEnumValForTMALoadMode() == std::size(IDTable) - 1,
+                "TMALoadModes must match number of rows in IDTable");
+  size_t mode = static_cast<size_t>(thisOp.getMode());
+  size_t dim = thisOp.getCoordinates().size();
+  bool isDimStride = !thisOp.getTensorSize().empty();
+  assert(mode < std::size(IDTable) && dim < std::size(IDTable[mode]) &&
+         dim < std::size(DimStrideIDTable) &&
+         "Invalid mode or coordinate count for "
+         "ApplyPriorityAsyncBulkTensorOverrideOp");
+  ID id = isDimStride ? DimStrideIDTable[dim] : IDTable[mode][dim];
+  assert(id != NI &&
+         "Invalid intrinsic for ApplyPriorityAsyncBulkTensorOverrideOp.");
+
+  return {id, std::move(args)};
 }
 
 mlir::NVVM::IDArgPair TensormapReplaceOp::getIntrinsicIDAndArgs(

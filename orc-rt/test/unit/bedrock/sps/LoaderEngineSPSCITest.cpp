@@ -53,7 +53,7 @@ TEST(LoaderEngineSPSCIRegistrationTest, Registration) {
 TEST(LoaderEngineSPSCICreateTest, CreatePublishesInstanceSymbol) {
   // Check that create returns a non-null instance, and publishes that same
   // address as the instance symbol.
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
 
   auto Instance = spsCreate(S);
   ASSERT_THAT_EXPECTED(Instance, Succeeded());
@@ -66,7 +66,7 @@ TEST(LoaderEngineSPSCICreateTest, SecondCreateFails) {
   // The instance symbol name is fixed, so only one LoaderEngine may be created
   // per Session. A second create should fail, leaving the first instance
   // published.
-  Session S(mockExecutorProcessInfo(), noDispatch, noErrors);
+  Session S(mockExecutorProcessInfo(), noDispatch(), noErrors);
 
   auto First = spsCreate(S);
   ASSERT_THAT_EXPECTED(First, Succeeded());

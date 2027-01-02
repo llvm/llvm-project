@@ -10,6 +10,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "SparcTargetMachine.h"
+#include "CBcondPadding.h"
 #include "LeonPasses.h"
 #include "Sparc.h"
 #include "SparcMachineFunctionInfo.h"
@@ -38,6 +39,7 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeSparcTarget() {
   initializeSparcErrataWorkaroundLegacyPass(PR);
   initializeSparcFPWARRenameLegacyPass(PR);
   initializeSparcLeon5LoopAlignLegacyPass(PR);
+  initializeSparcDelaySlotFillerLegacyPass(PR);
 }
 
 static Reloc::Model getEffectiveRelocModel(const Triple &TT,
@@ -194,6 +196,7 @@ void SparcPassConfig::addPreEmitPass(){
     addPass(&BranchRelaxationPassID);
 
   addPass(createSparcDelaySlotFillerLegacyPass());
+  addPass(new SparcCBcondPaddingLegacy());
   addPass(new SparcErrataWorkaroundLegacy());
   // Last, when instruction sizes are final.
   if (getOptLevel() != CodeGenOptLevel::None)

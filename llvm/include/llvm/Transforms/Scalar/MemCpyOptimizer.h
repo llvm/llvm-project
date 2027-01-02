@@ -38,12 +38,10 @@ class MemSetInst;
 class MemSetPatternInst;
 class PostDominatorTree;
 class StoreInst;
-class TargetLibraryInfo;
 class TypeSize;
 class Value;
 
 class MemCpyOptPass : public OptionalPassInfoMixin<MemCpyOptPass> {
-  TargetLibraryInfo *TLI = nullptr;
   AAResults *AA = nullptr;
   AssumptionCache *AC = nullptr;
   DominatorTree *DT = nullptr;
@@ -59,9 +57,8 @@ public:
 
 private:
   // Helper functions
-  bool runImpl(Function &F, TargetLibraryInfo *TLI, AAResults *AA,
-               AssumptionCache *AC, DominatorTree *DT, PostDominatorTree *PDT,
-               MemorySSA *MSSA);
+  bool runImpl(Function &F, AAResults *AA, AssumptionCache *AC,
+               DominatorTree *DT, PostDominatorTree *PDT, MemorySSA *MSSA);
   bool processStore(StoreInst *SI, BasicBlock::iterator &BBI);
   bool processStoreOfLoad(StoreInst *SI, LoadInst *LI, const DataLayout &DL,
                           BasicBlock::iterator &BBI);

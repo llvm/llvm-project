@@ -33,13 +33,19 @@ LIBC_INLINE constexpr float nearest_integer(float x) {
   if (x < 0x1p24f && x > -0x1p24f) {
     float r = x < 0 ? (x - 0x1.0p23f) + 0x1.0p23f : (x + 0x1.0p23f) - 0x1.0p23f;
 #ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
-    float diff = x - r;
     // The expression above is correct for the default rounding mode, round-to-
     // nearest, tie-to-even.  For other rounding modes, it might be off by 1,
     // which is corrected below.
-    if (LIBC_UNLIKELY(diff > 0.5f))
-      return r + 1.0f;
+    //
+    // The difference is r - x, not x - r.  The subtraction is inexact only
+    // when |x| < 0.5 and r = +-1, and then r is off in the direction of the
+    // rounding mode.  So r - x is rounded in that direction too, away from the
+    // threshold +-0.5, and the comparisons stay correct.  With x - r, the
+    // largest |x| below 0.5 gives exactly +-0.5 and the correction is skipped.
+    float diff = r - x;
     if (LIBC_UNLIKELY(diff < -0.5f))
+      return r + 1.0f;
+    if (LIBC_UNLIKELY(diff > 0.5f))
       return r - 1.0f;
 #endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
     return r;
@@ -56,13 +62,19 @@ LIBC_INLINE constexpr double nearest_integer(double x) {
   if (x < 0x1p53 && x > -0x1p53) {
     double r = x < 0 ? (x - 0x1.0p52) + 0x1.0p52 : (x + 0x1.0p52) - 0x1.0p52;
 #ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
-    double diff = x - r;
     // The expression above is correct for the default rounding mode, round-to-
     // nearest, tie-to-even.  For other rounding modes, it might be off by 1,
     // which is corrected below.
-    if (LIBC_UNLIKELY(diff > 0.5))
-      return r + 1.0;
+    //
+    // The difference is r - x, not x - r.  The subtraction is inexact only
+    // when |x| < 0.5 and r = +-1, and then r is off in the direction of the
+    // rounding mode.  So r - x is rounded in that direction too, away from the
+    // threshold +-0.5, and the comparisons stay correct.  With x - r, the
+    // largest |x| below 0.5 gives exactly +-0.5 and the correction is skipped.
+    double diff = r - x;
     if (LIBC_UNLIKELY(diff < -0.5))
+      return r + 1.0;
+    if (LIBC_UNLIKELY(diff > 0.5))
       return r - 1.0;
 #endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
     return r;

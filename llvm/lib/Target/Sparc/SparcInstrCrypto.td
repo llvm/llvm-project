@@ -94,5 +94,28 @@ Defs = [ D0,  D1,  D2,  D3,  D4,  D5,  D6,  D7,
 def MPMUL   : F3_3<2, 0b110110, 0b101001000, (outs), (ins simm5Op:$rs2), "mpmul $rs2", []>;
 def MONTMUL : F3_3<2, 0b110110, 0b101001001, (outs), (ins simm5Op:$rs2), "montmul $rs2", []>;
 def MONTSQR : F3_3<2, 0b110110, 0b101001010, (outs), (ins simm5Op:$rs2), "montsqr $rs2", []>;
+
+// The XOR (carry-less) forms of mpmul, montmul and montsqr.
+let rd = 1 in {
+let Predicates = [HasXMPMUL] in
+def XMPMUL   : F3_3<2, 0b110110, 0b101001000, (outs), (ins uimm5Op:$rs2),
+                    "xmpmul $rs2", []>;
+let Predicates = [HasXMONT] in {
+def XMONTMUL : F3_3<2, 0b110110, 0b101001001, (outs), (ins uimm5Op:$rs2),
+                    "xmontmul $rs2", []>;
+def XMONTSQR : F3_3<2, 0b110110, 0b101001010, (outs), (ins uimm5Op:$rs2),
+                    "xmontsqr $rs2", []>;
+}
+} // rd = 1
 }
 } // Predicates = [HasCrypto]
+
+// The SHA3 state is kept in %f0-%f48.
+let Predicates = [HasSHA3], rs1 = 0, rs2 = 0, rd = 0,
+    Uses = [ D0,  D1,  D2,  D3,  D4,  D5,  D6,  D7,
+             D8,  D9, D10, D11, D12, D13, D14, D15,
+            D16, D17, D18, D19, D20, D21, D22, D23, D24],
+    Defs = [ D0,  D1,  D2,  D3,  D4,  D5,  D6,  D7,
+             D8,  D9, D10, D11, D12, D13, D14, D15,
+            D16, D17, D18, D19, D20, D21, D22, D23, D24] in
+def SHA3 : F3_3<2, 0b110110, 0b101000100, (outs), (ins), "sha3", []>;

@@ -2989,12 +2989,9 @@ def : GCNPat <
 
 // 64-bit versions (i64 and v2i32)
 foreach vt = [i64, v2i32] in {
-  defvar not_frag = !if(!eq(vt, i64), not, vnot);
-  defvar not_oneuse_frag = !if(!eq(vt, i64), not_oneuse, vnot_oneuse);
-
   // (y & x) | (z & ~x)
   def : GCNPat <
-    (DivergentBinFrag<or> (and vt:$y, vt:$x), (and vt:$z, (not_frag vt:$x))),
+    (DivergentBinFrag<or> (and vt:$y, vt:$x), (and vt:$z, (not vt:$x))),
     (REG_SEQUENCE VReg_64,
       (V_BFI_B32_e64 (i32 (EXTRACT_SUBREG VReg_64:$x, sub0)),
                 (i32 (EXTRACT_SUBREG VReg_64:$y, sub0)),
@@ -3006,7 +3003,7 @@ foreach vt = [i64, v2i32] in {
 
   // (z & ~x)
   def : GCNPat <
-    (DivergentBinFrag<and> vt:$z, (not_oneuse_frag vt:$x)),
+    (DivergentBinFrag<and> vt:$z, (not_oneuse vt:$x)),
     (REG_SEQUENCE VReg_64,
       (V_BFI_B32_e64 (i32 (EXTRACT_SUBREG VReg_64:$x, sub0)), (i32 0),
                      (i32 (EXTRACT_SUBREG VReg_64:$z, sub0))), sub0,
@@ -3016,7 +3013,7 @@ foreach vt = [i64, v2i32] in {
 
   // (y | ~x)
   def : GCNPat <
-    (DivergentBinFrag<or> vt:$y, (not_oneuse_frag vt:$x)),
+    (DivergentBinFrag<or> vt:$y, (not_oneuse vt:$x)),
     (REG_SEQUENCE VReg_64,
       (V_BFI_B32_e64 (i32 (EXTRACT_SUBREG VReg_64:$x, sub0)),
                      (i32 (EXTRACT_SUBREG VReg_64:$y, sub0)), (i32 -1)), sub0,
@@ -4822,6 +4819,22 @@ def G_AMDGPU_RCP_IFLAG : AMDGPUGenericInstruction {
   let OutOperandList = (outs type0:$dst);
   let InOperandList = (ins type1:$src);
   let hasSideEffects = 0;
+}
+
+// Equivalents of AMDGPUISD::FMUL_MIX_F16 and AMDGPUISD::FADD_MIX_F16: f16 =
+// src0 * src1 and f16 = src0 + src1 with f32 operands, rounded once to f16.
+def G_AMDGPU_FMUL_MIX_F16 : AMDGPUGenericInstruction {
+  let OutOperandList = (outs type0:$dst);
+  let InOperandList = (ins type1:$src0, type1:$src1);
+  let hasSideEffects = 0;
+  let isCommutable = 1;
+}
+
+def G_AMDGPU_FADD_MIX_F16 : AMDGPUGenericInstruction {
+  let OutOperandList = (outs type0:$dst);
+  let InOperandList = (ins type1:$src0, type1:$src1);
+  let hasSideEffects = 0;
+  let isCommutable = 1;
 }
 
 class BufferLoadGenericInstruction : AMDGPUGenericInstruction {

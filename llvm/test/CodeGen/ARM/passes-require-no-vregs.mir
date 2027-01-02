@@ -1,0 +1,19 @@
+# REQUIRES: asserts
+# RUN: not llc -mtriple=armv7 -run-pass=arm-ldst-opt -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=armv7 -passes=arm-ldst-opt -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=armv7 -run-pass=if-converter -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=armv7 -passes=if-converter -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=armv7 -run-pass=arm-optimize-barriers -filetype=null %s 2>&1 | FileCheck %s
+
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function has_vregs.
+# CHECK-NEXT: Required properties: NoVRegs
+# CHECK-NEXT: Current properties: IsSSA, NoPHIs, TracksLiveness{{$}}
+---
+name:            has_vregs
+body:             |
+  bb.0:
+    liveins: $r0
+    %0:gpr = COPY $r0
+...

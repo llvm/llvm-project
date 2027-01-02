@@ -35,3 +35,7 @@ void *gh159080_b(void) __attribute__((malloc(gh159080_a))); // expected-error{{'
 void gh159080_c();
 void *gh159080_d(void) __attribute__((malloc(gh159080_c))); // expected-error{{'malloc' argument 'gh159080_c' must take a pointer type as its first argument}}
 
+double *gh121872(static _Thread_local, ...) __attribute__((__alloc_align__(2)));
+// expected-error@-1 {{invalid storage class specifier in function declarator}}
+// expected-error@-2 {{type specifier missing, defaults to 'int'; ISO C99 and later do not support implicit int}}
+// expected-error@-3 {{'__alloc_align__' attribute parameter 1 is out of bounds}}

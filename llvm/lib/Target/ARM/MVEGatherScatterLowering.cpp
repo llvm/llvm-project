@@ -294,7 +294,7 @@ Value *MVEGatherScatterLowering::decomposeGEP(Value *&Offsets,
   if (Ty != Offsets->getType()) {
     if ((Ty->getElementType()->getScalarSizeInBits() <
          OffsetType->getElementType()->getScalarSizeInBits())) {
-      Offsets = Builder.CreateTrunc(Offsets, Ty);
+      Offsets = Builder.CreateTrunc(Offsets, VectorType::getInteger(Ty));
     } else {
       Offsets = Builder.CreateZExt(Offsets, VectorType::getInteger(Ty));
     }

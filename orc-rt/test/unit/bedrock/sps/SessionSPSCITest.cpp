@@ -36,7 +36,7 @@ constexpr auto Weak = SymbolLookupFlags::WeaklyReferencedSymbol;
 class SessionSPSCITest : public ::testing::Test {
 protected:
   void SetUp() override {
-    S = std::make_unique<Session>(mockExecutorProcessInfo(), noDispatch,
+    S = std::make_unique<Session>(mockExecutorProcessInfo(), noDispatch(),
                                   noErrors);
     ASSERT_THAT_ERROR(sps::ci::addSession(CI), Succeeded());
 

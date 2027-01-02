@@ -20,6 +20,23 @@ func.func @copy_src(%src: memref<8x16xf32>, %pad: f32) -> vector<8x16xf32> {
 
 // -----
 
+// Nothing in this input uses the `vector` dialect, so promotion must load it.
+
+// CHECK-LABEL: func.func @copy_without_vector_in_input(
+// CHECK-SAME:      %[[SRC:.*]]: memref<4xf32>, %[[DST:.*]]: memref<4xf32>
+//    CHECK-NOT:   memref.alloca
+//    CHECK-NOT:   memref.copy
+//        CHECK:   %[[R:.*]] = vector.transfer_read %[[SRC]]{{.*}} : memref<4xf32>, vector<4xf32>
+//        CHECK:   vector.transfer_write %[[R]], %[[DST]]{{.*}} : vector<4xf32>, memref<4xf32>
+func.func @copy_without_vector_in_input(%src: memref<4xf32>, %dst: memref<4xf32>) {
+  %a = memref.alloca() : memref<4xf32>
+  memref.copy %src, %a : memref<4xf32> to memref<4xf32>
+  memref.copy %a, %dst : memref<4xf32> to memref<4xf32>
+  return
+}
+
+// -----
+
 // Copying out of the slot becomes a transfer_write of its value to the target.
 
 // CHECK-LABEL: func.func @copy_into_dst(

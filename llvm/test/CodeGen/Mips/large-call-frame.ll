@@ -44,9 +44,8 @@ define void @addr_of_local(ptr %p) {
 ; O32-NEXT:    lw $7, 12($16)
 ; O32-NEXT:    lw $6, 8($16)
 ; O32-NEXT:    lw $5, 4($16)
-; O32-NEXT:    lw $4, 0($16)
 ; O32-NEXT:    jal big
-; O32-NEXT:    nop
+; O32-NEXT:    lw $4, 0($16)
 ; O32-NEXT:    ori $1, $zero, 40008
 ; O32-NEXT:    addu $sp, $sp, $1
 ; O32-NEXT:    move $sp, $fp
@@ -95,9 +94,8 @@ define void @addr_of_local(ptr %p) {
 ; N64-NEXT:    ld $7, 24($16)
 ; N64-NEXT:    ld $6, 16($16)
 ; N64-NEXT:    ld $5, 8($16)
-; N64-NEXT:    ld $4, 0($16)
 ; N64-NEXT:    jal big
-; N64-NEXT:    nop
+; N64-NEXT:    ld $4, 0($16)
 ; N64-NEXT:    ori $1, $zero, 39952
 ; N64-NEXT:    daddu $sp, $sp, $1
 ; N64-NEXT:    move $sp, $fp
@@ -174,9 +172,8 @@ define void @addr_of_local_stack_arg(ptr %p) {
 ; O32-NEXT:    lw $7, 12($16)
 ; O32-NEXT:    lw $6, 8($16)
 ; O32-NEXT:    lw $5, 4($16)
-; O32-NEXT:    lw $4, 0($16)
 ; O32-NEXT:    jal big
-; O32-NEXT:    nop
+; O32-NEXT:    lw $4, 0($16)
 ; O32-NEXT:    ori $1, $zero, 40008
 ; O32-NEXT:    addu $sp, $sp, $1
 ; O32-NEXT:    move $sp, $fp
@@ -236,9 +233,8 @@ define void @addr_of_local_stack_arg(ptr %p) {
 ; N64-NEXT:    ld $7, 24($16)
 ; N64-NEXT:    ld $6, 16($16)
 ; N64-NEXT:    ld $5, 8($16)
-; N64-NEXT:    ld $4, 0($16)
 ; N64-NEXT:    jal big
-; N64-NEXT:    nop
+; N64-NEXT:    ld $4, 0($16)
 ; N64-NEXT:    ori $1, $zero, 39952
 ; N64-NEXT:    daddu $sp, $sp, $1
 ; N64-NEXT:    move $sp, $fp
@@ -252,6 +248,124 @@ define void @addr_of_local_stack_arg(ptr %p) {
   %x = alloca i32, align 4
   store i32 42, ptr %x
   call void @use9(i64 1, i64 2, i64 3, i64 4, i64 5, i64 6, i64 7, i64 8, ptr %x)
+  call void @big(ptr byval([40000 x i8]) align 8 %p, i32 0)
+  ret void
+}
+
+; Check that dynamic stack realignment uses the base pointer when the call
+; frame is not reserved.
+define void @realign(ptr %p) {
+; O32-LABEL: realign:
+; O32:       # %bb.0:
+; O32-NEXT:    addiu $sp, $sp, -32
+; O32-NEXT:    .cfi_def_cfa_offset 32
+; O32-NEXT:    sw $ra, 28($sp) # 4-byte Folded Spill
+; O32-NEXT:    sw $fp, 24($sp) # 4-byte Folded Spill
+; O32-NEXT:    sw $23, 20($sp) # 4-byte Folded Spill
+; O32-NEXT:    sw $17, 16($sp) # 4-byte Folded Spill
+; O32-NEXT:    sw $16, 12($sp) # 4-byte Folded Spill
+; O32-NEXT:    .cfi_offset 31, -4
+; O32-NEXT:    .cfi_offset 30, -8
+; O32-NEXT:    .cfi_offset 23, -12
+; O32-NEXT:    .cfi_offset 17, -16
+; O32-NEXT:    .cfi_offset 16, -20
+; O32-NEXT:    move $fp, $sp
+; O32-NEXT:    .cfi_def_cfa_register 30
+; O32-NEXT:    addiu $1, $zero, -32
+; O32-NEXT:    and $sp, $sp, $1
+; O32-NEXT:    move $23, $sp
+; O32-NEXT:    move $16, $4
+; O32-NEXT:    addiu $1, $zero, 42
+; O32-NEXT:    sw $1, 0($23)
+; O32-NEXT:    addiu $sp, $sp, -16
+; O32-NEXT:    jal use
+; O32-NEXT:    addiu $4, $23, 0
+; O32-NEXT:    addiu $sp, $sp, 16
+; O32-NEXT:    ori $1, $zero, 40008
+; O32-NEXT:    subu $sp, $sp, $1
+; O32-NEXT:    addiu $5, $16, 16
+; O32-NEXT:    move $17, $sp
+; O32-NEXT:    addiu $4, $17, 16
+; O32-NEXT:    jal memcpy
+; O32-NEXT:    ori $6, $zero, 39984
+; O32-NEXT:    ori $1, $zero, 40000
+; O32-NEXT:    addu $1, $17, $1
+; O32-NEXT:    sw $zero, 0($1)
+; O32-NEXT:    lw $7, 12($16)
+; O32-NEXT:    lw $6, 8($16)
+; O32-NEXT:    lw $5, 4($16)
+; O32-NEXT:    jal big
+; O32-NEXT:    lw $4, 0($16)
+; O32-NEXT:    ori $1, $zero, 40008
+; O32-NEXT:    addu $sp, $sp, $1
+; O32-NEXT:    move $sp, $fp
+; O32-NEXT:    lw $16, 12($sp) # 4-byte Folded Reload
+; O32-NEXT:    lw $17, 16($sp) # 4-byte Folded Reload
+; O32-NEXT:    lw $23, 20($sp) # 4-byte Folded Reload
+; O32-NEXT:    lw $fp, 24($sp) # 4-byte Folded Reload
+; O32-NEXT:    lw $ra, 28($sp) # 4-byte Folded Reload
+; O32-NEXT:    jr $ra
+; O32-NEXT:    addiu $sp, $sp, 32
+;
+; N64-LABEL: realign:
+; N64:       # %bb.0:
+; N64-NEXT:    daddiu $sp, $sp, -64
+; N64-NEXT:    .cfi_def_cfa_offset 64
+; N64-NEXT:    sd $ra, 56($sp) # 8-byte Folded Spill
+; N64-NEXT:    sd $fp, 48($sp) # 8-byte Folded Spill
+; N64-NEXT:    sd $23, 40($sp) # 8-byte Folded Spill
+; N64-NEXT:    sd $18, 32($sp) # 8-byte Folded Spill
+; N64-NEXT:    sd $17, 24($sp) # 8-byte Folded Spill
+; N64-NEXT:    sd $16, 16($sp) # 8-byte Folded Spill
+; N64-NEXT:    .cfi_offset 31, -8
+; N64-NEXT:    .cfi_offset 30, -16
+; N64-NEXT:    .cfi_offset 23, -24
+; N64-NEXT:    .cfi_offset 18, -32
+; N64-NEXT:    .cfi_offset 17, -40
+; N64-NEXT:    .cfi_offset 16, -48
+; N64-NEXT:    move $fp, $sp
+; N64-NEXT:    .cfi_def_cfa_register 30
+; N64-NEXT:    daddiu $1, $zero, -32
+; N64-NEXT:    and $sp, $sp, $1
+; N64-NEXT:    move $23, $sp
+; N64-NEXT:    move $16, $4
+; N64-NEXT:    addiu $1, $zero, 42
+; N64-NEXT:    sw $1, 0($23)
+; N64-NEXT:    jal use
+; N64-NEXT:    daddiu $4, $23, 0
+; N64-NEXT:    ori $1, $zero, 39952
+; N64-NEXT:    dsubu $sp, $sp, $1
+; N64-NEXT:    daddiu $5, $16, 64
+; N64-NEXT:    ori $17, $zero, 39936
+; N64-NEXT:    move $18, $sp
+; N64-NEXT:    move $4, $18
+; N64-NEXT:    jal memcpy
+; N64-NEXT:    move $6, $17
+; N64-NEXT:    daddu $1, $18, $17
+; N64-NEXT:    sd $zero, 0($1)
+; N64-NEXT:    ld $11, 56($16)
+; N64-NEXT:    ld $10, 48($16)
+; N64-NEXT:    ld $9, 40($16)
+; N64-NEXT:    ld $8, 32($16)
+; N64-NEXT:    ld $7, 24($16)
+; N64-NEXT:    ld $6, 16($16)
+; N64-NEXT:    ld $5, 8($16)
+; N64-NEXT:    jal big
+; N64-NEXT:    ld $4, 0($16)
+; N64-NEXT:    ori $1, $zero, 39952
+; N64-NEXT:    daddu $sp, $sp, $1
+; N64-NEXT:    move $sp, $fp
+; N64-NEXT:    ld $16, 16($sp) # 8-byte Folded Reload
+; N64-NEXT:    ld $17, 24($sp) # 8-byte Folded Reload
+; N64-NEXT:    ld $18, 32($sp) # 8-byte Folded Reload
+; N64-NEXT:    ld $23, 40($sp) # 8-byte Folded Reload
+; N64-NEXT:    ld $fp, 48($sp) # 8-byte Folded Reload
+; N64-NEXT:    ld $ra, 56($sp) # 8-byte Folded Reload
+; N64-NEXT:    jr $ra
+; N64-NEXT:    daddiu $sp, $sp, 64
+  %x = alloca i32, align 32
+  store i32 42, ptr %x
+  call void @use(ptr %x)
   call void @big(ptr byval([40000 x i8]) align 8 %p, i32 0)
   ret void
 }
@@ -282,9 +396,8 @@ define void @reserved_call_frame(ptr %p) {
 ; O32-NEXT:    lw $7, 12($16)
 ; O32-NEXT:    lw $6, 8($16)
 ; O32-NEXT:    lw $5, 4($16)
-; O32-NEXT:    lw $4, 0($16)
 ; O32-NEXT:    jal big2
-; O32-NEXT:    nop
+; O32-NEXT:    lw $4, 0($16)
 ; O32-NEXT:    lw $16, 32012($sp) # 4-byte Folded Reload
 ; O32-NEXT:    lw $17, 32016($sp) # 4-byte Folded Reload
 ; O32-NEXT:    lw $ra, 32020($sp) # 4-byte Folded Reload
@@ -319,9 +432,8 @@ define void @reserved_call_frame(ptr %p) {
 ; N64-NEXT:    ld $7, 24($16)
 ; N64-NEXT:    ld $6, 16($16)
 ; N64-NEXT:    ld $5, 8($16)
-; N64-NEXT:    ld $4, 0($16)
 ; N64-NEXT:    jal big2
-; N64-NEXT:    nop
+; N64-NEXT:    ld $4, 0($16)
 ; N64-NEXT:    ld $16, 31960($sp) # 8-byte Folded Reload
 ; N64-NEXT:    ld $17, 31968($sp) # 8-byte Folded Reload
 ; N64-NEXT:    ld $ra, 31976($sp) # 8-byte Folded Reload

@@ -13,8 +13,6 @@ class TestDAP_launch_termination(DAPTestCaseBase):
     Tests the correct termination of lldb-dap upon a 'disconnect' request.
     """
 
-    USE_DEFAULT_DEBUG_ADAPTER = False
-
     @requireSocketPermission
     def test_termination_socket(self):
         adapter = self.create_server_debug_adapter(

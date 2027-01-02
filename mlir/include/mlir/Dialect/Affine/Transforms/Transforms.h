@@ -19,6 +19,8 @@
 
 namespace mlir {
 class AffineMap;
+class DataFlowSolver;
+class DataLayoutAnalysis;
 class Location;
 class OpBuilder;
 class OpFoldResult;
@@ -38,9 +40,14 @@ class AffineMaxOp;
 class AffineMinOp;
 
 /// Lowers `affine.delinearize_index` into a sequence of division and remainder
-/// operations.
-LogicalResult lowerAffineDelinearizeIndexOp(RewriterBase &rewriter,
-                                            AffineDelinearizeIndexOp op);
+/// operations. If `solver` (with `IntegerRangeAnalysis` loaded) is provided,
+/// provably non-negative scalar `index` linear indices are lowered using
+/// unsigned division and remainder operations.
+LogicalResult
+lowerAffineDelinearizeIndexOp(RewriterBase &rewriter,
+                              AffineDelinearizeIndexOp op,
+                              DataFlowSolver *solver = nullptr,
+                              const DataLayoutAnalysis *dlAnalysis = nullptr);
 
 /// Lowers `affine.linearize_index` into a sequence of multiplications and
 /// additions. Make a best effort to sort the input indices so that
@@ -55,7 +62,9 @@ void populateSimplifyAffineWithBoundsPatterns(RewritePatternSet &patterns);
 
 /// Populate patterns that expand affine index operations into more fundamental
 /// operations (not necessarily restricted to Affine dialect).
-void populateAffineExpandIndexOpsPatterns(RewritePatternSet &patterns);
+void populateAffineExpandIndexOpsPatterns(
+    RewritePatternSet &patterns, DataFlowSolver *solver = nullptr,
+    const DataLayoutAnalysis *dlAnalysis = nullptr);
 
 /// Populate patterns that expand affine index operations into their equivalent
 /// `affine.apply` representations.

@@ -24,7 +24,7 @@ class ModuleOp;
 namespace cir {
 
 /// Translate \p dl into a DLTI data-layout spec and attach it to \p mod.
-/// On top of the plain mlir::translateDataLayout entries this adds:
+/// On top of the plain mlir::importDataLayout entries this adds:
 ///
 /// - a #cir.ptr_spec entry keyed on !cir.ptr, which CIR pointer types read
 ///   for their size and alignment. Without it pointer widths default to 64

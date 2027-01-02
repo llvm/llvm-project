@@ -8,7 +8,10 @@
 
 #include "../common/Fixtures.hpp"
 #include <OffloadAPI.h>
+#include <atomic>
 #include <gtest/gtest.h>
+#include <thread>
+#include <vector>
 
 using olGetSymbolKernelTest = OffloadProgramTest;
 OFFLOAD_TESTS_INSTANTIATE_DEVICE_FIXTURE(olGetSymbolKernelTest);
@@ -58,6 +61,12 @@ TEST_P(olGetSymbolKernelTest, InvalidNullProgram) {
 TEST_P(olGetSymbolKernelTest, InvalidNullKernelPointer) {
   ASSERT_ERROR(OL_ERRC_INVALID_NULL_POINTER,
                olGetSymbol(Program, "foo", OL_SYMBOL_KIND_KERNEL, nullptr));
+}
+
+TEST_P(olGetSymbolKernelTest, InvalidNullName) {
+  ol_symbol_handle_t Kernel = nullptr;
+  ASSERT_ERROR(OL_ERRC_INVALID_NULL_POINTER,
+               olGetSymbol(Program, nullptr, OL_SYMBOL_KIND_KERNEL, &Kernel));
 }
 
 TEST_P(olGetSymbolKernelTest, InvalidKernelName) {
@@ -135,9 +144,48 @@ TEST_P(olGetSymbolGlobalTest, HostAddressNoContents) {
   ol_symbol_handle_t Global = nullptr;
   ASSERT_SUCCESS(
       olGetSymbol(Program, "global", OL_SYMBOL_KIND_GLOBAL_VARIABLE, &Global));
-  void *Addr = reinterpret_cast<void *>(1);
+  const void *Addr = reinterpret_cast<const void *>(1);
   ASSERT_SUCCESS(olGetSymbolInfo(Global,
                                  OL_SYMBOL_INFO_GLOBAL_VARIABLE_HOST_ADDRESS,
                                  sizeof(Addr), &Addr));
   ASSERT_EQ(Addr, nullptr);
+}
+
+// olGetSymbol is thread safe. Concurrent first-time lookups of the same symbol
+// on one program all return the same handle.
+TEST_P(olGetSymbolKernelTest, ConcurrentFirstLookup) {
+  constexpr size_t NumThreads = 4;
+  struct Result {
+    ol_result_t Res = nullptr;
+    ol_symbol_handle_t Symbol = nullptr;
+  };
+  std::vector<Result> Results(NumThreads);
+  std::atomic<bool> Go{false};
+  std::vector<std::thread> Threads;
+  for (size_t I = 0; I < NumThreads; ++I)
+    Threads.emplace_back([&, I] {
+      while (!Go.load())
+        std::this_thread::yield();
+      Result &R = Results[I];
+      for (int Iter = 0; Iter < 100; ++Iter) {
+        ol_symbol_handle_t Symbol = nullptr;
+        R.Res = olGetSymbol(Program, "foo", OL_SYMBOL_KIND_KERNEL, &Symbol);
+        if (R.Res)
+          return;
+        if (R.Symbol && R.Symbol != Symbol) {
+          R.Symbol = nullptr;
+          return;
+        }
+        R.Symbol = Symbol;
+      }
+    });
+  Go = true;
+  for (std::thread &T : Threads)
+    T.join();
+
+  for (const Result &R : Results) {
+    ASSERT_SUCCESS(R.Res);
+    ASSERT_NE(R.Symbol, nullptr);
+    ASSERT_EQ(R.Symbol, Results[0].Symbol);
+  }
 }

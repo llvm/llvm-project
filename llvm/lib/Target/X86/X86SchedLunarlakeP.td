@@ -23,10 +23,10 @@ def LunarlakePModel : SchedMachineModel {
   let MispredictPenalty = 14;
   // Latency for microcoded instructions or instructions without latency info.
   int MaxLatency = 100;
-  // Based on the LSD (loop-stream detector) queue size (ST).
-  // LSD is 200 uops per logical processor in single threaded mode
-  // For SMT 100 uops/thread, LionCove removed SMT in HW.
-  let LoopMicroOpBufferSize = 200;
+  // The value is used as the partial and runtime unrolling threshold, so we
+  // use the fine-tuned value instead of the true LSD (loop-stream detector)
+  // queue size (ST).
+  let LoopMicroOpBufferSize = 128;
   // This flag is set to allow the scheduler to assign a default model to
   // unrecognized opcodes.
   let CompleteModel = 0;
@@ -310,10 +310,9 @@ def  : WriteRes<WriteFAdd, [LNLPVPort02_03]> {
 }
 // FIXME: Latency
 defm : X86WriteRes<WriteFAddLd, [LNLPVPort02_03, LNLPPort20_21_22], 10, [1,1], 2>;  // 8
-defm : LNLPWriteResPair<WriteFAdd64, [LNLPVPort02_03], 3, [1], 1, 7>;
-defm : LNLPWriteResPair<WriteFAdd64X, [LNLPVPort02_03], 3, [1], 1, 7>;
-defm : LNLPWriteResPair<WriteFAdd64Y, [LNLPVPort02_03], 3, [1], 1, 8>;
-defm : X86WriteResPairUnsupported<WriteFAdd64Z>;
+def  : WriteRes<WriteFAdd64, [LNLPVPort02_03]> {
+  let Latency = 3;
+}
 defm : LNLPWriteResPair<WriteFAddX, [LNLPVPort02_03], 3, [1], 1, 7>;
 defm : LNLPWriteResPair<WriteFAddY, [LNLPVPort02_03], 3, [1], 1, 8>;
 defm : X86WriteResPairUnsupported<WriteFAddZ>;
@@ -332,31 +331,6 @@ def : WriteRes<WriteFCmpLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [4, 6];
   let Latency = 10;
 }
-def : WriteRes<WriteFCmp64, [LNLPVPort00_01]> {
-  let ReleaseAtCycles = [4];
-  let Latency = 4;
-}
-def : WriteRes<WriteFCmp64Ld, [LNLPVPort00_01, LNLPPort20_21_22]> {
-  let ReleaseAtCycles = [4, 6];
-  let Latency = 10;
-}
-def : WriteRes<WriteFCmp64X, [LNLPVPort00_01]> {
-  let ReleaseAtCycles = [4];
-  let Latency = 4;
-}
-def : WriteRes<WriteFCmp64XLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
-  let ReleaseAtCycles = [4, 6];
-  let Latency = 10;
-}
-def : WriteRes<WriteFCmp64Y, [LNLPVPort00_01]> {
-  let ReleaseAtCycles = [4];
-  let Latency = 4;
-}
-def : WriteRes<WriteFCmp64YLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
-  let ReleaseAtCycles = [4, 7];
-  let Latency = 11;
-}
-defm : X86WriteResPairUnsupported<WriteFCmp64Z>;
 def : WriteRes<WriteFCmpX, [LNLPVPort00_01]> {
   let ReleaseAtCycles = [4];
   let Latency = 4;
@@ -413,7 +387,6 @@ def : WriteRes<WriteFDiv64YLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [10, 7];
   let Latency = 17;
 }
-defm : X86WriteResPairUnsupported<WriteFDiv64Z>;
 def : WriteRes<WriteFDivX, [LNLPVPort00_01]> {
   let ReleaseAtCycles = [7];
   let Latency = 7;
@@ -508,31 +481,6 @@ def : WriteRes<WriteFMulLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [3, 6];
   let Latency = 9;
 }
-def : WriteRes<WriteFMul64, [LNLPVPort00_01]> {
-  let ReleaseAtCycles = [3];
-  let Latency = 3;
-}
-def : WriteRes<WriteFMul64Ld, [LNLPVPort00_01, LNLPPort20_21_22]> {
-  let ReleaseAtCycles = [3, 6];
-  let Latency = 9;
-}
-def : WriteRes<WriteFMul64X, [LNLPVPort00_01]> {
-  let ReleaseAtCycles = [3];
-  let Latency = 3;
-}
-def : WriteRes<WriteFMul64XLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
-  let ReleaseAtCycles = [3, 6];
-  let Latency = 9;
-}
-def : WriteRes<WriteFMul64Y, [LNLPVPort00_01]> {
-  let ReleaseAtCycles = [3];
-  let Latency = 3;
-}
-def : WriteRes<WriteFMul64YLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
-  let ReleaseAtCycles = [3, 7];
-  let Latency = 10;
-}
-defm : X86WriteResPairUnsupported<WriteFMul64Z>;
 def : WriteRes<WriteFMulX, [LNLPVPort00_01]> {
   let ReleaseAtCycles = [3];
   let Latency = 3;
@@ -643,7 +591,6 @@ def : WriteRes<WriteFSqrt64YLd, [LNLPVPort00_01, LNLPPort20_21_22]> {
   let ReleaseAtCycles = [15, 7];
   let Latency = 22;
 }
-defm : X86WriteResPairUnsupported<WriteFSqrt64Z>;
 def : WriteRes<WriteFSqrt80, [LNLPPortInvalid, LNLPVPort00_01]> {
   let ReleaseAtCycles = [7, 1];
   let Latency = 21;

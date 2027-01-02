@@ -215,6 +215,20 @@ void test_builtin_elementwise_copysign(float f1, float f2,
   vf1 = __builtin_elementwise_copysign(vf1, vf2);
 }
 
+void test_builtin_elementwise_pow(double d, double exponent, vfloat4 vf4,
+                                  vfloat4 vector_exponent) {
+  // CIR-LABEL: test_builtin_elementwise_pow
+  // LLVM-LABEL: test_builtin_elementwise_pow
+
+  // CIR: cir.pow %{{.*}}, %{{.*}} : !cir.double
+  // LLVM: call double @llvm.pow.f64(double %{{.*}}, double %{{.*}})
+  d = __builtin_elementwise_pow(d, exponent);
+
+  // CIR: cir.pow %{{.*}}, %{{.*}} : !cir.vector<4 x !cir.float>
+  // LLVM: call <4 x float> @llvm.pow.v4f32(<4 x float> %{{.*}}, <4 x float> %{{.*}})
+  vf4 = __builtin_elementwise_pow(vf4, vector_exponent);
+}
+
 void test_builtin_elementwise_exp(float f, double d, vfloat4 vf4,
                                   vdouble4  vd4) {
   // CIR-LABEL: test_builtin_elementwise_exp

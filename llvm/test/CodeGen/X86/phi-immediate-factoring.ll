@@ -1,7 +1,12 @@
 ; REQUIRES: asserts
-; RUN: llc < %s -cgp-preheader-prot=0  -stats 2>&1 | grep "Number of blocks eliminated" | grep 3
-; RUN: llc < %s -cgp-preheader-prot=0  -stats -cgp-freq-ratio-to-skip-merge=10 2>&1 | grep "Number of blocks eliminated" | grep 6
-; RUN: llc < %s -cgp-preheader-prot=1 -stats 2>&1 | grep "Number of blocks eliminated" | grep 3
+; RUN: llc < %s -cgp-preheader-prot=0  -stats 2>&1 | FileCheck %s
+; RUN: llc < %s -cgp-preheader-prot=0  -stats -cgp-freq-ratio-to-skip-merge=10 2>&1 | FileCheck --check-prefix=RATIO %s
+; RUN: llc < %s -cgp-preheader-prot=1 -stats 2>&1 | FileCheck %s
+
+; CHECK: 3{{.*}}Number of blocks eliminated
+
+; RATIO: 6{{.*}}Number of blocks eliminated
+
 ; PR1296
 
 target datalayout = "e-p:32:32:32-i1:8:8-i8:8:8-i16:16:16-i32:32:32-i64:32:64-f32:32:32-f64:32:64-v64:64:64-v128:128:128-a0:0:64"

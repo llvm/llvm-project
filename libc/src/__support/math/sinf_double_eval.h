@@ -17,6 +17,7 @@
 #include "src/__support/FPUtil/BasicOperations.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/FPUtil/except_value_utils.h"
 #include "src/__support/FPUtil/multiply_add.h"
 #include "src/__support/FPUtil/polyeval.h"
 #include "src/__support/FPUtil/rounding_mode.h"
@@ -86,12 +87,8 @@ LIBC_INLINE float sinf(float x) {
   // |x| <= pi/16
   if (LIBC_UNLIKELY(x_abs <= 0x3e49'0fdbU)) {
 
-    // |x| < 0x1.d12ed2p-12f
+    // |x| < 0x1.d12ed2p-12f.
     if (LIBC_UNLIKELY(x_abs < 0x39e8'9769U)) {
-      if (LIBC_UNLIKELY(x_abs == 0U)) {
-        // For signed zeros.
-        return x;
-      }
       // When |x| < 2^-12, the relative error of the approximation sin(x) ~ x
       // is:
       //   |sin(x) - x| / |sin(x)| < |x^3| / (6|x|)
@@ -100,23 +97,12 @@ LIBC_INLINE float sinf(float x) {
       //                           < epsilon(1)/2.
       // So the correctly rounded values of sin(x) are:
       //   = x - sign(x)*eps(x) if rounding mode = FE_TOWARDZERO,
-      //                        or (rounding mode = FE_UPWARD and x is
-      //                        negative),
+      //                        or (rounding mode = FE_DOWNWARD and x > 0),
+      //                        or (rounding mode = FE_UPWARD and x < 0),
       //   = x otherwise.
-      // To simplify the rounding decision and make it more efficient, we use
-      //   fma(x, -2^-25, x) instead.
-      // An exhaustive test shows that this formula work correctly for all
+      // An exhaustive test shows that this formula works correctly for all
       // rounding modes up to |x| < 0x1.c555dep-11f.
-      // Note: to use the formula x - 2^-25*x to decide the correct rounding, we
-      // do need fma(x, -2^-25, x) to prevent underflow caused by -2^-25*x when
-      // |x| < 2^-125. For targets without FMA instructions, we simply use
-      // double for intermediate results as it is more efficient than using an
-      // emulated version of FMA.
-#if defined(LIBC_TARGET_CPU_HAS_FMA_FLOAT)
-      return fputil::sub_multiply(x, x, 0x1.0p-25f);
-#else
-      return static_cast<float>(fputil::sub_multiply(xd, xd, 0x1.0p-25));
-#endif // LIBC_TARGET_CPU_HAS_FMA_FLOAT
+      return fputil::round_small_toward_zero(x);
     }
 
     // |x| < pi/16.

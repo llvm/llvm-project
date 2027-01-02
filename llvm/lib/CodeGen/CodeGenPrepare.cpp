@@ -438,7 +438,8 @@ bool CodeGenPrepare::run(Function &F, FunctionAnalysisManager &AM) {
     reportFatalUsageError("this pass requires the profile-summary module "
                           "analysis to be available");
   BBSectionsProfileReader =
-      AM.getCachedResult<BasicBlockSectionsProfileReaderAnalysis>(F);
+      MAMProxy.getCachedResult<BasicBlockSectionsProfileReaderAnalysis>(
+          *F.getParent());
   DomTreeUpdater DTUpdater(&AM.getResult<DominatorTreeAnalysis>(F),
                            DomTreeUpdater::UpdateStrategy::Lazy);
   DTU = &DTUpdater;

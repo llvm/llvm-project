@@ -371,10 +371,9 @@ gentbl_cc_library(
 cc_library(
     name = "PluginProcessGDBRemote",
     srcs = glob(["Process/gdb-remote/*.cpp"]),
-    hdrs = glob(["Process/gdb-remote/*.h"]) + [
-        "Process/gdb-remote/GDBRemoteErrno.def",
-    ],
+    hdrs = glob(["Process/gdb-remote/*.h"]),
     includes = [".."],
+    textual_hdrs = ["Process/gdb-remote/GDBRemoteErrno.def"],
     deps = [
         ":PluginProcessUtility",
         ":ProcessGDBRemoteProperties",
@@ -2237,6 +2236,8 @@ cc_library(
 cc_library(
     name = "PluginProcessLinuxPrivateHeaders",
     hdrs = glob(["Process/Linux/*.h"]),
+    # Shares `Process/Linux/*.h` with :PluginProcessLinux.
+    features = ["-header_modules"],
     includes = ["Process/Linux"],
     target_compatible_with = select({
         "@platforms//os:linux": [],
@@ -2570,6 +2571,6 @@ LLDB_PLUGIN(SymbolVendorMacOSX)
 
 cc_library(
     name = "PluginsConfig",
-    hdrs = [":plugins_config_gen"],
     includes = [".."],
+    textual_hdrs = [":plugins_config_gen"],
 )

@@ -27,6 +27,7 @@
 namespace llvm {
 
 class DbgMarker;
+class DebugCounters;
 class DiagnosticInfo;
 enum DiagnosticSeverity : char;
 class Function;
@@ -336,6 +337,9 @@ public:
   /// Access the object which can disable optional passes and individual
   /// optimizations at compile time.
   LLVM_ABI OptPassGate &getOptPassGate() const;
+
+  /// Get the debug counter instance of this context.
+  LLVM_ABI DebugCounters &getDebugCounters();
 
   /// Set the object which can disable optional passes and individual
   /// optimizations at compile time.

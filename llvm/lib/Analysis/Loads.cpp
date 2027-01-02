@@ -203,10 +203,6 @@ static bool isDereferenceableAndAlignedPointer(
     // prove alignment too, and b) don't want the compile time impact of a
     // separate recursive walk.
     ObjectSizeOpts Opts;
-    // TODO: It may be okay to round to align, but that would imply that
-    // accessing slightly out of bounds was legal, and we're currently
-    // inconsistent about that.  For the moment, be conservative.
-    Opts.RoundToAlign = false;
     Opts.NullIsUnknownSize = true;
     uint64_t ObjSize;
     if (getObjectSize(V, ObjSize, SQ.DL, SQ.TLI, Opts)) {
@@ -859,7 +855,6 @@ Value *llvm::FindAvailableLoadedValue(LoadInst *Load, BatchAAResults &AA,
 
 bool llvm::isStorePreservingMemoryLocation(const StoreInst *SI,
                                            const MemoryLocation &MemLoc,
-                                           Align MemLocAlign,
                                            BatchAAResults &AA,
                                            unsigned ScanLimit) {
   // Ensure no partial overlap is possible, and that the stored value is the
@@ -868,12 +863,12 @@ bool llvm::isStorePreservingMemoryLocation(const StoreInst *SI,
     return false;
   if (MemoryLocation::get(SI).Size != MemLoc.Size)
     return false;
-  if (std::min(MemLocAlign, SI->getAlign()).value() <
-      MemLoc.Size.getValue().getFixedValue())
-    return false;
 
   auto *LI = dyn_cast<LoadInst>(SI->getValueOperand());
   if (!LI || LI->getParent() != SI->getParent())
+    return false;
+  if (std::min(LI->getAlign(), SI->getAlign()).value() <
+      MemLoc.Size.getValue().getFixedValue())
     return false;
   if (AA.alias(MemoryLocation::get(LI), MemLoc) != AliasResult::MustAlias)
     return false;
@@ -1029,12 +1024,12 @@ LinearExpression llvm::decomposeLinearExpression(const DataLayout &DL,
     if (auto *BO = dyn_cast_or_null<BinaryOperator>(VarIndex)) {
       Value *UnscaledIndex = nullptr;
       const APInt *Constant;
+      uint64_t ShAmt;
       bool FoundIndexScale = true;
       if (match(BO, m_Mul(m_Value(UnscaledIndex), m_APInt(Constant)))) {
         IndexScale *= *Constant;
-      } else if (match(BO, m_Shl(m_Value(UnscaledIndex), m_APInt(Constant))) &&
-                 Constant->ult(BitWidth)) {
-        IndexScale <<= *Constant;
+      } else if (match(BO, m_Shl(m_Value(UnscaledIndex), m_ShiftAmt(ShAmt)))) {
+        IndexScale <<= ShAmt;
       } else {
         FoundIndexScale = false;
       }
@@ -1134,9 +1129,10 @@ std::optional<ConstGlobalLoad> ConstGlobalLoad::fromLoadInst(LoadInst *LI) {
   if (!StrideIsValid)
     return std::nullopt;
 
+  uint64_t Offset = ConstOffset.getZExtValue();
+  uint64_t Size = GlobalSize.getFixedValue();
   uint64_t ArrayElementCount =
-      divideCeil((GlobalSize.getFixedValue() - ConstOffset.getZExtValue()),
-                 Stride.getZExtValue());
+      Offset < Size ? divideCeil(Size - Offset, Stride.getZExtValue()) : 0;
 
   return ConstGlobalLoad(DL, Expr, ArrayElementCount, GV, EltTy);
 }

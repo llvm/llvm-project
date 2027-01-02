@@ -5,10 +5,12 @@
 
 @g1 = external global %S
 @g2 = global ptr getelementptr inbounds nuw (%S, ptr @g1, i64 0, i32 1)
+@g3 = global ptr getelementptr (i8, ptr @g1)
 
 ;.
 ; CHECK: @g1 = external global %S
 ; CHECK: @g2 = global ptr getelementptr inbounds nuw (i8, ptr @g1, i64 4)
+; CHECK: @g3 = global ptr @g1
 ;.
 define ptr @test(ptr %p, i16 %idx) {
 ; CHECK-LABEL: define ptr @test(
@@ -39,5 +41,15 @@ define ptr @test_not_const_expr(ptr %p) {
 ; CHECK-NEXT:    ret ptr [[GEP]]
 ;
   %gep = getelementptr i8, ptr @g1, i32 1
+  ret ptr %gep
+}
+
+define ptr @test_zero_indices(ptr %p) {
+; CHECK-LABEL: define ptr @test_zero_indices(
+; CHECK-SAME: ptr [[P:%.*]]) {
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr i8, ptr [[P]], i64 0
+; CHECK-NEXT:    ret ptr [[GEP]]
+;
+  %gep = getelementptr i8, ptr %p
   ret ptr %gep
 }

@@ -15,6 +15,7 @@
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Debuginfod/BuildIDFetcher.h"
 #include "llvm/HTTP/HTTPClient.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/Object/Binary.h"
@@ -3450,9 +3451,8 @@ static Error showSampleProfile(ShowFormat SFormat, raw_fd_ostream &OS) {
   }
 
   if (ShowProfileSymbolList) {
-    std::unique_ptr<sampleprof::ProfileSymbolList> ReaderList =
-        Reader->getProfileSymbolList();
-    ReaderList->dump(OS);
+    if (auto ReaderList = Reader->getProfileSymbolList())
+      ReaderList->dump(OS);
   }
 
   if (ShowDetailedSummary) {

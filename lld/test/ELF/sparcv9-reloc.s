@@ -1,9 +1,10 @@
 # REQUIRES: sparc
 # RUN: llvm-mc -filetype=obj -triple=sparcv9 %s -o %t.o
-## d/e, f/g and h/i sit at the two ends of the 13-, 16- and 8-bit fields.
+## d/e, f/g, h/i and j/k sit at the two ends of the 13-, 16-, 8- and 32-bit fields.
 # RUN: ld.lld %t.o --defsym=a=0x0123456789ABCDEF --defsym=b=0x0123456789A --defsym=c=0x01234567 \
 # RUN:   --defsym=d=0x1fff --defsym=e=-0x1000 --defsym=f=0xffff --defsym=g=-0x8000 \
-# RUN:   --defsym=h=0xff --defsym=i=-0x80 --defsym=x=0xffffffff01234567 \
+# RUN:   --defsym=h=0xff --defsym=i=-0x80 --defsym=j=0xffffffff --defsym=k=-0x80000000 \
+# RUN:   --defsym=x=0xffffffff01234567 \
 # RUN:   --defsym=imm5=0x1f --defsym=imm6=0x3f --defsym=imm7=0x7f -o %t
 # RUN: llvm-objdump -d --no-show-raw-insn --no-print-imm-hex %t | FileCheck %s
 # RUN: llvm-objdump -s %t | FileCheck --check-prefix=HEX %s
@@ -112,19 +113,21 @@
   or %o2, -1024, %o2
   .reloc .-4, R_SPARC_L44, b
 
-## R_SPARC_64, R_SPARC_32, R_SPARC_16, R_SPARC_8, R_SPARC_UA16. R_SPARC_8 and
-## R_SPARC_16 take a signed as well as an unsigned value.
+## R_SPARC_64, R_SPARC_32, R_SPARC_16, R_SPARC_8, R_SPARC_UA16, R_SPARC_UA32.
+## R_SPARC_8, R_SPARC_16 and R_SPARC_32 take a signed as well as an unsigned
+## value.
 # HEX-LABEL: section .ABS_DATA:
-# HEX-NEXT:  01234567 89abcdef 01234567 ffffff80
-# HEX-NEXT:  0080
+# HEX-NEXT:  01234567 89abcdef ffffffff ffffff80
+# HEX-NEXT:  00808000 0000
 .section .ABS_DATA,"ax",@progbits
   .quad a
-  .long c
+  .long j
   .half f
   .byte h
 ## An odd offset makes the assembler pick the unaligned form.
   .half g
   .byte i
+  .long k
 
 ## Relocations in a non-SHF_ALLOC section are resolved through getRelExpr.
 ## The second group starts at an odd offset, so the assembler picks the

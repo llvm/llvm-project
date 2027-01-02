@@ -37,6 +37,7 @@
 #include "X86InstrInfo.h"
 #include "X86Subtarget.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
@@ -63,6 +64,10 @@ public:
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
   }
 };
 } // end anonymous namespace
@@ -252,6 +257,7 @@ bool X86FixupSetCCLegacy::runOnMachineFunction(MachineFunction &MF) {
 
 PreservedAnalyses X86FixupSetCCPass::run(MachineFunction &MF,
                                          MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   bool Changed = fixupSetCC(MF);
   Changed |= fixupMovbeZExt(MF);
   return Changed ? getMachineFunctionPassPreservedAnalyses()

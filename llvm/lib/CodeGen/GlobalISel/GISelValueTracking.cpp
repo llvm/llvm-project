@@ -1650,7 +1650,8 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     computeKnownFPClass(X, DemandedElts, InterestedX, KnownX, Depth + 1);
     DenormalMode Mode =
         MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
-    Known = KnownFPClass::atan2(KnownY, KnownX, Mode);
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+    Known = KnownFPClass::atan2(KnownY, KnownX, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_FSINH: {
@@ -1658,7 +1659,10 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     KnownFPClass KnownSrc;
     computeKnownFPClass(Val, DemandedElts, InterestedClasses, KnownSrc,
                         Depth + 1);
-    Known = KnownFPClass::sinh(KnownSrc);
+    DenormalMode Mode =
+        MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+    Known = KnownFPClass::sinh(KnownSrc, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_FCOSH: {
@@ -1674,7 +1678,10 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     KnownFPClass KnownSrc;
     computeKnownFPClass(Val, DemandedElts, InterestedClasses, KnownSrc,
                         Depth + 1);
-    Known = KnownFPClass::tanh(KnownSrc);
+    DenormalMode Mode =
+        MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+    Known = KnownFPClass::tanh(KnownSrc, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_FASIN: {
@@ -1682,7 +1689,10 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     KnownFPClass KnownSrc;
     computeKnownFPClass(Val, DemandedElts, InterestedClasses, KnownSrc,
                         Depth + 1);
-    Known = KnownFPClass::asin(KnownSrc);
+    DenormalMode Mode =
+        MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+    Known = KnownFPClass::asin(KnownSrc, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_FACOS: {
@@ -1698,7 +1708,10 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     KnownFPClass KnownSrc;
     computeKnownFPClass(Val, DemandedElts, InterestedClasses, KnownSrc,
                         Depth + 1);
-    Known = KnownFPClass::atan(KnownSrc);
+    DenormalMode Mode =
+        MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+    Known = KnownFPClass::atan(KnownSrc, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_FTAN: {
@@ -1778,19 +1791,31 @@ void GISelValueTracking::computeKnownFPClass(Register R,
 
     DenormalMode Mode =
         MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
-    Known = KnownFPClass::minMaxLike(KnownLHS, KnownRHS, Kind, Mode);
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+    Known = KnownFPClass::minMaxLike(KnownLHS, KnownRHS, Kind, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_FCANONICALIZE: {
     Register Val = MI.getOperand(1).getReg();
-    KnownFPClass KnownSrc;
-    computeKnownFPClass(Val, DemandedElts, InterestedClasses, KnownSrc,
-                        Depth + 1);
-
     LLT Ty = MRI.getType(Val).getScalarType();
     const fltSemantics &FPType = getFltSemanticForLLT(Ty);
     DenormalMode Mode = MF->getDenormalMode(FPType);
-    Known = KnownFPClass::canonicalize(KnownSrc, FPType, Mode);
+
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+
+    FPClassTest InterestedSrcs = InterestedClasses;
+    // Subnormals flush to zero, and the NSZ flag may demand the other zero.
+    if (InterestedClasses & fcZero) {
+      if (Mode != DenormalMode::getIEEE())
+        InterestedSrcs |= fcSubnormal;
+      if (HasNSZ)
+        InterestedSrcs |= fcZero;
+    }
+
+    KnownFPClass KnownSrc;
+    computeKnownFPClass(Val, DemandedElts, InterestedSrcs, KnownSrc, Depth + 1);
+
+    Known = KnownFPClass::canonicalize(KnownSrc, FPType, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_VECREDUCE_FMAX:
@@ -1841,18 +1866,21 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     DenormalMode Mode = MF->getDenormalMode(FltSem);
     const bool IsMultiUnitFPType = &FltSem == &APFloat::PPCDoubleDouble();
 
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+
     switch (Opcode) {
     case TargetOpcode::G_INTRINSIC_TRUNC:
-      Known = KnownFPClass::trunc(KnownSrc, Mode);
+      Known = KnownFPClass::trunc(KnownSrc, Mode, HasNSZ);
       break;
     case TargetOpcode::G_FFLOOR:
-      Known = KnownFPClass::floor(KnownSrc, IsMultiUnitFPType, Mode);
+      Known = KnownFPClass::floor(KnownSrc, IsMultiUnitFPType, Mode, HasNSZ);
       break;
     case TargetOpcode::G_FCEIL:
-      Known = KnownFPClass::ceil(KnownSrc, IsMultiUnitFPType, Mode);
+      Known = KnownFPClass::ceil(KnownSrc, IsMultiUnitFPType, Mode, HasNSZ);
       break;
     default:
-      Known = KnownFPClass::roundToIntegral(KnownSrc, IsMultiUnitFPType, Mode);
+      Known = KnownFPClass::roundToIntegral(KnownSrc, IsMultiUnitFPType, Mode,
+                                            HasNSZ);
       break;
     }
     break;
@@ -1938,7 +1966,10 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     KnownFPClass KnownRHS;
     computeKnownFPClass(MI.getOperand(2).getReg(), DemandedElts, InterestedRHS,
                         KnownRHS, Depth + 1);
-    Known = KnownFPClass::pow(KnownLHS, KnownRHS);
+    DenormalMode Mode =
+        MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+    Known = KnownFPClass::pow(KnownLHS, KnownRHS, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_FPOWI: {
@@ -1967,7 +1998,10 @@ void GISelValueTracking::computeKnownFPClass(Register R,
                           Depth + 1);
     }
 
-    Known = KnownFPClass::powi(KnownSrc, ExponentKnownBits);
+    DenormalMode Mode =
+        MF->getDenormalMode(getFltSemanticForLLT(DstTy.getScalarType()));
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+    Known = KnownFPClass::powi(KnownSrc, ExponentKnownBits, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_FLDEXP: {
@@ -1977,19 +2011,16 @@ void GISelValueTracking::computeKnownFPClass(Register R,
                         Depth + 1);
 
     // Can refine inf/zero handling based on the exponent operand.
-    const FPClassTest ExpInfoMask = fcZero | fcSubnormal | fcInf;
-    KnownBits ExpBits;
-    if ((KnownSrc.getKnownFPClasses() & ExpInfoMask) != fcNone) {
-      Register ExpReg = MI.getOperand(2).getReg();
-      LLT ExpTy = MRI.getType(ExpReg);
-      ExpBits = getKnownBits(
-          ExpReg, ExpTy.isVector() ? DemandedElts : APInt(1, 1), Depth + 1);
-    }
+    Register ExpReg = MI.getOperand(2).getReg();
+    LLT ExpTy = MRI.getType(ExpReg);
+    KnownBits ExpBits = getKnownBits(
+        ExpReg, ExpTy.isVector() ? DemandedElts : APInt(1, 1), Depth + 1);
 
     LLT ScalarTy = DstTy.getScalarType();
     const fltSemantics &Flt = getFltSemanticForLLT(ScalarTy);
     DenormalMode Mode = MF->getDenormalMode(Flt);
-    Known = KnownFPClass::ldexp(KnownSrc, ExpBits, Flt, Mode);
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+    Known = KnownFPClass::ldexp(KnownSrc, ExpBits, Flt, Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_FADD:
@@ -2174,7 +2205,8 @@ void GISelValueTracking::computeKnownFPClass(Register R,
       computeKnownFPClass(RHS, DemandedElts, InterestedRHS, KnownRHS,
                           Depth + 1);
 
-    Known = KnownFPClass::frem(KnownLHS, KnownRHS, Mode);
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
+    Known = KnownFPClass::frem(KnownLHS, KnownRHS, Mode, HasNSZ);
 
     break;
   }
@@ -2294,20 +2326,27 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     if (!DstTy.isFixedVector())
       break;
 
-    bool First = true;
-    for (unsigned Idx = 0; Idx < Merge.getNumSources(); ++Idx) {
-      // We know the index we are inserting to, so clear it from Vec check.
-      bool NeedsElt = DemandedElts[Idx];
+    // Split DemandedElts between the sources. Each source is one element of a
+    // G_BUILD_VECTOR, or a subvector of a G_CONCAT_VECTORS.
+    unsigned NumSources = Merge.getNumSources();
+    unsigned NumSubElts = DstTy.getNumElements() / NumSources;
 
-      // Do we demand the inserted element?
-      if (NeedsElt) {
+    bool First = true;
+    for (unsigned Idx = 0; Idx < NumSources; ++Idx) {
+      APInt DemandedSub =
+          DemandedElts.extractBits(NumSubElts, Idx * NumSubElts);
+
+      // Do we demand any element of this source?
+      if (!!DemandedSub) {
         Register Src = Merge.getSourceReg(Idx);
         if (First) {
-          computeKnownFPClass(Src, Known, InterestedClasses, Depth + 1);
+          computeKnownFPClass(Src, DemandedSub, InterestedClasses, Known,
+                              Depth + 1);
           First = false;
         } else {
           KnownFPClass Known2;
-          computeKnownFPClass(Src, Known2, InterestedClasses, Depth + 1);
+          computeKnownFPClass(Src, DemandedSub, InterestedClasses, Known2,
+                              Depth + 1);
           Known |= Known2;
         }
 

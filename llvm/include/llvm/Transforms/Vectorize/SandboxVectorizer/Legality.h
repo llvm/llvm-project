@@ -96,6 +96,7 @@ enum class ResultReason {
   DiffWrapFlags,
   DiffBBs,
   RepeatedInstrs,
+  AtomicOrVolatile,
   NotConsecutive,
   AlignmentNotSupported,
   CantSchedule,
@@ -140,6 +141,8 @@ struct ToStr {
       return "DiffBBs";
     case ResultReason::RepeatedInstrs:
       return "RepeatedInstrs";
+    case ResultReason::AtomicOrVolatile:
+      return "AtomicOrVolatile";
     case ResultReason::NotConsecutive:
       return "NotConsecutive";
     case ResultReason::AlignmentNotSupported:
@@ -374,6 +377,10 @@ public:
     SmallPtrSet<Value *, 8> Unique(llvm::from_range, Values);
     return Unique.size() == Values.size();
   }
+
+  /// \returns true if any of the loads or stores in \p Bndl is atomic or
+  /// volatile.
+  LLVM_ABI static bool anyAtomicOrVolatile(BndlRef<Value *> Bndl);
 
   /// \returns true if the alignment of the vector composed of \p Values has
   /// alignment that is supported by the target.

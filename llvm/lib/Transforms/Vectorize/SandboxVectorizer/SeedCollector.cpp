@@ -15,6 +15,7 @@
 #include "llvm/SandboxIR/Utils.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Transforms/Vectorize/SandboxVectorizer/Legality.h"
 
 using namespace llvm;
 namespace llvm::sandboxir {
@@ -129,6 +130,11 @@ template LLVM_EXPORT_TEMPLATE void SeedContainer::insert<StoreInst>(StoreInst *,
                                                                     bool);
 
 #ifndef NDEBUG
+LLVM_DUMP_METHOD void SeedBundle::dump() const {
+  dump(dbgs());
+  dbgs() << "\n";
+}
+
 void SeedContainer::print(raw_ostream &OS) const {
   for (const auto &Pair : Bundles) {
     auto [I, Ty, Opc] = Pair.first;
@@ -149,7 +155,7 @@ LLVM_DUMP_METHOD void SeedContainer::dump() const { print(dbgs()); }
 #endif // NDEBUG
 
 template <typename LoadOrStoreT> static bool isValidMemSeed(LoadOrStoreT *LSI) {
-  if (!LSI->isSimple())
+  if (LegalityAnalysis::anyAtomicOrVolatile(LSI))
     return false;
   auto *Ty = Utils::getExpectedType(LSI);
   // Omit types that are architecturally unvectorizable

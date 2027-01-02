@@ -339,7 +339,6 @@ constexpr LLT V3S64 = LLT::fixed_vector(3, 64);
 constexpr LLT V4S64 = LLT::fixed_vector(4, 64);
 constexpr LLT V5S64 = LLT::fixed_vector(5, 64);
 constexpr LLT V6S64 = LLT::fixed_vector(6, 64);
-constexpr LLT V7S64 = LLT::fixed_vector(7, 64);
 constexpr LLT V8S64 = LLT::fixed_vector(8, 64);
 constexpr LLT V16S64 = LLT::fixed_vector(16, 64);
 
@@ -356,14 +355,17 @@ constexpr std::initializer_list<LLT> AllS32Vectors = {
     V2S32, V3S32,  V4S32,  V5S32,  V6S32,  V7S32, V8S32,
     V9S32, V10S32, V11S32, V12S32, V16S32, V32S32};
 
+// V7S64 is deliberately absent: 448 bits has no register class (VReg_384 is
+// followed by VReg_512), so listing it here would make isRegisterClassType
+// claim a type that cannot be assigned a register.
 constexpr std::initializer_list<LLT> AllS64Vectors = {
-    V2S64, V3S64, V4S64, V5S64, V6S64, V7S64, V8S64, V16S64};
+    V2S64, V3S64, V4S64, V5S64, V6S64, V8S64, V16S64};
 
 constexpr std::initializer_list<LLT> AllVectors{
     V2S16,  V4S16,  V6S16,  V8S16,  V10S16, V12S16, V16S16, V2S128,
     V4S128, V2S32,  V3S32,  V4S32,  V5S32,  V6S32,  V7S32,  V8S32,
     V9S32,  V10S32, V11S32, V12S32, V16S32, V32S32, V2S64,  V3S64,
-    V4S64,  V5S64,  V6S64,  V7S64,  V8S64,  V16S64};
+    V4S64,  V5S64,  V6S64,  V8S64,  V16S64};
 
 // Checks whether a type is in the list of legal register types.
 static bool isRegisterClassType(const GCNSubtarget &ST, LLT Ty) {
@@ -990,7 +992,7 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
       getActionDefinitionsBuilder({G_STRICT_FADD, G_STRICT_FMUL, G_STRICT_FMA})
           .legalFor({F32, F64});
   auto &TrigActions =
-      getActionDefinitionsBuilder({G_FSIN, G_FCOS}).customFor({F32, F64});
+      getActionDefinitionsBuilder({G_FSIN, G_FCOS}).customFor({F32});
   auto &FDIVActions = getActionDefinitionsBuilder(G_FDIV).customFor({F32, F64});
 
   // There is no sincos instruction; always split it into separate sin and cos,
@@ -1893,17 +1895,24 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
           .widenScalarToNextPow2(0)
           .lower();
 
-  auto &Atomics = getActionDefinitionsBuilder(
-    {G_ATOMICRMW_XCHG, G_ATOMICRMW_ADD, G_ATOMICRMW_SUB,
-     G_ATOMICRMW_AND, G_ATOMICRMW_OR, G_ATOMICRMW_XOR,
-     G_ATOMICRMW_MAX, G_ATOMICRMW_MIN, G_ATOMICRMW_UMAX,
-     G_ATOMICRMW_UMIN, G_ATOMICRMW_UINC_WRAP, G_ATOMICRMW_UDEC_WRAP})
-    .legalFor({{S32, GlobalPtr}, {S32, LocalPtr},
-               {S64, GlobalPtr}, {S64, LocalPtr},
-               {S32, RegionPtr}, {S64, RegionPtr}});
-  if (ST.hasFlatAddressSpace()) {
-    Atomics.legalFor({{S32, FlatPtr}, {S64, FlatPtr}});
+  SmallVector<LLT, 4> AtomicPtrTys = {GlobalPtr, LocalPtr, RegionPtr};
+  if (ST.hasFlatAddressSpace())
+    AtomicPtrTys.push_back(FlatPtr);
+
+  auto &Xchg = getActionDefinitionsBuilder(G_ATOMICRMW_XCHG);
+  for (LLT PtrTy : AtomicPtrTys) {
+    Xchg.legalForCartesianProduct({S32, S64, V2S16, V2S32, V4S16}, {PtrTy})
+        .legalIf(all(typeIs(1, PtrTy),
+                     LegalityPredicates::any(isPointer(0), isPointerVector(0)),
+                     LegalityPredicates::any(sizeIs(0, 32), sizeIs(0, 64))));
   }
+
+  auto &Atomics = getActionDefinitionsBuilder(
+      {G_ATOMICRMW_ADD, G_ATOMICRMW_SUB, G_ATOMICRMW_AND, G_ATOMICRMW_OR,
+       G_ATOMICRMW_XOR, G_ATOMICRMW_MAX, G_ATOMICRMW_MIN, G_ATOMICRMW_UMAX,
+       G_ATOMICRMW_UMIN, G_ATOMICRMW_UINC_WRAP, G_ATOMICRMW_UDEC_WRAP});
+  for (LLT PtrTy : AtomicPtrTys)
+    Atomics.legalFor({{S32, PtrTy}, {S64, PtrTy}});
 
   auto &Atomics32 =
       getActionDefinitionsBuilder({G_ATOMICRMW_USUB_COND, G_ATOMICRMW_USUB_SAT})
@@ -2074,9 +2083,10 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
 
                      const unsigned TargetEltSize =
                          DstEltSize % 64 == 0 ? 64 : 32;
-                     return std::pair(VecTypeIdx,
-                                      LLT::fixed_vector(VecSize / TargetEltSize,
-                                                        TargetEltSize));
+                     return std::pair(
+                         VecTypeIdx,
+                         LLT::fixed_vector(VecSize / TargetEltSize,
+                                           LLT::integer(TargetEltSize)));
                    })
         .clampScalar(EltTypeIdx, S32, S64)
         .clampScalar(VecTypeIdx, S32, S64)
@@ -3495,12 +3505,6 @@ bool AMDGPULegalizerInfo::legalizeGlobalValue(
 
   const SITargetLowering *TLI = ST.getTargetLowering();
 
-  if (TLI->shouldEmitFixup(GV)) {
-    buildPCRelGlobalAddress(DstReg, Ty, B, GV, 0);
-    MI.eraseFromParent();
-    return true;
-  }
-
   if (TLI->shouldEmitPCReloc(GV)) {
     buildPCRelGlobalAddress(DstReg, Ty, B, GV, 0, SIInstrInfo::MO_REL32);
     MI.eraseFromParent();
@@ -3903,6 +3907,48 @@ static bool needsDenormHandlingF32(const MachineFunction &MF, Register Src,
              DenormalMode::PreserveSign;
 }
 
+/// Return a lower bound on the finite values \p Src can take.
+static std::optional<float> getKnownFiniteMinF32(const MachineRegisterInfo &MRI,
+                                                 Register Src) {
+  const MachineInstr *DefMI = MRI.getVRegDef(Src);
+  switch (DefMI->getOpcode()) {
+  case TargetOpcode::G_INTRINSIC: {
+    switch (cast<GIntrinsic>(DefMI)->getIntrinsicID()) {
+    case Intrinsic::amdgcn_frexp_mant:
+      return -1.0f;
+    case Intrinsic::amdgcn_exp2:
+    case Intrinsic::amdgcn_sqrt:
+      return 0.0f;
+    case Intrinsic::amdgcn_log:
+      // Denormal inputs are flushed.
+      return -126.0f;
+    default:
+      return std::nullopt;
+    }
+  }
+  case TargetOpcode::G_FSQRT:
+    return 0.0f;
+  case TargetOpcode::G_FFREXP:
+    if (DefMI->getOperand(0).getReg() == Src)
+      return -1.0f;
+    return std::nullopt;
+  default:
+    return std::nullopt;
+  }
+}
+
+/// Return true if an exp lowering which needs to handle denormal results for
+/// inputs less than \p Threshold needs to handle them for \p Src.
+static bool needsExpDenormHandlingF32(const MachineFunction &MF, Register Src,
+                                      float Threshold) {
+  // The handling is useless if denormal results are flushed anyway.
+  if (MF.getDenormalMode(APFloat::IEEEsingle()).outputsAreZero())
+    return false;
+
+  std::optional<float> Min = getKnownFiniteMinF32(MF.getRegInfo(), Src);
+  return !Min || *Min < Threshold;
+}
+
 std::pair<Register, Register>
 AMDGPULegalizerInfo::getScaledLogInput(MachineIRBuilder &B, Register Src,
                                        unsigned Flags) const {
@@ -3995,13 +4041,10 @@ bool AMDGPULegalizerInfo::legalizeFlogCommon(MachineInstr &MI,
     bool PromoteToF32 =
         Ty == F16 && (!MI.getFlag(MachineInstr::FmAfn) || !ST.has16BitInsts());
     if (PromoteToF32) {
-      Register LogVal = MRI.createGenericVirtualRegister(F32);
-      auto PromoteSrc = B.buildFPExt(F32, X, Flags);
-      legalizeFlogUnsafe(B, LogVal, PromoteSrc.getReg(0), IsLog10, Flags);
-      B.buildFPTrunc(Dst, LogVal, Flags);
-    } else {
-      legalizeFlogUnsafe(B, Dst, X, IsLog10, Flags);
+      // Log and multiply in f32 is always good enough for f16.
+      X = B.buildFPExt(F32, X, Flags).getReg(0);
     }
+    legalizeFlogUnsafe(B, Dst, X, IsLog10, Flags);
 
     MI.eraseFromParent();
     return true;
@@ -4094,7 +4137,16 @@ bool AMDGPULegalizerInfo::legalizeFlogUnsafe(MachineIRBuilder &B, Register Dst,
   const double Log2BaseInverted =
       IsLog10 ? numbers::ln2 / numbers::ln10 : numbers::ln2;
 
-  LLT Ty = B.getMRI()->getType(Dst);
+  // The result has type DstTy, which is either the same as Ty or f16 if Ty is
+  // f32.
+  MachineRegisterInfo &MRI = *B.getMRI();
+  LLT Ty = MRI.getType(Src);
+  LLT DstTy = MRI.getType(Dst);
+  assert(DstTy == Ty || (DstTy == F16 && Ty == F32));
+  // Build the result of type Ty directly in Dst, or in a new register that is
+  // then rounded to Dst.
+  const bool RoundToDst = DstTy != Ty;
+  DstOp Res = RoundToDst ? DstOp(Ty) : DstOp(Dst);
 
   if (Ty == F32) {
     auto [ScaledInput, IsScaled] = getScaledLogInput(B, Src, Flags);
@@ -4108,13 +4160,16 @@ bool AMDGPULegalizerInfo::legalizeFlogUnsafe(MachineIRBuilder &B, Register Dst,
           B.buildSelect(Ty, IsScaled, ScaledResultOffset, Zero, Flags);
       auto Log2Inv = B.buildFConstant(Ty, Log2BaseInverted);
 
+      MachineInstrBuilder Log;
       if (ST.hasFastFMAF32())
-        B.buildFMA(Dst, LogSrc, Log2Inv, ResultOffset, Flags);
+        Log = B.buildFMA(Res, LogSrc, Log2Inv, ResultOffset, Flags);
       else {
         auto Mul = B.buildFMul(Ty, LogSrc, Log2Inv, Flags);
-        B.buildFAdd(Dst, Mul, ResultOffset, Flags);
+        Log = B.buildFAdd(Res, Mul, ResultOffset, Flags);
       }
 
+      if (RoundToDst)
+        B.buildFPTrunc(Dst, Log, Flags);
       return true;
     }
   }
@@ -4124,7 +4179,19 @@ bool AMDGPULegalizerInfo::legalizeFlogUnsafe(MachineIRBuilder &B, Register Dst,
                                      .addUse(Src)
                                      .setMIFlags(Flags);
   auto Log2BaseInvertedOperand = B.buildFConstant(Ty, Log2BaseInverted);
-  B.buildFMul(Dst, Log2Operand, Log2BaseInvertedOperand, Flags);
+
+  // The result is an approximation anyway, so it does not matter whether the
+  // product is rounded to f32 before it is rounded to f16. Round it only once
+  // if that is cheaper.
+  if (RoundToDst && ST.hasFmaMixInsts()) {
+    B.buildInstr(AMDGPU::G_AMDGPU_FMUL_MIX_F16, {Dst},
+                 {Log2Operand, Log2BaseInvertedOperand}, Flags);
+    return true;
+  }
+
+  auto Log = B.buildFMul(Res, Log2Operand, Log2BaseInvertedOperand, Flags);
+  if (RoundToDst)
+    B.buildFPTrunc(Dst, Log, Flags);
   return true;
 }
 
@@ -4154,7 +4221,12 @@ bool AMDGPULegalizerInfo::legalizeFExp2(MachineInstr &MI,
 
   assert(Ty == F32);
 
-  if (!needsDenormHandlingF32(B.getMF(), Src, Flags)) {
+  // bool needs_scaling = x < -0x1.f80000p+6f;
+  // v_exp_f32(x + (s ? 0x1.0p+6f : 0.0f)) * (s ? 0x1.0p-64f : 1.0f);
+
+  // -nextafter(128.0, -1)
+  const float RangeCheck = -0x1.f80000p+6f;
+  if (!needsExpDenormHandlingF32(B.getMF(), Src, RangeCheck)) {
     B.buildIntrinsic(Intrinsic::amdgcn_exp2, ArrayRef<Register>{Dst})
         .addUse(Src)
         .setMIFlags(Flags);
@@ -4162,11 +4234,7 @@ bool AMDGPULegalizerInfo::legalizeFExp2(MachineInstr &MI,
     return true;
   }
 
-  // bool needs_scaling = x < -0x1.f80000p+6f;
-  // v_exp_f32(x + (s ? 0x1.0p+6f : 0.0f)) * (s ? 0x1.0p-64f : 1.0f);
-
-  // -nextafter(128.0, -1)
-  auto RangeCheckConst = B.buildFConstant(Ty, -0x1.f80000p+6f);
+  auto RangeCheckConst = B.buildFConstant(Ty, RangeCheck);
   auto NeedsScaling = B.buildFCmp(CmpInst::FCMP_OLT, LLT::scalar(1), Src,
                                   RangeCheckConst, Flags);
 
@@ -4217,11 +4285,12 @@ bool AMDGPULegalizerInfo::legalizeFExpUnsafe(MachineIRBuilder &B, Register Dst,
                                              Register X, unsigned Flags) const {
   LLT Ty = B.getMRI()->getType(Dst);
 
-  if (Ty != F32 || !needsDenormHandlingF32(B.getMF(), X, Flags)) {
+  const float ScaleThreshold = -0x1.5d58a0p+6f;
+  if (Ty != F32 || !needsExpDenormHandlingF32(B.getMF(), X, ScaleThreshold)) {
     return legalizeFExpUnsafeImpl(B, Dst, X, Flags, /*IsExp10=*/false);
   }
 
-  auto Threshold = B.buildFConstant(Ty, -0x1.5d58a0p+6f);
+  auto Threshold = B.buildFConstant(Ty, ScaleThreshold);
   auto NeedsScaling =
       B.buildFCmp(CmpInst::FCMP_OLT, LLT::scalar(1), X, Threshold, Flags);
   auto ScaleOffset = B.buildFConstant(Ty, 0x1.0p+6f);
@@ -4246,7 +4315,8 @@ bool AMDGPULegalizerInfo::legalizeFExp10Unsafe(MachineIRBuilder &B,
                                                unsigned Flags) const {
   LLT Ty = B.getMRI()->getType(Dst);
 
-  if (Ty != F32 || !needsDenormHandlingF32(B.getMF(), X, Flags)) {
+  const float ScaleThreshold = -0x1.2f7030p+5f;
+  if (Ty != F32 || !needsExpDenormHandlingF32(B.getMF(), X, ScaleThreshold)) {
     // exp2(x * 0x1.a92000p+1f) * exp2(x * 0x1.4f0978p-11f);
     auto K0 = B.buildFConstant(Ty, 0x1.a92000p+1f);
     auto K1 = B.buildFConstant(Ty, 0x1.4f0978p-11f);
@@ -4265,7 +4335,7 @@ bool AMDGPULegalizerInfo::legalizeFExp10Unsafe(MachineIRBuilder &B,
   //        exp2(x * 0x1.4f0978p-11f) *
   //        (s ? 0x1.9f623ep-107f : 1.0f);
 
-  auto Threshold = B.buildFConstant(Ty, -0x1.2f7030p+5f);
+  auto Threshold = B.buildFConstant(Ty, ScaleThreshold);
   auto NeedsScaling =
       B.buildFCmp(CmpInst::FCMP_OLT, LLT::scalar(1), X, Threshold);
 
@@ -4427,7 +4497,7 @@ bool AMDGPULegalizerInfo::legalizeFExp(MachineInstr &MI,
   assert(Ty == F32);
 
   // TODO: Interpret allowApproxFunc as ignoring DAZ. This is currently copying
-  // library behavior. Also, is known-not-daz source sufficient?
+  // library behavior.
   if (allowApproxFunc(MF, Flags)) {
     IsExp10 ? legalizeFExp10Unsafe(B, Dst, X, Flags)
             : legalizeFExpUnsafe(B, Dst, X, Flags);
@@ -6007,10 +6077,20 @@ bool AMDGPULegalizerInfo::legalizeFDIV16(MachineInstr &MI,
   auto TmpInt = B.buildBitcast(I32, Tmp);
   auto MaskedInt = B.buildAnd(I32, TmpInt, B.buildConstant(I32, 0xff800000));
   auto Masked = B.buildBitcast(F32, MaskedInt);
-  Quot = B.buildFAdd(F32, Masked, Quot, Flags);
-  auto RDst = B.buildFPTrunc(F16, Quot, Flags);
+  // The final result is correctly rounded whether or not the addition is
+  // rounded to f32 before rounding to f16, so use a single rounding if that is
+  // cheaper.
+  Register RDst;
+  if (ST.getTargetLowering()->hasFAddMixF16(B.getMF())) {
+    RDst = B.buildInstr(AMDGPU::G_AMDGPU_FADD_MIX_F16, {F16}, {Masked, Quot},
+                        Flags)
+               .getReg(0);
+  } else {
+    Quot = B.buildFAdd(F32, Masked, Quot, Flags);
+    RDst = B.buildFPTrunc(F16, Quot, Flags).getReg(0);
+  }
   B.buildIntrinsic(Intrinsic::amdgcn_div_fixup, Res)
-      .addUse(RDst.getReg(0))
+      .addUse(RDst)
       .addUse(RHS)
       .addUse(LHS)
       .setMIFlags(Flags);
@@ -8122,7 +8202,8 @@ bool AMDGPULegalizerInfo::legalizeTrapEndpgm(LegalizerHelper &Helper,
   MachineBasicBlock &BB = B.getMBB();
   MachineFunction *MF = BB.getParent();
 
-  if (BB.succ_empty() && std::next(MI.getIterator()) == BB.end()) {
+  if (BB.succ_empty() && next_nodbg(MachineBasicBlock::iterator(MI), BB.end(),
+                                    /*SkipPseudoOp=*/false) == BB.end()) {
     BuildMI(BB, BB.end(), DL, B.getTII().get(AMDGPU::S_ENDPGM))
       .addImm(0);
     MI.eraseFromParent();

@@ -154,8 +154,12 @@ class LLVM_UnaryFloatArithmeticOp<Type type, string mnemonic,
 // Integer binary operations.
 let partition = LLVM_ArithPartition in {
 def LLVM_AddOp : LLVM_IntArithmeticOpWithOverflowFlag<"add", "Add",
-    [Commutative, Pure]>;
-def LLVM_SubOp : LLVM_IntArithmeticOpWithOverflowFlag<"sub", "Sub", [Pure]>;
+    [Commutative, Pure]> {
+  let hasFolder = 1;
+}
+def LLVM_SubOp : LLVM_IntArithmeticOpWithOverflowFlag<"sub", "Sub", [Pure]> {
+  let hasFolder = 1;
+}
 def LLVM_MulOp : LLVM_IntArithmeticOpWithOverflowFlag<"mul", "Mul",
     [Commutative, Pure]>;
 def LLVM_UDivOp : LLVM_IntArithmeticOpWithExactFlag<"udiv", "UDiv",
@@ -2870,8 +2874,8 @@ def LLVM_ModuleFlagsOp
     Example:
     ```mlir
     llvm.module.flags [
-      #llvm.mlir.module_flag<error, "wchar_size", 4>,
-      #llvm.mlir.module_flag<max, "PIC Level", 2>
+      #llvm.mlir.module_flag<error, "wchar_size", 4 : i32>,
+      #llvm.mlir.module_flag<max, "PIC Level", 2 : i32>
     ]
     ```
   }];

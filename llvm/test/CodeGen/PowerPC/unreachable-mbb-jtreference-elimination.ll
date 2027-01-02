@@ -1,4 +1,4 @@
-; RUN: llc -O2 -stop-before=liveintervals -ppc-min-jump-table-entries=4 \
+; RUN: llc -O2 -stop-after=unreachable-mbb-elimination -ppc-min-jump-table-entries=4 \
 ; RUN:   -mtriple=powerpc64le-unknown-unknown < %s | FileCheck %s
 
 define dso_local void @foo() #0 {

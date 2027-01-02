@@ -4,21 +4,7 @@
 define <2 x ptr addrspace(3)> @test_atomicrmw_xchg_v2p3_global_agent(ptr addrspace(1) %ptr, <2 x ptr addrspace(3)> %value) {
 ; CHECK-LABEL: define <2 x ptr addrspace(3)> @test_atomicrmw_xchg_v2p3_global_agent(
 ; CHECK-SAME: ptr addrspace(1) [[PTR:%.*]], <2 x ptr addrspace(3)> [[VALUE:%.*]]) {
-; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x ptr addrspace(3)>, ptr addrspace(1) [[PTR]], align 8
-; CHECK-NEXT:    br label %[[ATOMICRMW_START:.*]]
-; CHECK:       [[ATOMICRMW_START]]:
-; CHECK-NEXT:    [[LOADED:%.*]] = phi <2 x ptr addrspace(3)> [ [[TMP1]], [[TMP0:%.*]] ], [ [[TMP8:%.*]], %[[ATOMICRMW_START]] ]
-; CHECK-NEXT:    [[TMP2:%.*]] = ptrtoint <2 x ptr addrspace(3)> [[VALUE]] to <2 x i32>
-; CHECK-NEXT:    [[TMP3:%.*]] = bitcast <2 x i32> [[TMP2]] to i64
-; CHECK-NEXT:    [[TMP4:%.*]] = ptrtoint <2 x ptr addrspace(3)> [[LOADED]] to <2 x i32>
-; CHECK-NEXT:    [[TMP5:%.*]] = bitcast <2 x i32> [[TMP4]] to i64
-; CHECK-NEXT:    [[TMP6:%.*]] = cmpxchg ptr addrspace(1) [[PTR]], i64 [[TMP5]], i64 [[TMP3]] syncscope("agent") seq_cst seq_cst, align 8
-; CHECK-NEXT:    [[SUCCESS:%.*]] = extractvalue { i64, i1 } [[TMP6]], 1
-; CHECK-NEXT:    [[NEWLOADED:%.*]] = extractvalue { i64, i1 } [[TMP6]], 0
-; CHECK-NEXT:    [[TMP7:%.*]] = bitcast i64 [[NEWLOADED]] to <2 x i32>
-; CHECK-NEXT:    [[TMP8]] = inttoptr <2 x i32> [[TMP7]] to <2 x ptr addrspace(3)>
-; CHECK-NEXT:    br i1 [[SUCCESS]], label %[[ATOMICRMW_END:.*]], label %[[ATOMICRMW_START]]
-; CHECK:       [[ATOMICRMW_END]]:
+; CHECK-NEXT:    [[TMP8:%.*]] = atomicrmw xchg ptr addrspace(1) [[PTR]], <2 x ptr addrspace(3)> [[VALUE]] syncscope("agent") seq_cst, align 8
 ; CHECK-NEXT:    ret <2 x ptr addrspace(3)> [[TMP8]]
 ;
   %res = atomicrmw xchg ptr addrspace(1) %ptr, <2 x ptr addrspace(3)> %value syncscope("agent") seq_cst, align 8
@@ -34,26 +20,12 @@ define <2 x ptr addrspace(5)> @test_atomicrmw_xchg_v2p5_flat_agent(ptr %ptr, <2 
 ; CHECK-NEXT:    [[TMP1:%.*]] = addrspacecast ptr [[PTR]] to ptr addrspace(5)
 ; CHECK-NEXT:    [[LOADED_PRIVATE:%.*]] = load <2 x ptr addrspace(5)>, ptr addrspace(5) [[TMP1]], align 8
 ; CHECK-NEXT:    store <2 x ptr addrspace(5)> [[VALUE]], ptr addrspace(5) [[TMP1]], align 8
-; CHECK-NEXT:    br label %[[ATOMICRMW_PHI:.*]]
-; CHECK:       [[ATOMICRMW_GLOBAL]]:
-; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x ptr addrspace(5)>, ptr [[PTR]], align 8
 ; CHECK-NEXT:    br label %[[ATOMICRMW_START:.*]]
+; CHECK:       [[ATOMICRMW_GLOBAL]]:
+; CHECK-NEXT:    [[TMP2:%.*]] = atomicrmw xchg ptr [[PTR]], <2 x ptr addrspace(5)> [[VALUE]] syncscope("agent") seq_cst, align 8, !noalias.addrspace [[META0:![0-9]+]]
+; CHECK-NEXT:    br label %[[ATOMICRMW_START]]
 ; CHECK:       [[ATOMICRMW_START]]:
-; CHECK-NEXT:    [[LOADED:%.*]] = phi <2 x ptr addrspace(5)> [ [[TMP2]], %[[ATOMICRMW_GLOBAL]] ], [ [[TMP9:%.*]], %[[ATOMICRMW_START]] ]
-; CHECK-NEXT:    [[TMP3:%.*]] = ptrtoint <2 x ptr addrspace(5)> [[VALUE]] to <2 x i32>
-; CHECK-NEXT:    [[TMP4:%.*]] = bitcast <2 x i32> [[TMP3]] to i64
-; CHECK-NEXT:    [[TMP5:%.*]] = ptrtoint <2 x ptr addrspace(5)> [[LOADED]] to <2 x i32>
-; CHECK-NEXT:    [[TMP6:%.*]] = bitcast <2 x i32> [[TMP5]] to i64
-; CHECK-NEXT:    [[TMP7:%.*]] = cmpxchg ptr [[PTR]], i64 [[TMP6]], i64 [[TMP4]] syncscope("agent") seq_cst seq_cst, align 8, !noalias.addrspace [[META0:![0-9]+]]
-; CHECK-NEXT:    [[SUCCESS:%.*]] = extractvalue { i64, i1 } [[TMP7]], 1
-; CHECK-NEXT:    [[NEWLOADED:%.*]] = extractvalue { i64, i1 } [[TMP7]], 0
-; CHECK-NEXT:    [[TMP8:%.*]] = bitcast i64 [[NEWLOADED]] to <2 x i32>
-; CHECK-NEXT:    [[TMP9]] = inttoptr <2 x i32> [[TMP8]] to <2 x ptr addrspace(5)>
-; CHECK-NEXT:    br i1 [[SUCCESS]], label %[[ATOMICRMW_END1:.*]], label %[[ATOMICRMW_START]]
-; CHECK:       [[ATOMICRMW_END1]]:
-; CHECK-NEXT:    br label %[[ATOMICRMW_PHI]]
-; CHECK:       [[ATOMICRMW_PHI]]:
-; CHECK-NEXT:    [[RES:%.*]] = phi <2 x ptr addrspace(5)> [ [[LOADED_PRIVATE]], %[[ATOMICRMW_PRIVATE]] ], [ [[TMP9]], %[[ATOMICRMW_END1]] ]
+; CHECK-NEXT:    [[RES:%.*]] = phi <2 x ptr addrspace(5)> [ [[LOADED_PRIVATE]], %[[ATOMICRMW_PRIVATE]] ], [ [[TMP2]], %[[ATOMICRMW_GLOBAL]] ]
 ; CHECK-NEXT:    br label %[[ATOMICRMW_END:.*]]
 ; CHECK:       [[ATOMICRMW_END]]:
 ; CHECK-NEXT:    ret <2 x ptr addrspace(5)> [[RES]]
@@ -65,21 +37,7 @@ define <2 x ptr addrspace(5)> @test_atomicrmw_xchg_v2p5_flat_agent(ptr %ptr, <2 
 define <2 x ptr addrspace(3)> @test_atomicrmw_xchg_v2p3_local(ptr addrspace(3) %ptr, <2 x ptr addrspace(3)> %value) {
 ; CHECK-LABEL: define <2 x ptr addrspace(3)> @test_atomicrmw_xchg_v2p3_local(
 ; CHECK-SAME: ptr addrspace(3) [[PTR:%.*]], <2 x ptr addrspace(3)> [[VALUE:%.*]]) {
-; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x ptr addrspace(3)>, ptr addrspace(3) [[PTR]], align 8
-; CHECK-NEXT:    br label %[[ATOMICRMW_START:.*]]
-; CHECK:       [[ATOMICRMW_START]]:
-; CHECK-NEXT:    [[LOADED:%.*]] = phi <2 x ptr addrspace(3)> [ [[TMP1]], [[TMP0:%.*]] ], [ [[TMP8:%.*]], %[[ATOMICRMW_START]] ]
-; CHECK-NEXT:    [[TMP2:%.*]] = ptrtoint <2 x ptr addrspace(3)> [[VALUE]] to <2 x i32>
-; CHECK-NEXT:    [[TMP3:%.*]] = bitcast <2 x i32> [[TMP2]] to i64
-; CHECK-NEXT:    [[TMP4:%.*]] = ptrtoint <2 x ptr addrspace(3)> [[LOADED]] to <2 x i32>
-; CHECK-NEXT:    [[TMP5:%.*]] = bitcast <2 x i32> [[TMP4]] to i64
-; CHECK-NEXT:    [[TMP6:%.*]] = cmpxchg ptr addrspace(3) [[PTR]], i64 [[TMP5]], i64 [[TMP3]] seq_cst seq_cst, align 8
-; CHECK-NEXT:    [[SUCCESS:%.*]] = extractvalue { i64, i1 } [[TMP6]], 1
-; CHECK-NEXT:    [[NEWLOADED:%.*]] = extractvalue { i64, i1 } [[TMP6]], 0
-; CHECK-NEXT:    [[TMP7:%.*]] = bitcast i64 [[NEWLOADED]] to <2 x i32>
-; CHECK-NEXT:    [[TMP8]] = inttoptr <2 x i32> [[TMP7]] to <2 x ptr addrspace(3)>
-; CHECK-NEXT:    br i1 [[SUCCESS]], label %[[ATOMICRMW_END:.*]], label %[[ATOMICRMW_START]]
-; CHECK:       [[ATOMICRMW_END]]:
+; CHECK-NEXT:    [[TMP8:%.*]] = atomicrmw xchg ptr addrspace(3) [[PTR]], <2 x ptr addrspace(3)> [[VALUE]] seq_cst, align 8
 ; CHECK-NEXT:    ret <2 x ptr addrspace(3)> [[TMP8]]
 ;
   %res = atomicrmw xchg ptr addrspace(3) %ptr, <2 x ptr addrspace(3)> %value seq_cst, align 8

@@ -337,12 +337,15 @@ define amdgpu_kernel void @spill_in_window(ptr addrspace(1) %out, ptr addrspace(
 ; GFX1250-NEXT:    global_load_b32 v0, v2, s[10:11] scale_offset scope:SCOPE_SYS
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-NEXT:    scratch_store_b32 off, v0, off offset:4 nv ; 4-byte Folded Spill
+; GFX1250-NEXT:    s_wait_xcnt 0x0
 ; GFX1250-NEXT:    global_load_b32 v0, v2, s[10:11] scale_offset scope:SCOPE_SYS
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-NEXT:    scratch_store_b32 off, v0, off nv ; 4-byte Folded Spill
+; GFX1250-NEXT:    s_wait_xcnt 0x0
 ; GFX1250-NEXT:    global_load_b32 v0, v2, s[10:11] scale_offset scope:SCOPE_SYS
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-NEXT:    scratch_store_b32 off, v2, off offset:20 nv ; 4-byte Folded Spill
+; GFX1250-NEXT:    s_wait_xcnt 0x0
 ; GFX1250-NEXT:    global_load_b32 v2, v2, s[10:11] scale_offset scope:SCOPE_SYS
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
 ; GFX1250-NEXT:  .LBB11_1: ; %loop

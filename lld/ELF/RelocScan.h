@@ -70,10 +70,9 @@ public:
   // Process R_PC relocations. These are the most common relocation type, so we
   // inline the isStaticLinkTimeConstant check.
   void processR_PC(RelType type, uint64_t offset, int64_t addend, Symbol &sym) {
-    if (LLVM_UNLIKELY(sym.isGnuIFunc()))
-      sym.setFlags(HAS_DIRECT_RELOC);
-    if (sym.isPreemptible || (isAbsolute(sym) && ctx.arg.isPic))
-      processAux(R_PC, type, offset, sym, addend);
+    if (sym.isGnuIFunc() || sym.isPreemptible ||
+        (isAbsolute(sym) && ctx.arg.isPic))
+      process(R_PC, type, offset, sym, addend);
     else
       sec->addReloc({R_PC, type, offset, addend, &sym});
   }

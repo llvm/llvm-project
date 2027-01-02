@@ -277,3 +277,11 @@ jobs:
           path: artifacts/
           retention-days: 5
           include-hidden-files: 'true'
+      - name: Clean up RUNNER_TEMP
+        # Work around https://github.com/llvm/llvm-project/issues/254431:
+        # remove large directories before the post-job completed hook runs,
+        # since actions/runner deletes RUNNER_TEMP synchronously before
+        # reporting job completion.
+        if: '!cancelled()'
+        run: |
+          rm -rf "${RUNNER_TEMP:?}/cmake-"* "${RUNNER_TEMP:?}/venv"

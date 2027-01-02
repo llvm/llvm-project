@@ -2197,8 +2197,9 @@ def int_threadlocal_address : DefaultAttrsIntrinsic<[llvm_anyptr_ty],
                                 [NonNull<RetIndex>, NonNull<ArgIndex<0>>,
                                  IntrNoMem, IntrSpeculatable]>;
 
-def int_stepvector : DefaultAttrsIntrinsic<[llvm_any_vector_int_ty],
-                                            [], [IntrNoMem]>;
+def int_stepvector
+    : DefaultAttrsIntrinsic<[llvm_any_vector_int_ty], [],
+                            [IntrNoMem, IntrNoCreateUndefOrPoison]>;
 
 def int_reloc_none : DefaultAttrsIntrinsic<[], [llvm_metadata_ty],
   [IntrNoMem, IntrHasSideEffects]>;

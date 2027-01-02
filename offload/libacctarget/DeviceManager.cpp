@@ -122,6 +122,7 @@ DeviceManagerTy::getSingleDeviceTypeMap(ConcreteDeviceType Type) {
 
 void DeviceManagerTy::init() {
   icv::IsInitialThread = true;
+  icv::DefaultDeviceType = std::nullopt;
   refreshDeviceMapping(/*UpdateDeviceType=*/true);
   for (const StringEnvar *Env : {&AccDeviceTypeEnv, &AccDeviceNumEnv})
     if (Env->isPresent())
@@ -150,11 +151,13 @@ void DeviceManagerTy::refreshDeviceMapping(bool UpdateDeviceType) {
       ODBG() << "    OpenACC Device #" << I << " -> PM Device #" << Map[I];
   }
 
-  if (UpdateDeviceType) {
+  // Only update the default device when we still do not have one. This way the
+  // default device type update happens only once at runtime startup, which
+  // makes it stable during the time the user interacts with the runtime.
+  if (UpdateDeviceType && icv::DefaultDeviceType == std::nullopt) {
     // Set the default current device type to a device we have available in the
     // below order of priority. Without any device, there is no default device
     // type and device operations fail with an error.
-    icv::DefaultDeviceType = std::nullopt;
     for (const ConcreteDeviceTypeInfo &Info : ConcreteDeviceTypes) {
       if (getSingleDeviceTypeMap(Info.Type).empty())
         continue;
@@ -300,6 +303,69 @@ void DeviceManagerTy::setDeviceType(acc_device_t DeviceType) {
   dumpICVs();
 }
 
+/// The rules for what device to use for the get_property functions differ from
+/// the other runtime functions. This implements that logic.
+static DeviceTy *getPropertyDevice(DeviceManagerTy &DM, int DeviceNum,
+                                   acc_device_t DeviceType) {
+  // OpenACC 3.4, sec. 3.2.6: If dev_type has the value acc_device_current,
+  // then dev_num is ignored and the value of the property for the current
+  // device is returned.
+  llvm::Expected<DeviceTy &> Device = DeviceType == acc_device_current
+                                          ? DM.getDevice(acc_device_current)
+                                          : DM.getDevice(DeviceType, DeviceNum);
+  if (!Device) {
+    llvm::consumeError(Device.takeError());
+    return nullptr;
+  }
+  return &*Device;
+}
+
+size_t DeviceManagerTy::getProperty(int DeviceNum, acc_device_t DeviceType,
+                                    acc_device_property_t Property) {
+  // OpenACC 3.4, sec. 3.2.6: acc_get_property will return 0 if there is no
+  // such device, or the property has no value for it.
+  DeviceTy *Device = getPropertyDevice(*this, DeviceNum, DeviceType);
+  if (!Device)
+    return 0;
+  switch (Property) {
+  case acc_property_memory:
+    return Device->getInfo<uint64_t>(OL_DEVICE_INFO_GLOBAL_MEM_SIZE);
+  case acc_property_shared_memory_support:
+    return sharesMemory(*Device);
+  case acc_property_free_memory:
+    // TODO: Implement once liboffload has a free memory device info query.
+    // https://github.com/llvm/llvm-project/pull/256650
+    return 0;
+  default:
+    return 0;
+  }
+}
+
+std::optional<DeviceManagerTy::PropertyStringTy>
+DeviceManagerTy::getPropertyString(int DeviceNum, acc_device_t DeviceType,
+                                   acc_device_property_t Property) {
+  DeviceTy *Device = getPropertyDevice(*this, DeviceNum, DeviceType);
+  if (!Device)
+    return std::nullopt;
+  ol_device_info_t Info;
+  switch (Property) {
+  case acc_property_name:
+    Info = OL_DEVICE_INFO_PRODUCT_NAME;
+    break;
+  case acc_property_vendor:
+    Info = OL_DEVICE_INFO_VENDOR;
+    break;
+  case acc_property_driver:
+    Info = OL_DEVICE_INFO_DRIVER_VERSION;
+    break;
+  default:
+    return std::nullopt;
+  }
+  PropertyStringTy Value;
+  Device->getInfoString(Info, Value);
+  return Value;
+}
+
 llvm::Expected<DeviceTy &> DeviceManagerTy::getDevice(acc_device_t DeviceType) {
   int PMDeviceId = getPMDeviceId(DeviceType);
   if (PMDeviceId < 0)
@@ -336,4 +402,8 @@ DeviceTy &DeviceManagerTy::getDeviceOrAbort(acc_device_t DeviceType,
     REPORT_FATAL() << "Failed to get device: "
                    << toString(DeviceOrErr.takeError());
   return *DeviceOrErr;
+}
+
+DeviceTy &DeviceManagerTy::getDeviceOrAbort(int DeviceNum) {
+  return getDeviceOrAbort(acc_device_current, DeviceNum);
 }

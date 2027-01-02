@@ -88,7 +88,7 @@ void CodeSection::writeTo(uint8_t *buf) {
 uint32_t CodeSection::getNumRelocations() const {
   uint32_t count = 0;
   for (const InputChunk *func : functions)
-    count += func->getNumRelocations();
+    count += func->getNumLiveRelocations();
   return count;
 }
 
@@ -195,7 +195,7 @@ uint32_t DataSection::getNumRelocations() const {
   uint32_t count = 0;
   for (const OutputSegment *seg : segments)
     for (const InputChunk *inputSeg : seg->inputSegments)
-      count += inputSeg->getNumRelocations();
+      count += inputSeg->getNumLiveRelocations();
   return count;
 }
 

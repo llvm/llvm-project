@@ -10,7 +10,7 @@
 # GFX89: %{{[0-9]+}}:vgpr_32 = V_CVT_F32_I32_sdwa 0, %{{[0-9]+}}, 0, 0, 5, 0, 6, implicit $mode, implicit $exec
 
 
-# GFX89: %{{[0-9]+}}:vgpr_32 = V_MOV_B32_sdwa 0, %{{[0-9]+}}, 0, 6, 0, 5, implicit $exec
+# GFX89: %{{[0-9]+}}:vgpr_32 = V_MOV_B32_sdwa 0, %{{[0-9]+}}, 0, 5, 0, 5, implicit $exec
 # GFX89: %{{[0-9]+}}:vgpr_32 = V_FRACT_F32_sdwa 0, %{{[0-9]+}}, 0, 0, 5, 0, 6, implicit $mode, implicit $exec
 # GFX89: %{{[0-9]+}}:vgpr_32 = V_SIN_F32_sdwa 0, %{{[0-9]+}}, 0, 0, 5, 0, 5, implicit $mode, implicit $exec
 # GFX89: %{{[0-9]+}}:vgpr_32 = V_CVT_U32_F32_sdwa 0, %{{[0-9]+}}, 0, 5, 0, 5, implicit $mode, implicit $exec
@@ -58,7 +58,7 @@ body:             |
 
     %25:vgpr_32 = V_LSHRREV_B32_e64 16, %3, implicit $exec
     %26:vgpr_32 = V_MOV_B32_e64 %25, implicit $exec
-    %26 = V_LSHLREV_B32_e64 16, %26, implicit $exec
+    %101:vgpr_32 = V_LSHLREV_B32_e64 16, %26, implicit $exec
     %27:vgpr_32 = V_FRACT_F32_e64 0, %6, 0, 0, implicit $mode, implicit $exec
     %28:vgpr_32 = V_LSHLREV_B32_e64 16, %27, implicit $exec
     %29:vgpr_32 = V_LSHRREV_B32_e64 16, %28, implicit $exec

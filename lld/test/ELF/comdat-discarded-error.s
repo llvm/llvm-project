@@ -17,16 +17,24 @@
 # CHECK-NEXT: >>> prevailing definition is in b.o
 # CHECK-NEXT: >>> or the symbol in the prevailing group {{.*}}
 # CHECK-NEXT: >>> referenced by a.o:(.text+0x1)
+# CHECK-NEXT: >>> referenced by a.o:(.text+0x6)
 # CHECK-EMPTY:
 # CHECK-NEXT: error: relocation refers to a discarded section: .text.foo
 # CHECK-NEXT: >>> defined in a.o
 # CHECK-NEXT: >>> section group signature: foo
 # CHECK-NEXT: >>> prevailing definition is in b.o
 # CHECK-NEXT: >>> referenced by a.o:(.data+0x0)
+# CHECK-EMPTY:
+## Only the first two diagnostics name the prevailing file.
+# CHECK-NEXT: error: relocation refers to a symbol in a discarded section: baz
+# CHECK-NEXT: >>> defined in c.o
+# CHECK-NEXT: >>> section group signature: foo
+# CHECK-NEXT: >>> referenced by a.o:(.data+0x8)
 
 #--- a.s
 .globl _start
 _start:
+  jmp bar
   jmp bar
 
 .section .text.foo,"axG",@progbits,foo,comdat
@@ -34,6 +42,7 @@ _start:
 foo:
 .data
   .quad .text.foo
+  .quad baz
 
 #--- b.s
 .section .text.foo,"axG",@progbits,foo,comdat
@@ -44,8 +53,9 @@ foo:
 .weak foo
 foo:
 .section .text.foo,"axG",@progbits,foo,comdat
-.globl bar
+.globl bar, baz
 bar:
+baz:
 
 #--- group.s
 .section .data.foo,"awG",@progbits,foo

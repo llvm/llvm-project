@@ -14,12 +14,6 @@ def FeatureFP64 : SubtargetFeature<"fp64",
   "Enable double precision operations"
 >;
 
-def FeatureFMA : SubtargetFeature<"fmaf",
-  "HasFMA",
-  "true",
-  "Enable single precision FMA (not as fast as mul+add, but fused)"
->;
-
 class SubtargetFeatureFlatOffsetBits <int Value> : SubtargetFeature<
   "flat-offset-bits-" # Value,
   "FlatOffsetBitWidth",

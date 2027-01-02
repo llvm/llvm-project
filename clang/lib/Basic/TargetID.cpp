@@ -25,7 +25,7 @@ getAllPossibleAMDGPUTargetIDFeatures(const llvm::Triple &T,
                                      llvm::StringRef Proc) {
   // Entries in returned vector should be in alphabetical order.
   llvm::SmallVector<llvm::StringRef, 4> Ret;
-  if (!T.isAMDGCN())
+  if (!T.isAMDGPU())
     return Ret;
   llvm::AMDGPU::GPUKind ProcKind = llvm::AMDGPU::parseArchAMDGCN(Proc);
   if (ProcKind == llvm::AMDGPU::GK_NONE)
@@ -227,7 +227,7 @@ std::string normalizeForBundler(const llvm::Triple &OrigT,
   // FIXME: Short-term hack. The HIP runtime hardcodes the legacy
   // "amdgcn-amd-amdhsa--" prefix when parsing the target IDs embedded in the
   // fatbin bundle, so force it.
-  if (HasTargetID && T.isAMDGCN()) {
+  if (HasTargetID && T.isAMDGPU()) {
     return ("amdgcn-" + T.getVendorName() + "-" + T.getOSName() + "-" +
             T.getEnvironmentName())
         .str();

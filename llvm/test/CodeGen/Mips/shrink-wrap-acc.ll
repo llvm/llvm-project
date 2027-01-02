@@ -18,12 +18,11 @@ define i32 @common_nsleep(i32 signext %0, i32 signext %1, ptr %2) nounwind {
 ; SHRINK-WRAP-NEXT:    lw $8, 0($6)
 ; SHRINK-WRAP-NEXT:    multu $8, $2
 ; SHRINK-WRAP-NEXT:    mflo $3
-; SHRINK-WRAP-NEXT:    lw $6, 8($6)
 ; SHRINK-WRAP-NEXT:    addiu $9, $zero, 2
 ; SHRINK-WRAP-NEXT:    xor $1, $4, $9
 ; SHRINK-WRAP-NEXT:    sltiu $1, $1, 1
 ; SHRINK-WRAP-NEXT:    bnez $1, $BB0_2
-; SHRINK-WRAP-NEXT:    nop
+; SHRINK-WRAP-NEXT:    lw $6, 8($6)
 ; SHRINK-WRAP-NEXT:  # %bb.1:
 ; SHRINK-WRAP-NEXT:    j $BB0_3
 ; SHRINK-WRAP-NEXT:    slt $8, $9, $4
@@ -82,12 +81,11 @@ define i32 @common_nsleep(i32 signext %0, i32 signext %1, ptr %2) nounwind {
 ; NO-SHRINK-WRAP-NEXT:    lw $8, 0($6)
 ; NO-SHRINK-WRAP-NEXT:    multu $8, $2
 ; NO-SHRINK-WRAP-NEXT:    mflo $3
-; NO-SHRINK-WRAP-NEXT:    lw $6, 8($6)
 ; NO-SHRINK-WRAP-NEXT:    addiu $9, $zero, 2
 ; NO-SHRINK-WRAP-NEXT:    xor $1, $4, $9
 ; NO-SHRINK-WRAP-NEXT:    sltiu $1, $1, 1
 ; NO-SHRINK-WRAP-NEXT:    bnez $1, $BB0_2
-; NO-SHRINK-WRAP-NEXT:    nop
+; NO-SHRINK-WRAP-NEXT:    lw $6, 8($6)
 ; NO-SHRINK-WRAP-NEXT:  # %bb.1:
 ; NO-SHRINK-WRAP-NEXT:    j $BB0_3
 ; NO-SHRINK-WRAP-NEXT:    slt $8, $9, $4

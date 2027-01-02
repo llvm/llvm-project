@@ -244,6 +244,28 @@ bool DataLayout::operator==(const DataLayout &Other) const {
          StructPrefAlignment == Other.StructPrefAlignment;
 }
 
+StringRef DataLayout::getManglingMode() const {
+  switch (ManglingMode) {
+  case MM_None:
+    return {};
+  case MM_ELF:
+    return "e";
+  case MM_GOFF:
+    return "l";
+  case MM_MachO:
+    return "o";
+  case MM_Mips:
+    return "m";
+  case MM_WinCOFF:
+    return "w";
+  case MM_WinCOFFX86:
+    return "x";
+  case MM_XCOFF:
+    return "a";
+  }
+  llvm_unreachable("invalid mangling mode");
+}
+
 Expected<DataLayout> DataLayout::parse(StringRef LayoutString) {
   DataLayout Layout;
   if (Error Err = Layout.parseLayoutString(LayoutString))

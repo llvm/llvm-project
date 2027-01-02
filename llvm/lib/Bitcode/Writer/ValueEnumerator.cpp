@@ -424,10 +424,16 @@ ValueEnumerator::ValueEnumerator(const Module &M,
       EnumerateType(A.getType());
 
     // Enumerate metadata attached to this function.
+    // !kcfi_type is written as a module-level attachment even for definitions
+    // (see ModuleBitcodeWriter::writeModuleMetadata), so its node must be
+    // module-level too.
     MDs.clear();
     F.getAllMetadata(MDs);
     for (const auto &I : MDs)
-      EnumerateMetadata(F.isDeclaration() ? nullptr : &F, I.second);
+      EnumerateMetadata(
+          F.isDeclaration() || I.first == LLVMContext::MD_kcfi_type ? nullptr
+                                                                    : &F,
+          I.second);
 
     for (const BasicBlock &BB : F)
       for (const Instruction &I : BB) {

@@ -777,13 +777,17 @@ static bool shouldImport(Symbol *sym) {
 
   // In PIC mode we only need to import functions when they are called directly.
   // Indirect usage all goes via GOT imports.
-  if (ctx.isPic) {
+  // With --emit-relocs the symbol table still needs a function index.
+  if (ctx.isPic && !ctx.arg.emitRelocs) {
     if (auto *f = dyn_cast<UndefinedFunction>(sym))
       if (!f->isCalledDirectly)
         return false;
   }
 
-  if (ctx.isPic || ctx.arg.relocatable || ctx.arg.importUndefined ||
+  // Strong undefined functions get a stub from reportUndefined instead.
+  if (ctx.isPic && (sym->isWeak() || !isa<UndefinedFunction>(sym)))
+    return true;
+  if (ctx.arg.relocatable || ctx.arg.importUndefined ||
       ctx.arg.unresolvedSymbols == UnresolvedPolicy::ImportDynamic)
     return true;
   if (ctx.arg.allowUndefinedSymbols.contains(sym->getName()))
@@ -1835,6 +1839,16 @@ void Writer::calculateInitFunctions() {
         continue;
       if (sym->signature->Params.size() != 0)
         error("constructor functions cannot take arguments: " + toString(*sym));
+      // Init functions are called directly by __wasm_call_ctors rather than
+      // through input relocations, so neither ObjFile::parse (which sets
+      // isCalledDirectly) nor scanRelocations (which reports undefined symbols)
+      // sees them. Handle undefined init functions here instead.
+      if (auto *undef = dyn_cast<UndefinedFunction>(sym);
+          undef && !ctx.arg.relocatable) {
+        undef->isCalledDirectly = true;
+        if (!undef->isWeak())
+          reportUndefined(file, undef);
+      }
       LLVM_DEBUG(dbgs() << "initFunctions: " << toString(*sym) << "\n");
       initFunctions.emplace_back(WasmInitEntry{sym, f.Priority});
     }
@@ -1928,6 +1942,10 @@ void Writer::run() {
   createSyntheticSectionsPostLayout();
   log("-- populateProducers");
   populateProducers();
+  // Must precede calculateImports and assignIndexes since undefined init
+  // functions may need an import or a stub.
+  log("-- calculateInitFunctions");
+  calculateInitFunctions();
   log("-- calculateImports");
   calculateImports();
   log("-- scanRelocations");
@@ -1938,8 +1956,6 @@ void Writer::run() {
   createSyntheticInitFunctions();
   log("-- assignIndexes");
   assignIndexes();
-  log("-- calculateInitFunctions");
-  calculateInitFunctions();
 
   if (!ctx.arg.relocatable) {
     // Create linker synthesized functions

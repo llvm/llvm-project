@@ -1,4 +1,5 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux -flto -fvisibility=hidden -fwhole-program-vtables -emit-llvm -o - %s | FileCheck %s
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -triple x86_64-unknown-linux -flto -fvisibility=hidden -fwhole-program-vtables -emit-llvm -o - %s | FileCheck %s %}
 
 // Check that the type.test intrinsic is emitted using the typeid of the class
 // type of the object the virtual function is called on, rather than the class

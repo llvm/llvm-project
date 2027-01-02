@@ -170,7 +170,9 @@ void MipsSERegisterInfo::eliminateFI(MachineBasicBlock::iterator II,
       IsISRRegFI)
     FrameReg = ABI.GetStackPtr();
   else if (RegInfo->hasStackRealignment(MF)) {
-    if (MFI.hasVarSizedObjects() && !MFI.isFixedObjectIndex(FrameIndex))
+    const auto *TFI = static_cast<const MipsFrameLowering *>(
+        MF.getSubtarget().getFrameLowering());
+    if (TFI->hasBP(MF) && !MFI.isFixedObjectIndex(FrameIndex))
       FrameReg = ABI.GetBasePtr();
     else if (MFI.isFixedObjectIndex(FrameIndex))
       FrameReg = getFrameRegister(MF);

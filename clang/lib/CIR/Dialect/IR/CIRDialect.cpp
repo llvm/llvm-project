@@ -3258,6 +3258,16 @@ cir::GetGlobalOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
 }
 
 //===----------------------------------------------------------------------===//
+// VTableTypeTestOp
+//===----------------------------------------------------------------------===//
+
+LogicalResult cir::VTableTypeTestOp::verify() {
+  if (getPublicVisibility() && getInternal())
+    return emitOpError("type id of an internal type cannot be public");
+  return success();
+}
+
+//===----------------------------------------------------------------------===//
 // VTableAddrPointOp
 //===----------------------------------------------------------------------===//
 

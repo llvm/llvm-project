@@ -11,6 +11,7 @@ add_mlir_unittest(MLIROpenACCTests
   OpenACCTypeInterfacesTest.cpp
   OpenACCUtilsCGTest.cpp
   OpenACCUtilsGPUTest.cpp
+  OpenACCUtilsPrivatizationTest.cpp
   OpenACCUtilsReductionTest.cpp
   OpenACCUtilsTest.cpp
   OpenACCUtilsTypeTest.cpp
@@ -21,6 +22,7 @@ mlir_target_link_libraries(MLIROpenACCTests
   PRIVATE
   MLIRIR
   MLIRAffineDialect
+  MLIRAnalysis
   MLIRComplexDialect
   MLIRDLTIDialect
   MLIRFuncDialect

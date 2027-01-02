@@ -54,7 +54,8 @@ bool RegisterContextELFCore_arm::ReadRegister(const RegisterInfo *reg_info,
   if (IsGPR(reg)) {
     lldb::offset_t offset = reg_info->byte_offset;
     if (m_gpr.ValidOffsetForDataOfSize(offset, reg_info->byte_size)) {
-      value = m_gpr.GetMaxU64(&offset, reg_info->byte_size);
+      value.SetUInt(m_gpr.GetMaxU64(&offset, reg_info->byte_size),
+                    reg_info->byte_size);
       return offset == reg_info->byte_offset + reg_info->byte_size;
     }
   } else if (IsFPR(reg)) {

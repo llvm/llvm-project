@@ -5,8 +5,6 @@
 ; CHECK-GI:       warning: Instruction selection used fallback path for v2p0_p0
 ; CHECK-GI-NEXT:  warning: Instruction selection used fallback path for v3p0_p0
 ; CHECK-GI-NEXT:  warning: Instruction selection used fallback path for v4p0_p0
-; CHECK-GI-NEXT:  warning: Instruction selection used fallback path for icmp_eq_v2p0_Zero_RHS
-; CHECK-GI-NEXT:  warning: Instruction selection used fallback path for icmp_eq_v2p0_Zero_LHS
 
 define i64 @i64_i64(i64 %a, i64 %b, i64 %d, i64 %e) {
 ; CHECK-LABEL: i64_i64:
@@ -1161,26 +1159,23 @@ define <3 x i64> @v3i64_i64(<3 x i64> %a, <3 x i64> %b, <3 x i64> %d, <3 x i64> 
 ; CHECK-GI-NEXT:    // kill: def $d3 killed $d3 def $q3
 ; CHECK-GI-NEXT:    // kill: def $d4 killed $d4 def $q4
 ; CHECK-GI-NEXT:    // kill: def $d6 killed $d6 def $q6
-; CHECK-GI-NEXT:    // kill: def $d2 killed $d2 def $q2
 ; CHECK-GI-NEXT:    // kill: def $d7 killed $d7 def $q7
+; CHECK-GI-NEXT:    // kill: def $d2 killed $d2 def $q2
 ; CHECK-GI-NEXT:    // kill: def $d5 killed $d5 def $q5
-; CHECK-GI-NEXT:    ldr x8, [sp]
-; CHECK-GI-NEXT:    ldr x9, [sp, #24]
+; CHECK-GI-NEXT:    ldr d16, [sp, #24]
 ; CHECK-GI-NEXT:    mov v0.d[1], v1.d[0]
 ; CHECK-GI-NEXT:    mov v3.d[1], v4.d[0]
 ; CHECK-GI-NEXT:    mov v6.d[1], v7.d[0]
 ; CHECK-GI-NEXT:    ldp d1, d4, [sp, #8]
-; CHECK-GI-NEXT:    cmgt v2.2d, v5.2d, v2.2d
 ; CHECK-GI-NEXT:    mov v1.d[1], v4.d[0]
 ; CHECK-GI-NEXT:    cmgt v0.2d, v3.2d, v0.2d
-; CHECK-GI-NEXT:    fmov x10, d2
-; CHECK-GI-NEXT:    and x8, x8, x10
-; CHECK-GI-NEXT:    bic x9, x9, x10
 ; CHECK-GI-NEXT:    bsl v0.16b, v6.16b, v1.16b
-; CHECK-GI-NEXT:    orr x8, x8, x9
-; CHECK-GI-NEXT:    fmov d2, x8
+; CHECK-GI-NEXT:    cmgt v1.2d, v5.2d, v2.2d
+; CHECK-GI-NEXT:    ldr d2, [sp]
+; CHECK-GI-NEXT:    bif v2.16b, v16.16b, v1.16b
 ; CHECK-GI-NEXT:    mov d1, v0.d[1]
 ; CHECK-GI-NEXT:    // kill: def $d0 killed $d0 killed $q0
+; CHECK-GI-NEXT:    // kill: def $d2 killed $d2 killed $q2
 ; CHECK-GI-NEXT:    ret
 entry:
   %c = icmp slt <3 x i64> %a, %b
@@ -1231,12 +1226,12 @@ define <3 x i32> @v3i32_i32(<3 x i32> %a, <3 x i32> %b, <3 x i32> %d, <3 x i32> 
 ;
 ; CHECK-GI-LABEL: v3i32_i32:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    movi v4.2d, #0xffffffffffffffff
 ; CHECK-GI-NEXT:    cmgt v0.4s, v1.4s, v0.4s
-; CHECK-GI-NEXT:    eor v1.16b, v0.16b, v4.16b
-; CHECK-GI-NEXT:    and v0.16b, v2.16b, v0.16b
-; CHECK-GI-NEXT:    and v1.16b, v3.16b, v1.16b
-; CHECK-GI-NEXT:    orr v0.16b, v0.16b, v1.16b
+; CHECK-GI-NEXT:    mov v1.s[0], v0.s[2]
+; CHECK-GI-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-GI-NEXT:    shl v0.4s, v0.4s, #31
+; CHECK-GI-NEXT:    cmlt v0.4s, v0.4s, #0
+; CHECK-GI-NEXT:    bsl v0.16b, v2.16b, v3.16b
 ; CHECK-GI-NEXT:    ret
 entry:
   %c = icmp slt <3 x i32> %a, %b
@@ -1373,22 +1368,18 @@ entry:
 define <2 x i128> @v2i128_i128(<2 x i128> %a, <2 x i128> %b, <2 x i128> %d, <2 x i128> %e) {
 ; CHECK-SD-LABEL: v2i128_i128:
 ; CHECK-SD:       // %bb.0: // %entry
-; CHECK-SD-NEXT:    cmp x2, x6
-; CHECK-SD-NEXT:    add x10, sp, #32
-; CHECK-SD-NEXT:    mov x11, sp
-; CHECK-SD-NEXT:    sbcs xzr, x3, x7
-; CHECK-SD-NEXT:    cset w8, lt
 ; CHECK-SD-NEXT:    cmp x0, x4
+; CHECK-SD-NEXT:    add x8, sp, #32
+; CHECK-SD-NEXT:    mov x9, sp
 ; CHECK-SD-NEXT:    sbcs xzr, x1, x5
-; CHECK-SD-NEXT:    cset w9, lt
-; CHECK-SD-NEXT:    cmp w9, #0
-; CHECK-SD-NEXT:    csel x9, x11, x10, ne
-; CHECK-SD-NEXT:    cmp w8, #0
-; CHECK-SD-NEXT:    add x8, sp, #48
 ; CHECK-SD-NEXT:    add x10, sp, #16
-; CHECK-SD-NEXT:    ldp x0, x1, [x9]
-; CHECK-SD-NEXT:    csel x8, x10, x8, ne
-; CHECK-SD-NEXT:    ldp x2, x3, [x8]
+; CHECK-SD-NEXT:    csel x8, x9, x8, lt
+; CHECK-SD-NEXT:    cmp x2, x6
+; CHECK-SD-NEXT:    add x9, sp, #48
+; CHECK-SD-NEXT:    sbcs xzr, x3, x7
+; CHECK-SD-NEXT:    ldp x0, x1, [x8]
+; CHECK-SD-NEXT:    csel x9, x10, x9, lt
+; CHECK-SD-NEXT:    ldp x2, x3, [x9]
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: v2i128_i128:
@@ -1418,6 +1409,17 @@ entry:
   %c = icmp slt <2 x i128> %a, %b
   %s = select <2 x i1> %c, <2 x i128> %d, <2 x i128> %e
   ret <2 x i128> %s
+}
+
+define <2 x i1> @cmp_2xptr(<2 x ptr> %a, <2 x ptr> %b) {
+; CHECK-LABEL: cmp_2xptr:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    cmeq v0.2d, v0.2d, v1.2d
+; CHECK-NEXT:    mvn v0.16b, v0.16b
+; CHECK-NEXT:    xtn v0.2s, v0.2d
+; CHECK-NEXT:    ret
+  %ne = icmp ne <2 x ptr> %a, %b
+  ret <2 x i1> %ne
 }
 
 define <2 x ptr> @v2p0_p0(<2 x ptr> %a, <2 x ptr> %b, <2 x ptr> %d, <2 x ptr> %e) {

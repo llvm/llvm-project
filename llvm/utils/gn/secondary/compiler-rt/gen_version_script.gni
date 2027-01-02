@@ -3,6 +3,7 @@ import("//compiler-rt/target.gni")
 template("gen_version_script") {
   if (current_os != "mac" && current_os != "win") {
     nm = "//llvm/tools/llvm-nm($host_toolchain)"
+
     action(target_name) {
       script = "//compiler-rt/lib/sanitizer_common/scripts/gen_dynamic_list.py"
       sources = [ invoker.extra ]

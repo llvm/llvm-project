@@ -26,13 +26,59 @@ import shutil
 import subprocess
 import sys
 
-from UpdateTestChecks import common
+from UpdateTestChecks import cir, common
 
 SUBST = {
     "%clang": [],
     "%clang_cc1": ["-cc1"],
     "%clangxx": ["--driver-mode=g++"],
 }
+
+
+# Matches a %clang_cc1 substitution defined in a lit.local.cfg, e.g.
+# %clang_cc1_cg_arm64_sve in clang/test/CodeGen/AArch64/lit.local.cfg, which is
+# %clang_cc1 -triple arm64-none-linux-gnu -target-feature +sve -o -.
+#
+# NOTE: For the script to work properly, the RUN lines (or the substitutions
+# they use) must pass -discard-value-names to clang, so that classic codegen and
+# CIR lowering can share the same body.
+LIT_CFG_CLANG_CC1_SUBST_RE = re.compile(
+    r"""config\.substitutions\.append\(\s*\(\s*["'](%\w+)["']\s*,"""
+    r"""\s*clang_cc1\s*\+\s*["']([^"']*)["']\s*\)\s*\)"""
+)
+# lit.cfg.py marks the root of the test suite in the source tree (clang/test/) and
+# lit.site.cfg.py marks the root in the build tree (build/tools/clang/test/).
+# Running this script on a test under clang/test/ stops at lit.cfg.py. Running
+# a lit test of this script stops at lit.site.cfg.py, because lit copies the test
+# into the build tree first.
+LIT_SUITE_CONFIGS = ("lit.cfg.py", "lit.site.cfg.py")
+
+
+def get_local_substitutions(test_path):
+    """Return the %clang_cc1 substitutions from the test's lit.local.cfg files.
+
+    Walks up from the test's directory to the suite root and reads each
+    lit.local.cfg on the way. If two files define the same substitution, the
+    nearer one wins. Only substitutions written as `clang_cc1 + "<flags>"` are
+    read; others are ignored.
+    """
+    found = {}
+    path = os.path.dirname(os.path.abspath(test_path))
+    while True:
+        cfg = os.path.join(path, "lit.local.cfg")
+        if os.path.isfile(cfg):
+            with open(cfg) as f:
+                for name, extra in LIT_CFG_CLANG_CC1_SUBST_RE.findall(f.read()):
+                    found.setdefault(name, extra)
+        parent = os.path.dirname(path)
+        if parent == path or any(
+            os.path.isfile(os.path.join(path, c)) for c in LIT_SUITE_CONFIGS
+        ):
+            break
+        path = parent
+    return {
+        name: SUBST["%clang_cc1"] + shlex.split(extra) for name, extra in found.items()
+    }
 
 
 def get_line2func_list(args, clang_args, globals_name_prefix):
@@ -220,6 +266,8 @@ def config():
         choices=["none", "smart", "all"],
         help="Check global entries (global variables, metadata, attribute sets, ...) for functions",
     )
+    # Keep this order: it is the order of the options in UTC_ARGS notes.
+    cir.add_arguments(parser)
     parser.add_argument("tests", nargs="+")
     args = common.parse_commandline_args(parser)
     infer_dependent_args(args)
@@ -274,16 +322,24 @@ def replace_opt_binary(commands, opt_binary, filename):
     return result
 
 
-def get_function_body(builder, clang_args, prefixes, raw_tool_output):
+def get_function_body(builder, args, clang_args, prefixes, raw_tool_output):
     # TODO Clean up duplication of asm/common build_function_body_dictionary
-    if "-emit-llvm" in clang_args:
+    # A body prefix legitimately sees new names: C and C++ mangle differently.
+    body_prefixes = cir.split_list(args.body_prefixes)
+    label_prefixes = [p for p in prefixes if p not in body_prefixes]
+    if cir.emits_cir(clang_args):
+        builder.process_run_line(
+            cir.CIR_FUNCTION_RE, cir.scrub_cir_body, raw_tool_output, prefixes
+        )
+        builder.processed_prefixes(label_prefixes)
+    elif "-emit-llvm" in clang_args:
         builder.process_run_line(
             common.OPT_FUNCTION_RE, common.scrub_body, raw_tool_output, prefixes
         )
-        builder.processed_prefixes(prefixes)
+        builder.processed_prefixes(label_prefixes)
     else:
         print(
-            "The clang command line should include -emit-llvm as asm tests "
+            "The clang command line should include -emit-llvm or -emit-cir as asm tests "
             "are discouraged in Clang testsuite.",
             file=sys.stderr,
         )
@@ -297,6 +353,10 @@ def update_test(ti: common.TestInfo):
 
     substitutions = common.getSubstitutions(ti.path, ti.tmpdir)
 
+    # Besides the built-in %clang substitutions, RUN lines may use substitutions defined
+    # in the test's lit.local.cfg (e.g. %clang_cc1_cg_arm64_sve).
+    subst = dict(SUBST)
+    subst.update(get_local_substitutions(ti.path))
     for l in ti.run_lines:
         run = common.parse_run_line(l)
         if run is None:
@@ -306,13 +366,20 @@ def update_test(ti: common.TestInfo):
         # Execute non-clang runline.
         clang_cmd = commands[0]
         clang_exe = clang_cmd.args[0]
-        if not isinstance(clang_exe, str) or clang_exe not in SUBST:
+        if not isinstance(clang_exe, str) or clang_exe not in subst:
+            if isinstance(clang_exe, str) and clang_exe.startswith("%clang"):
+                common.error(
+                    "unknown substitution {}: it is not defined by a lit.local.cfg "
+                    "of this test".format(clang_exe),
+                    test_file=ti.path,
+                )
+                sys.exit(1)
             run_list.append((None, replace_opt_binary(commands, ti.args.opt, ti.path)))
             continue
 
         # This is a clang runline, apply %clang substitution rule and append
         # args.clang_args
-        clang_args = SUBST[clang_exe] + clang_cmd.args[1:] + ti.args.clang_args
+        clang_args = subst[clang_exe] + clang_cmd.args[1:] + ti.args.clang_args
         clang_cmd = common.Command([ti.args.clang] + clang_args, clang_cmd.redirects)
         pipeline = [clang_cmd] + replace_opt_binary(commands[1:], ti.args.opt, ti.path)
         if run.filecheck is None:
@@ -324,15 +391,33 @@ def update_test(ti: common.TestInfo):
 
     # Execute clang, generate LLVM IR, and extract functions.
 
+    run_list, body_prefixes = cir.select_run_lines(ti.args, ti.path, run_list)
     # Store only filechecked runlines.
     filecheck_run_list = [i for i in run_list if i[0]]
+    # LLVM IR and CIR need different generalizers, so each gets its own builder.
+    ir_run_list = [i for i in filecheck_run_list if not cir.emits_cir(i[1][0].args)]
+    cir_run_list = [i for i in filecheck_run_list if cir.emits_cir(i[1][0].args)]
+    cir.validate_output_formats(ir_run_list, cir_run_list, body_prefixes)
+    if cir_run_list and ti.args.include_generated_funcs:
+        common.error("--include-generated-funcs doesn't support -emit-cir")
+        sys.exit(1)
+    cir.check_clang_has_cir(ti.args.clang, run_list, ti.path)
+
     ginfo = common.make_ir_generalizer(ti.args.version, ti.args.check_globals == "none")
     builder = common.FunctionTestBuilder(
-        run_list=filecheck_run_list,
+        run_list=ir_run_list,
         flags=ti.args,
         scrubber_args=[],
         path=ti.path,
         ginfo=ginfo,
+    )
+    cir_ginfo = cir.make_cir_generalizer(ti.args.version)
+    cir_builder = common.FunctionTestBuilder(
+        run_list=cir_run_list,
+        flags=ti.args,
+        scrubber_args=[],
+        path=ti.path,
+        ginfo=cir_ginfo,
     )
 
     global_tbaa_records_for_prefixes = {}
@@ -357,11 +442,19 @@ def update_test(ti: common.TestInfo):
 
         # Invoke external tool and extract function bodies.
         raw_tool_output = common.run_pipeline(commands, verbose=ti.args.verbose)
-        get_function_body(builder, clang_args, prefixes, raw_tool_output)
+        is_cir = cir.emits_cir(clang_args)
+        get_function_body(
+            cir_builder if is_cir else builder,
+            ti.args,
+            clang_args,
+            prefixes,
+            raw_tool_output,
+        )
 
         # Extract TBAA metadata for later usage in check lines.
-        tbaa_map = common.get_tbaa_records(ti.args.version, raw_tool_output)
-        global_tbaa_records_for_prefixes[tuple(prefixes)] = tbaa_map
+        if not is_cir:
+            tbaa_map = common.get_tbaa_records(ti.args.version, raw_tool_output)
+            global_tbaa_records_for_prefixes[tuple(prefixes)] = tbaa_map
 
         # Invoke clang -Xclang -ast-dump=json to get mapping from start lines to
         # mangled names. Forward all clang args for now.
@@ -371,6 +464,15 @@ def update_test(ti: common.TestInfo):
             line2func_list[k].extend(v)
 
     func_dict = builder.finish_and_get_func_dict()
+    cir_func_dict = cir_builder.finish_and_get_func_dict()
+
+    def split_formats(commands):
+        if cir.emits_cir(commands[0].args):
+            return cir_func_dict, cir_ginfo
+        return func_dict, ginfo
+
+    # Global checks only exist for LLVM IR. Keeps non-FileChecked RUN lines.
+    global_run_list = [i for i in run_list if not cir.emits_cir(i[1][0].args)]
     global_vars_seen_dict = {}
     prefix_set = set([prefix for p in filecheck_run_list for prefix in p[0]])
     output_lines = []
@@ -417,7 +519,7 @@ def update_test(ti: common.TestInfo):
                 common.add_global_checks(
                     builder.global_var_dict(),
                     "//",
-                    run_list,
+                    global_run_list,
                     output_lines,
                     ginfo,
                     global_vars_seen_dict,
@@ -465,6 +567,9 @@ def update_test(ti: common.TestInfo):
                     if args.functions is None or any(
                         re.search(regex, spell) for regex in args.functions
                     ):
+                        if body_prefixes:
+                            added.add(mangled)
+                            continue
                         last_line = output_lines[-1].strip()
                         while last_line == "//":
                             # Remove the comment line since we will generate a new  comment
@@ -479,7 +584,7 @@ def update_test(ti: common.TestInfo):
                                 common.add_global_checks(
                                     builder.global_var_dict(),
                                     "//",
-                                    run_list,
+                                    global_run_list,
                                     output_lines,
                                     ginfo,
                                     global_vars_seen_dict,
@@ -493,23 +598,42 @@ def update_test(ti: common.TestInfo):
                         if added:
                             output_lines.append("//")
                         added.add(mangled)
-                        generated_prefixes.extend(
-                            common.add_ir_checks(
-                                output_lines,
-                                "//",
-                                filecheck_run_list,
-                                func_dict,
-                                mangled,
-                                False,
-                                args.function_signature,
-                                ginfo,
-                                global_vars_seen_dict,
-                                global_tbaa_records_for_prefixes,
-                                is_filtered=builder.is_filtered(),
+                        for group_runs, group_dict, group_ginfo in (
+                            (ir_run_list, func_dict, ginfo),
+                            (cir_run_list, cir_func_dict, cir_ginfo),
+                        ):
+                            generated_prefixes.extend(
+                                common.add_ir_checks(
+                                    output_lines,
+                                    "//",
+                                    group_runs,
+                                    group_dict,
+                                    mangled,
+                                    False,
+                                    args.function_signature,
+                                    group_ginfo,
+                                    global_vars_seen_dict,
+                                    global_tbaa_records_for_prefixes,
+                                    is_filtered=builder.is_filtered(),
+                                )
                             )
-                        )
                         if line.rstrip("\n") == "//":
                             include_line = False
+                if body_prefixes and added:
+                    while output_lines[-1].strip() == "//":
+                        output_lines.pop()
+                    generated_prefixes.extend(
+                        cir.add_split_checks(
+                            output_lines,
+                            filecheck_run_list,
+                            added,
+                            body_prefixes,
+                            split_formats,
+                            global_vars_seen_dict,
+                        )
+                    )
+                    if line.rstrip("\n") == "//":
+                        include_line = False
 
             if include_line:
                 output_lines.append(line.rstrip("\n"))
@@ -519,7 +643,7 @@ def update_test(ti: common.TestInfo):
             common.add_global_checks(
                 builder.global_var_dict(),
                 "//",
-                run_list,
+                global_run_list,
                 output_lines,
                 ginfo,
                 global_vars_seen_dict,

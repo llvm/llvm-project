@@ -16,7 +16,6 @@
 
 #include "GCNSubtarget.h"
 #include "llvm/CodeGen/CodeGenTargetMachineImpl.h"
-#include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/MC/MCStreamer.h"
 #include "llvm/Target/LastSubtargetCache.h"
 #include <optional>
@@ -25,7 +24,7 @@
 namespace llvm {
 
 //===----------------------------------------------------------------------===//
-// AMDGPU Target Machine (R600+)
+// AMDGPU Target Machine
 //===----------------------------------------------------------------------===//
 
 namespace AMDGPU {
@@ -38,7 +37,6 @@ protected:
   std::unique_ptr<TargetLoweringObjectFile> TLOF;
 
 public:
-  static bool EnableFunctionCalls;
   static bool EnableObjectLinking;
   static bool EnableLowerModuleLDS;
 
@@ -147,39 +145,6 @@ public:
   createMachineScheduler(MachineSchedContext *C) const override;
   ScheduleDAGInstrs *
   createPostMachineScheduler(MachineSchedContext *C) const override;
-};
-
-//===----------------------------------------------------------------------===//
-// AMDGPU Pass Setup - For Legacy Pass Manager.
-//===----------------------------------------------------------------------===//
-
-class AMDGPUPassConfig : public TargetPassConfig {
-protected:
-  const AMDGPUOptions &CLOpts;
-
-public:
-  AMDGPUPassConfig(TargetMachine &TM, PassManagerBase &PM);
-
-  AMDGPUTargetMachine &getAMDGPUTargetMachine() const {
-    return getTM<AMDGPUTargetMachine>();
-  }
-  void addEarlyCSEOrGVNPass();
-  void addStraightLineScalarOptimizationPasses();
-  void addIRPasses() override;
-  void addCodeGenPrepare() override;
-  bool addPreISel() override;
-  bool addInstSelector() override;
-  bool addGCPasses() override;
-
-  std::unique_ptr<CSEConfigBase> getCSEConfig() const override;
-
-  /// Check if a pass is enabled given \p Opt option. The option always
-  /// overrides defaults if explicitly used. Otherwise the pass is enabled at an
-  /// optimization \p Level minimum.
-  bool isPassEnabled(BoolOrDefault Opt,
-                     CodeGenOptLevel Level = CodeGenOptLevel::Default) const {
-    return valueOr(Opt, TM->getOptLevel() >= Level);
-  }
 };
 
 } // end namespace llvm

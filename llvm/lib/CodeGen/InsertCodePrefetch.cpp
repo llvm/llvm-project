@@ -30,12 +30,14 @@
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/Passes.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCSymbolELF.h"
 #include "llvm/Object/ELFTypes.h"
+#include "llvm/Support/ErrorHandling.h"
 
 using namespace llvm;
 #define DEBUG_TYPE "insert-code-prefetch"
@@ -53,16 +55,17 @@ SmallString<128> llvm::getPrefetchTargetSymbolName(StringRef FunctionName,
 }
 
 namespace {
-class InsertCodePrefetch : public MachineFunctionPass {
+class InsertCodePrefetchLegacy : public MachineFunctionPass {
 public:
   static char ID;
 
-  InsertCodePrefetch() : MachineFunctionPass(ID) {}
+  InsertCodePrefetchLegacy() : MachineFunctionPass(ID) {}
 
   StringRef getPassName() const override {
     return "Code Prefetch Inserter Pass";
   }
 
+protected:
   void getAnalysisUsage(AnalysisUsage &AU) const override;
 
   // Sets prefetch targets based on the bb section profile.
@@ -75,12 +78,12 @@ public:
 //            Implementation
 //===----------------------------------------------------------------------===//
 
-char InsertCodePrefetch::ID = 0;
-INITIALIZE_PASS_BEGIN(InsertCodePrefetch, DEBUG_TYPE, "Code prefetch insertion",
-                      true, false)
+char InsertCodePrefetchLegacy::ID = 0;
+INITIALIZE_PASS_BEGIN(InsertCodePrefetchLegacy, DEBUG_TYPE,
+                      "Code prefetch insertion", true, false)
 INITIALIZE_PASS_DEPENDENCY(BasicBlockSectionsProfileReaderWrapperPass)
-INITIALIZE_PASS_END(InsertCodePrefetch, DEBUG_TYPE, "Code prefetch insertion",
-                    true, false)
+INITIALIZE_PASS_END(InsertCodePrefetchLegacy, DEBUG_TYPE,
+                    "Code prefetch insertion", true, false)
 
 static bool setPrefetchTargets(MachineFunction &MF,
                                const SmallVector<CallsiteID> &PrefetchTargets) {
@@ -179,14 +182,15 @@ insertPrefetchHints(MachineFunction &MF,
   return PrefetchInserted;
 }
 
-bool InsertCodePrefetch::runOnMachineFunction(MachineFunction &MF) {
+static bool runInsertCodePrefetch(
+    MachineFunction &MF,
+    function_ref<const BasicBlockSectionsProfileReader &()> GetProfileReader) {
   assert(MF.getTarget().getBBSectionsType() == BasicBlockSection::List &&
          "BB Sections list not enabled!");
   if (hasInstrProfHashMismatch(MF))
     return false;
 
-  auto &ProfileReader =
-      getAnalysis<BasicBlockSectionsProfileReaderWrapperPass>();
+  const BasicBlockSectionsProfileReader &ProfileReader = GetProfileReader();
   bool R = setPrefetchTargets(
       MF, ProfileReader.getPrefetchTargetsForFunction(MF.getName()));
   bool S = insertPrefetchHints(
@@ -194,12 +198,41 @@ bool InsertCodePrefetch::runOnMachineFunction(MachineFunction &MF) {
   return R || S;
 }
 
-void InsertCodePrefetch::getAnalysisUsage(AnalysisUsage &AU) const {
-  AU.setPreservesAll();
+bool InsertCodePrefetchLegacy::runOnMachineFunction(MachineFunction &MF) {
+  auto GetProfileReader = [this]() -> const BasicBlockSectionsProfileReader & {
+    return getAnalysis<BasicBlockSectionsProfileReaderWrapperPass>().getBBSPR();
+  };
+  return runInsertCodePrefetch(MF, GetProfileReader);
+}
+
+void InsertCodePrefetchLegacy::getAnalysisUsage(AnalysisUsage &AU) const {
+  AU.setPreservesCFG();
   AU.addRequired<BasicBlockSectionsProfileReaderWrapperPass>();
   MachineFunctionPass::getAnalysisUsage(AU);
 }
 
-MachineFunctionPass *llvm::createInsertCodePrefetchPass() {
-  return new InsertCodePrefetch();
+MachineFunctionPass *llvm::createInsertCodePrefetchLegacyPass() {
+  return new InsertCodePrefetchLegacy();
+}
+
+PreservedAnalyses
+InsertCodePrefetchPass::run(MachineFunction &MF,
+                            MachineFunctionAnalysisManager &MFAM) {
+  auto GetProfileReader = [&MF,
+                           &MFAM]() -> const BasicBlockSectionsProfileReader & {
+    ModuleAnalysisManagerMachineFunctionProxy::Result &MAMProxy =
+        MFAM.getResult<ModuleAnalysisManagerMachineFunctionProxy>(MF);
+    const BasicBlockSectionsProfileReader *BBSPR =
+        MAMProxy.getCachedResult<BasicBlockSectionsProfileReaderAnalysis>(
+            *MF.getFunction().getParent());
+    if (!BBSPR)
+      reportFatalUsageError(
+          "BasicBlockSectionsProfileReaderAnalysis must be available");
+    return *BBSPR;
+  };
+  if (!runInsertCodePrefetch(MF, GetProfileReader))
+    return PreservedAnalyses::all();
+  PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
 }

@@ -301,6 +301,7 @@ def successor;
 class OpBuilder<dag p, code b = ""> {
   dag dagParams = p;
   code body = b;
+  assert !eq(!getdagop(dagParams), ins), "expected 'ins' in builders";
 }
 
 // OpBuilder like the above, but the emitted 'build' method is marked as
@@ -372,12 +373,17 @@ class Op<Dialect dialect, string mnemonic, list<Trait> props = []> {
 
   // The list of results of the op. Default to 0 results.
   dag results = (outs);
+  assert !eq(!getdagop(results), outs), "'results' must have 'outs' directive";
 
   // The list of regions of the op. Default to 0 regions.
   dag regions = (region);
+  assert !eq(!getdagop(regions), region),
+         "'regions' must have 'region' directive";
 
   // The list of successors of the op. Default to 0 successors.
   dag successors = (successor);
+  assert !eq(!getdagop(successors), successor),
+         "'successors' must have 'successor' directive";
 
   // Attribute getters can be added to the op by adding an Attr member
   // with the name and type of the attribute. E.g., adding int attribute

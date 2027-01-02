@@ -20,6 +20,8 @@
 #include "src/__support/CPP/limits.h"      // cpp::numeric_limits
 #include "src/__support/CPP/type_traits.h" // cpp::is_same_v
 #include "src/__support/bytes.h"
+#include "src/__support/macros/attributes.h"
+#include "src/__support/macros/properties/cpu_features.h"
 
 #if LIBC_HAS_VECTOR_TYPE
 #include "src/string/memory_utils/generic/inline_strlen.h"
@@ -33,7 +35,7 @@
 
 // Set sensible defaults
 #ifndef LIBC_COPT_STRING_LENGTH_IMPL
-#define LIBC_COPT_STRING_LENGTH_IMPL element
+#define LIBC_COPT_STRING_LENGTH_IMPL automatic
 #endif
 #ifndef LIBC_COPT_FIND_FIRST_CHARACTER_IMPL
 #define LIBC_COPT_FIND_FIRST_CHARACTER_IMPL element
@@ -85,7 +87,7 @@ namespace word {
 // be aligned to a word boundary, so it's the size we use for reading the
 // string a block at a time.
 
-LIBC_INLINE size_t string_length(const char *src) {
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS size_t string_length(const char *src) {
   using Word = unsigned int;
   const char *char_ptr = src;
   // Step 1: read 1 byte at a time to align to block size
@@ -95,10 +97,10 @@ LIBC_INLINE size_t string_length(const char *src) {
       return static_cast<size_t>(char_ptr - src);
   }
   // Step 2: read blocks
-  for (const Word *block_ptr = reinterpret_cast<const Word *>(char_ptr);
-       !has_zeroes<Word>(*block_ptr); ++block_ptr) {
-    char_ptr = reinterpret_cast<const char *>(block_ptr);
-  }
+  const Word *block_ptr = reinterpret_cast<const Word *>(char_ptr);
+  for (; !has_zeroes<Word>(*block_ptr); ++block_ptr)
+    ;
+  char_ptr = reinterpret_cast<const char *>(block_ptr);
   // Step 3: find the zero in the block
   for (; *char_ptr != '\0'; ++char_ptr) {
     ;
@@ -106,7 +108,7 @@ LIBC_INLINE size_t string_length(const char *src) {
   return static_cast<size_t>(char_ptr - src);
 }
 
-LIBC_NO_SANITIZE_OOB_ACCESS LIBC_INLINE const void *
+LIBC_INLINE_NO_SANITIZE_OOB_ACCESS const void *
 find_first_character(const unsigned char *src, unsigned char ch,
                      size_t max_strlen = cpp::numeric_limits<size_t>::max()) {
   using Word = unsigned int;
@@ -151,6 +153,13 @@ find_first_character(const unsigned char *src, unsigned char ch,
 }
 
 } // namespace word
+
+// The implementation for the CPU features of the target.
+#if LIBC_HAS_VECTOR_TYPE && defined(LIBC_TARGET_CPU_HAS_MVE)
+namespace automatic = clang_vector;
+#else
+namespace automatic = element;
+#endif
 
 // Dispatch mechanism for implementations of performance-sensitive
 // functions. Always measure, but generally from lower- to higher-performance

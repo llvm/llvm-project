@@ -257,6 +257,11 @@ void createDefaultFIRPreCFGOptimizerPassPipeline(
   // FIR Inliner Callback
   pc.invokeFIRInlinerCallback(pm, pc.OptLevel);
 
+  // Use the extents instead of the box strides for addressing
+  // the elements of contiguous arrays.
+  if (pc.OptLevel != llvm::OptimizationLevel::O0)
+    pm.addPass(fir::createSimplifyContiguousArrayCoor());
+
   pm.addPass(fir::createSimplifyRegionLite());
   pm.addPass(mlir::createCSEPass());
 
@@ -452,6 +457,8 @@ void createOpenMPFIRPassPipeline(mlir::PassManager &pm,
   pm.addPass(flangomp::createMapInfoFinalizationPass());
 
   pm.addPass(flangomp::createGenericLoopConversionPass());
+  if (opts.isTargetDevice)
+    pm.addPass(flangomp::createIndirectCallLookupPass());
 }
 
 void createDebugPasses(mlir::PassManager &pm,

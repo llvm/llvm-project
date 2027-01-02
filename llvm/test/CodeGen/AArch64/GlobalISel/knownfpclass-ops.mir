@@ -921,6 +921,25 @@ body:             |
     %copy:_(f32) = COPY %fldexp
 ...
 ---
+# The source is a normal number, but the result can still be infinity.
+name:            FLDExp_NormalSrc
+body:             |
+  bb.0:
+  ; CHECK-LABEL: name: @FLDExp_NormalSrc
+  ; CHECK-NEXT: %ptr:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %val:_ FPClasses:(pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %exp:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %c200:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %unknown_exp:_ FPClasses:(pinf pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %large_exp:_ FPClasses:(pinf pnorm) SignBitKnown:0
+    %ptr:_(p0) = G_IMPLICIT_DEF
+    %val:_(f32) = G_FCONSTANT float 1.0
+    %exp:_(i32) = G_LOAD %ptr(p0) :: (load (i32))
+    %c200:_(i32) = G_CONSTANT i32 200
+    %unknown_exp:_(f32) = G_FLDEXP %val, %exp
+    %large_exp:_(f32) = G_FLDEXP %val, %c200
+...
+---
 # G_STRICT_FLDEXP cannot rule out subnormals, since the rounding mode decides
 # whether an underflowing result becomes a subnormal or a zero.
 name:            FstrictLDExp_LargeNegExp
@@ -934,6 +953,24 @@ body:             |
     %val:_(f32) = G_FCONSTANT float 1.0
     %exp:_(s32) = G_CONSTANT i32 -32768
     %fldexp:_(f32) = G_STRICT_FLDEXP %val, %exp
+    %copy:_(f32) = COPY %fldexp
+...
+---
+name:            FLDExp_NSZ_NnanNinfFabs
+body:             |
+  bb.0:
+  ; CHECK-LABEL: name: @FLDExp_NSZ_NnanNinfFabs
+  ; CHECK-NEXT: %ptr:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %val:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %exp:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %fabs:_ FPClasses:(pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %fldexp:_ FPClasses:(pinf zero psub pnorm) SignBitKnown:?
+  ; CHECK-NEXT: %copy:_ FPClasses:(pinf zero psub pnorm) SignBitKnown:?
+    %ptr:_(p0) = G_IMPLICIT_DEF
+    %val:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %exp:_(s32) = G_LOAD %ptr(p0) :: (load (s32))
+    %fabs:_(f32) = nnan ninf G_FABS %val
+    %fldexp:_(f32) = nsz G_FLDEXP %fabs, %exp
     %copy:_(f32) = COPY %fldexp
 ...
 ---
@@ -1212,6 +1249,24 @@ body:             |
     %copy:_(f32) = COPY %frem
 ...
 ---
+name:            FRemNSZ
+body:             |
+  bb.0:
+  ; CHECK-LABEL: name: @FRemNSZ
+  ; CHECK-NEXT: %ptr:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %lhs:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %rhs:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %abs:_ FPClasses:(nan pinf pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %frem:_ FPClasses:(nan zero psub pnorm) SignBitKnown:?
+  ; CHECK-NEXT: %copy:_ FPClasses:(nan zero psub pnorm) SignBitKnown:?
+    %ptr:_(p0) = G_IMPLICIT_DEF
+    %lhs:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %rhs:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %abs:_(f32) = G_FABS %lhs
+    %frem:_(f32) = nsz G_FREM %abs, %rhs
+    %copy:_(f32) = COPY %frem
+...
+---
 name:            FRemSelf
 body:             |
   bb.0:
@@ -1286,6 +1341,22 @@ body:             |
     %copy:_(f32) = COPY %frem
 ...
 ---
+name:            FCanonicalizeFabsNSZ
+body:             |
+  bb.0:
+  ; CHECK-LABEL: name: @FCanonicalizeFabsNSZ
+  ; CHECK-NEXT: %ptr:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %val:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %fabs:_ FPClasses:(pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %canon:_ FPClasses:(zero psub pnorm) SignBitKnown:?
+  ; CHECK-NEXT: %copy:_ FPClasses:(zero psub pnorm) SignBitKnown:?
+    %ptr:_(p0) = G_IMPLICIT_DEF
+    %val:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %fabs:_(f32) = nnan ninf G_FABS %val
+    %canon:_(f32) = nsz G_FCANONICALIZE %fabs
+    %copy:_(f32) = COPY %canon
+...
+---
 name:            ShuffleVec
 body:             |
   bb.0:
@@ -1344,6 +1415,35 @@ body:             |
     %fabs2:_(<2 x f32>) = nnan ninf G_FABS %vec2
     %cat:_(<4 x f32>) = G_CONCAT_VECTORS %fabs1, %fabs2
     %copy:_(<4 x f32>) = COPY %cat
+...
+---
+# Elements 0 and 1 of the concatenation come from %vec1, 2 and 3 from %vec2.
+name:            ConcatVec_DemandedElts
+body:             |
+  bb.0:
+  ; CHECK-LABEL: name: @ConcatVec_DemandedElts
+  ; CHECK-NEXT: %neg:_ FPClasses:(nnorm) SignBitKnown:1
+  ; CHECK-NEXT: %pos:_ FPClasses:(pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %vec1:_ FPClasses:(nnorm) SignBitKnown:1
+  ; CHECK-NEXT: %vec2:_ FPClasses:(pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %cat:_ FPClasses:(norm) SignBitKnown:?
+  ; CHECK-NEXT: %c0:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %c1:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %c2:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %elt1:_ FPClasses:(nnorm) SignBitKnown:1
+  ; CHECK-NEXT: %elt2:_ FPClasses:(pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %ins0:_ FPClasses:(norm) SignBitKnown:?
+    %neg:_(f32) = G_FCONSTANT float -1.0
+    %pos:_(f32) = G_FCONSTANT float 1.0
+    %vec1:_(<2 x f32>) = G_BUILD_VECTOR %neg, %neg
+    %vec2:_(<2 x f32>) = G_BUILD_VECTOR %pos, %pos
+    %cat:_(<4 x f32>) = G_CONCAT_VECTORS %vec1, %vec2
+    %c0:_(i64) = G_CONSTANT i64 0
+    %c1:_(i64) = G_CONSTANT i64 1
+    %c2:_(i64) = G_CONSTANT i64 2
+    %elt1:_(f32) = G_EXTRACT_VECTOR_ELT %cat, %c1
+    %elt2:_(f32) = G_EXTRACT_VECTOR_ELT %cat, %c2
+    %ins0:_(<4 x f32>) = G_INSERT_VECTOR_ELT %cat, %pos, %c0
 ...
 ---
 name:            VecExtractElem
@@ -1649,6 +1749,26 @@ body:             |
     %copy:_(f32) = COPY %fatan2
 ...
 ---
+name:            FAtan2NNaNNSZ
+body:             |
+  bb.0:
+  ; CHECK-LABEL: name: @FAtan2NNaNNSZ
+  ; CHECK-NEXT: %ptr:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %y:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %x:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %fabs_y:_ FPClasses:(pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %fabs_x:_ FPClasses:(pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %fatan2:_ FPClasses:(zero sub norm) SignBitKnown:?
+  ; CHECK-NEXT: %copy:_ FPClasses:(zero sub norm) SignBitKnown:?
+    %ptr:_(p0) = G_IMPLICIT_DEF
+    %y:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %x:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %fabs_y:_(f32) = nnan ninf G_FABS %y
+    %fabs_x:_(f32) = nnan ninf G_FABS %x
+    %fatan2:_(f32) = nsz G_FATAN2 %fabs_y, %fabs_x
+    %copy:_(f32) = COPY %fatan2
+...
+---
 name:            FMulAbsULEOne
 body:             |
   bb.0:
@@ -1669,6 +1789,38 @@ body:             |
     %finite:_(f32) = nnan ninf G_FABS %val
     %fmul:_(f32) = G_FMUL %finite, %fract
     %copy:_(f32) = COPY %fmul
+...
+---
+name:            IntrinsicTruncNSZ
+body:             |
+  bb.0:
+  ; CHECK-LABEL: name: @IntrinsicTruncNSZ
+  ; CHECK-NEXT: %ptr:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %val:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %abs:_ FPClasses:(nan pinf pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %trunc:_ FPClasses:(nan pinf zero pnorm) SignBitKnown:?
+  ; CHECK-NEXT: %copy:_ FPClasses:(nan pinf zero pnorm) SignBitKnown:?
+    %ptr:_(p0) = G_IMPLICIT_DEF
+    %val:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %abs:_(f32) = G_FABS %val
+    %trunc:_(f32) = nsz G_INTRINSIC_TRUNC %abs
+    %copy:_(f32) = COPY %trunc
+...
+---
+name:            FRintNSZ
+body:             |
+  bb.0:
+  ; CHECK-LABEL: name: @FRintNSZ
+  ; CHECK-NEXT: %ptr:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %val:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %abs:_ FPClasses:(nan pinf pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %rint:_ FPClasses:(nan pinf zero pnorm) SignBitKnown:?
+  ; CHECK-NEXT: %copy:_ FPClasses:(nan pinf zero pnorm) SignBitKnown:?
+    %ptr:_(p0) = G_IMPLICIT_DEF
+    %val:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %abs:_(f32) = G_FABS %val
+    %rint:_(f32) = nsz G_FRINT %abs
+    %copy:_(f32) = COPY %rint
 ...
 ---
 name:            FMASelfSquare
@@ -1739,6 +1891,52 @@ body:             |
     %z:_(f32) = G_FNEG %abs2
     %fmad:_(f32) = G_FMAD %x, %y, %z
     %copy:_(f32) = COPY %fmad
+...
+---
+name:            MinMaxNSZ
+body:             |
+  bb.0:
+  ; CHECK-LABEL: name: @MinMaxNSZ
+  ; CHECK-NEXT: %ptr:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %load0:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %load1:_ FPClasses:(all) SignBitKnown:?
+  ; CHECK-NEXT: %x:_ FPClasses:(nan pinf pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %x_nnan:_ FPClasses:(pinf pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %abs1:_ FPClasses:(nan pinf pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %y:_ FPClasses:(nan ninf nzero nsub nnorm) SignBitKnown:1
+  ; CHECK-NEXT: %y_nnan:_ FPClasses:(ninf nzero nsub nnorm) SignBitKnown:1
+  ; CHECK-NEXT: %minnum:_ FPClasses:(nan ninf zero nsub nnorm) SignBitKnown:?
+  ; CHECK-NEXT: %minnum_nsz:_ FPClasses:(nan ninf zero nsub nnorm) SignBitKnown:?
+  ; CHECK-NEXT: %maxnum:_ FPClasses:(nan pinf zero psub pnorm) SignBitKnown:?
+  ; CHECK-NEXT: %maxnum_nsz:_ FPClasses:(nan pinf zero psub pnorm) SignBitKnown:?
+  ; CHECK-NEXT: %minimum:_ FPClasses:(nan ninf nzero nsub nnorm) SignBitKnown:?
+  ; CHECK-NEXT: %minimum_nsz:_ FPClasses:(nan ninf zero nsub nnorm) SignBitKnown:?
+  ; CHECK-NEXT: %maximum:_ FPClasses:(nan pinf pzero psub pnorm) SignBitKnown:?
+  ; CHECK-NEXT: %maximum_nsz:_ FPClasses:(nan pinf zero psub pnorm) SignBitKnown:?
+  ; CHECK-NEXT: %minimumnum:_ FPClasses:(ninf nzero nsub nnorm) SignBitKnown:1
+  ; CHECK-NEXT: %minimumnum_nsz:_ FPClasses:(ninf zero nsub nnorm) SignBitKnown:?
+  ; CHECK-NEXT: %maximumnum:_ FPClasses:(pinf pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %maximumnum_nsz:_ FPClasses:(pinf zero psub pnorm) SignBitKnown:?
+    %ptr:_(p0) = G_IMPLICIT_DEF
+    %load0:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %load1:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
+    %x:_(f32) = G_FABS %load0
+    %x_nnan:_(f32) = nnan G_FABS %load0
+    %abs1:_(f32) = G_FABS %load1
+    %y:_(f32) = G_FNEG %abs1
+    %y_nnan:_(f32) = nnan G_FNEG %abs1
+    %minnum:_(f32) = G_FMINNUM %x, %y_nnan
+    %minnum_nsz:_(f32) = nsz G_FMINNUM %x, %y_nnan
+    %maxnum:_(f32) = G_FMAXNUM %x_nnan, %y
+    %maxnum_nsz:_(f32) = nsz G_FMAXNUM %x_nnan, %y
+    %minimum:_(f32) = G_FMINIMUM %x, %y_nnan
+    %minimum_nsz:_(f32) = nsz G_FMINIMUM %x, %y_nnan
+    %maximum:_(f32) = G_FMAXIMUM %x_nnan, %y
+    %maximum_nsz:_(f32) = nsz G_FMAXIMUM %x_nnan, %y
+    %minimumnum:_(f32) = G_FMINIMUMNUM %x, %y_nnan
+    %minimumnum_nsz:_(f32) = nsz G_FMINIMUMNUM %x, %y_nnan
+    %maximumnum:_(f32) = G_FMAXIMUMNUM %x_nnan, %y
+    %maximumnum_nsz:_(f32) = nsz G_FMAXIMUMNUM %x_nnan, %y
 ...
 ---
 name:            VecReduceFMax

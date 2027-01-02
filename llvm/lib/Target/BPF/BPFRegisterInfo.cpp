@@ -53,7 +53,7 @@ BitVector BPFRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
 
 static void WarnSize(int Offset, MachineFunction &MF, DebugLoc& DL,
                      MachineBasicBlock& MBB) {
-  if (Offset <= -MF.getSubtarget<BPFSubtarget>().getCLOpts().stack_size) {
+  if (Offset < -MF.getSubtarget<BPFSubtarget>().getCLOpts().stack_size) {
     if (!DL)
       /* try harder to get some debug loc */
       for (auto &I : MBB)

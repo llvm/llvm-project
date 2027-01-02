@@ -22,10 +22,10 @@
 #include "llvm/Support/SMLoc.h"
 #include "llvm/Support/UniqueBBID.h"
 #include <map>
-#include <utility>
 
 namespace llvm {
 
+class Function;
 class MachineBasicBlock;
 class MachineFunction;
 class MDNode;
@@ -248,6 +248,10 @@ LLVM_ABI bool parsePrefetchTarget(PerFunctionMIParsingState &PFS,
                                   SMDiagnostic &Error);
 LLVM_ABI bool parseMDNode(PerFunctionMIParsingState &PFS, MDNode *&Node,
                           StringRef Src, SMDiagnostic &Error);
+
+LLVM_ABI bool parseFunctionReference(PerFunctionMIParsingState &PFS,
+                                     Function *&F, StringRef Src,
+                                     SMDiagnostic &Error);
 
 } // end namespace llvm
 

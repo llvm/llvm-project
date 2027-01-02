@@ -52,7 +52,8 @@ struct UpliftFma final : OpRewritePattern<arith::AddFOp> {
     Value a = ab.getLhs();
     Value b = ab.getRhs();
     arith::FastMathFlags fmf = op.getFastmath() & ab.getFastmath();
-    rewriter.replaceOpWithNewOp<math::FmaOp>(op, a, b, c, fmf);
+    rewriter.replaceOpWithNewOp<math::FmaOp>(op, a, b, c, fmf,
+                                             op.getRoundingmodeAttr());
     return success();
   }
 };

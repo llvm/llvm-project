@@ -191,7 +191,7 @@ mfmaOpToIntrinsic(MFMAOp mfma, const ROCDL::TargetInfo &target) {
 /// OperationName of the intrinsic and the type codes that need to be passed to
 /// that intrinsic. Note that this is also used to implement some un-scaled
 /// MFMAs, since the compiler represents the ordinary instruction as a "scaled"
-/// MFMA with a scale of 0.
+/// MFMA with E8M0 scale 127 (1.0).
 using ScaledMFMAIntrinsic =
     std::tuple<StringRef, ROCDL::MatrixFormat, ROCDL::MatrixFormat>;
 
@@ -404,9 +404,9 @@ struct MFMAOpLowering : public ConvertOpToLLVMPattern<MFMAOp> {
                                rewriter, loc, adaptor.getSourceB(), allowBf16),
                            adaptor.getDestC()});
     if (isScaled) {
-      Value zero = createI32Constant(rewriter, loc, 0);
+      Value unitScale = createI32Constant(rewriter, loc, 127);
       auto [_scaledName, aTypeCode, bTypeCode] = *maybeScaledIntrinsic;
-      loweredOp.addOperands({/*scale A=*/zero, /*scale B=*/zero});
+      loweredOp.addOperands({/*scale A=*/unitScale, /*scale B=*/unitScale});
       loweredOp.addAttributes(
           {{"cbsz",
             ROCDL::MatrixFormatAttr::get(rewriter.getContext(), aTypeCode)},

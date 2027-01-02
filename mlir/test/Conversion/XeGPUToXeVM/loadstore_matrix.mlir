@@ -388,3 +388,18 @@ gpu.module @test_kernel [#xevm.target<chip = "pvc">] {
   }
 
 }
+
+// -----
+
+gpu.module @test_kernel_ptl_h [#xevm.target<chip = "ptl-h">] {
+  //CHECK-LABEL: load_store_matrix_ptl_h
+  gpu.func @load_store_matrix_ptl_h(%arg0: memref<4096xi8, 3>) -> vector<4xf32> {
+    %0 = xegpu.create_mem_desc %arg0 : memref<4096xi8, 3> -> !xegpu.mem_desc<32x32xf32>
+    %c0 = arith.constant 0 : index
+    //CHECK: %[[LOADED:.*]] = llvm.load %{{.*}} : !llvm.ptr<3> -> vector<4xf32>
+    %1 = xegpu.load_matrix %0[%c0, %c0] : !xegpu.mem_desc<32x32xf32>, index, index -> vector<4xf32>
+    //CHECK: llvm.store %[[LOADED]], %{{.*}} : vector<4xf32>, !llvm.ptr<3>
+    xegpu.store_matrix %1, %0[%c0, %c0] : vector<4xf32>, !xegpu.mem_desc<32x32xf32>, index, index
+    gpu.return %1 : vector<4xf32>
+  }
+}

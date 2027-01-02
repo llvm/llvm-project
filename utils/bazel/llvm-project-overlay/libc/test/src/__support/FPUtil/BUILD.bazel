@@ -14,8 +14,13 @@ libc_test(
     name = "double_double_test",
     srcs = ["double_double_test.cpp"],
     deps = [
+        "//libc/src/__support:number_pair",
+        "//libc/src/__support:sign",
         "//libc/src/__support/FPUtil:double_double",
+        "//libc/src/__support/FPUtil:dyadic_float",
+        "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/__support/macros:optimization",
+        "//libc/src/__support/macros/properties:cpu_features",
         "//libc/test/UnitTest:fp_test_helpers",
     ],
 )
@@ -41,11 +46,15 @@ libc_test(
         "//libc/hdr:fenv_macros",
         "//libc/hdr:math_macros",
         "//libc/src/__support:sign",
+        "//libc/src/__support:uint128",
         "//libc/src/__support/FPUtil:bfloat16",
         "//libc/src/__support/FPUtil:cast",
         "//libc/src/__support/FPUtil:except_value_utils",
         "//libc/src/__support/FPUtil:fenv_impl",
+        "//libc/src/__support/FPUtil:float128",
+        "//libc/src/__support/FPUtil:float80",
         "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/FPUtil:hypot",
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros/properties:types",
         "//libc/test/UnitTest:fp_test_helpers",
@@ -107,6 +116,7 @@ libc_test(
     copts = ["-frounding-math"],
     overlay_build_only = True,  # Depends on mpfr
     deps = [
+        "//libc/src/__support/FPUtil:float16",
         "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/__support/macros/properties:types",
         "//libc/test/UnitTest:fp_test_helpers",
@@ -129,6 +139,7 @@ libc_test(
         "//libc/src/__support/FPUtil:bfloat16",
         "//libc/src/__support/FPUtil:dyadic_float",
         "//libc/src/__support/FPUtil:fenv_impl",
+        "//libc/src/__support/FPUtil:float16",
         "//libc/src/__support/FPUtil:fp_bits",
         "//libc/src/__support/macros/properties:types",
         "//libc/test/UnitTest:fp_test_helpers",
@@ -154,6 +165,7 @@ libc_test(
     deps = [
         "//libc/src/__support/FPUtil:bfloat16",
         "//libc/src/__support/FPUtil:comparison_operations",
+        "//libc/src/__support/FPUtil:float16",
         "//libc/src/__support/FPUtil:rounding_mode",
         "//libc/src/__support/macros/properties:types",
         "//libc/test/UnitTest:fp_test_helpers",

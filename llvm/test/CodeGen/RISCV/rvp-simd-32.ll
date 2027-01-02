@@ -92,7 +92,6 @@ define <2 x i16> @test_orn_h(<2 x i16> %a, <2 x i16> %b) {
   ret <2 x i16> %res
 }
 
-; FIXME: A bitcast is getting in the way on RV64.
 define <2 x i16> @test_xnor_h(<2 x i16> %a, <2 x i16> %b) {
 ; CHECK-LABEL: test_xnor_h:
 ; CHECK:       # %bb.0:
@@ -101,6 +100,32 @@ define <2 x i16> @test_xnor_h(<2 x i16> %a, <2 x i16> %b) {
   %not = xor <2 x i16> %b, splat (i16 -1)
   %res = xor <2 x i16> %a, %not
   ret <2 x i16> %res
+}
+
+; FIXME: A bitcast is getting in the way on RV64.
+define void @test_xnor_h_load(ptr %ret_ptr, ptr %a_ptr, ptr %b_ptr) {
+; RV32-LABEL: test_xnor_h_load:
+; RV32:       # %bb.0:
+; RV32-NEXT:    lw a1, 0(a1)
+; RV32-NEXT:    lw a2, 0(a2)
+; RV32-NEXT:    xnor a1, a2, a1
+; RV32-NEXT:    sw a1, 0(a0)
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_xnor_h_load:
+; RV64:       # %bb.0:
+; RV64-NEXT:    lw a1, 0(a1)
+; RV64-NEXT:    lw a2, 0(a2)
+; RV64-NEXT:    xor a1, a2, a1
+; RV64-NEXT:    not a1, a1
+; RV64-NEXT:    sw a1, 0(a0)
+; RV64-NEXT:    ret
+  %a = load <2 x i16>, ptr %a_ptr
+  %b = load <2 x i16>, ptr %b_ptr
+  %not = xor <2 x i16> %b, splat (i16 -1)
+  %res = xor <2 x i16> %a, %not
+  store <2 x i16> %res, ptr %ret_ptr
+  ret void
 }
 
 ; Test bitwise operations for v4i8 (use scalar instructions)
@@ -151,7 +176,6 @@ define <4 x i8> @test_orn_b(<4 x i8> %a, <4 x i8> %b) {
   ret <4 x i8> %res
 }
 
-; FIXME: A bitcast is getting in the way on RV64.
 define <4 x i8> @test_xnor_b(<4 x i8> %a, <4 x i8> %b) {
 ; CHECK-LABEL: test_xnor_b:
 ; CHECK:       # %bb.0:
@@ -160,6 +184,32 @@ define <4 x i8> @test_xnor_b(<4 x i8> %a, <4 x i8> %b) {
   %not = xor <4 x i8> %b, splat (i8 -1)
   %res = xor <4 x i8> %a, %not
   ret <4 x i8> %res
+}
+
+; FIXME: A bitcast is getting in the way on RV64.
+define void @test_xnor_b_load(ptr %ret_ptr, ptr %a_ptr, ptr %b_ptr) {
+; RV32-LABEL: test_xnor_b_load:
+; RV32:       # %bb.0:
+; RV32-NEXT:    lw a1, 0(a1)
+; RV32-NEXT:    lw a2, 0(a2)
+; RV32-NEXT:    xnor a1, a2, a1
+; RV32-NEXT:    sw a1, 0(a0)
+; RV32-NEXT:    ret
+;
+; RV64-LABEL: test_xnor_b_load:
+; RV64:       # %bb.0:
+; RV64-NEXT:    lw a1, 0(a1)
+; RV64-NEXT:    lw a2, 0(a2)
+; RV64-NEXT:    xor a1, a2, a1
+; RV64-NEXT:    not a1, a1
+; RV64-NEXT:    sw a1, 0(a0)
+; RV64-NEXT:    ret
+  %a = load <4 x i8>, ptr %a_ptr
+  %b = load <4 x i8>, ptr %b_ptr
+  %not = xor <4 x i8> %b, splat (i8 -1)
+  %res = xor <4 x i8> %a, %not
+  store <4 x i8> %res, ptr %ret_ptr
+  ret void
 }
 
 define <2 x i16> @test_not_h(<2 x i16> %a) {
@@ -2721,10 +2771,10 @@ define <2 x i16> @test_select_v2i16(i1 %cond, <2 x i16> %a, <2 x i16> %b) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    andi a3, a0, 1
 ; CHECK-NEXT:    mv a0, a1
-; CHECK-NEXT:    bnez a3, .LBB196_2
+; CHECK-NEXT:    bnez a3, .LBB198_2
 ; CHECK-NEXT:  # %bb.1:
 ; CHECK-NEXT:    mv a0, a2
-; CHECK-NEXT:  .LBB196_2:
+; CHECK-NEXT:  .LBB198_2:
 ; CHECK-NEXT:    ret
   %res = select i1 %cond, <2 x i16> %a, <2 x i16> %b
   ret <2 x i16> %res
@@ -2735,10 +2785,10 @@ define <4 x i8> @test_select_v4i8(i1 %cond, <4 x i8> %a, <4 x i8> %b) {
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    andi a3, a0, 1
 ; CHECK-NEXT:    mv a0, a1
-; CHECK-NEXT:    bnez a3, .LBB197_2
+; CHECK-NEXT:    bnez a3, .LBB199_2
 ; CHECK-NEXT:  # %bb.1:
 ; CHECK-NEXT:    mv a0, a2
-; CHECK-NEXT:  .LBB197_2:
+; CHECK-NEXT:  .LBB199_2:
 ; CHECK-NEXT:    ret
   %res = select i1 %cond, <4 x i8> %a, <4 x i8> %b
   ret <4 x i8> %res
@@ -3424,6 +3474,26 @@ define <4 x i8> @sat_abs_v4i8_multiuse(<4 x i8> %x, ptr %p) {
   %abs = call <4 x i8> @llvm.smax.v4i8(<4 x i8> %x, <4 x i8> %neg)
   store <4 x i8> %neg, ptr %p
   ret <4 x i8> %abs
+}
+
+define <4 x i8> @sat_abs_umin_v4i8(<4 x i8> %x) {
+; CHECK-LABEL: sat_abs_umin_v4i8:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    psabs.b a0, a0
+; CHECK-NEXT:    ret
+  %neg = call <4 x i8> @llvm.ssub.sat.v4i8(<4 x i8> zeroinitializer, <4 x i8> %x)
+  %abs = call <4 x i8> @llvm.umin.v4i8(<4 x i8> %x, <4 x i8> %neg)
+  ret <4 x i8> %abs
+}
+
+define <2 x i16> @sat_abs_umin_v2i16(<2 x i16> %x) {
+; CHECK-LABEL: sat_abs_umin_v2i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    psabs.h a0, a0
+; CHECK-NEXT:    ret
+  %neg = call <2 x i16> @llvm.ssub.sat.v2i16(<2 x i16> zeroinitializer, <2 x i16> %x)
+  %abs = call <2 x i16> @llvm.umin.v2i16(<2 x i16> %neg, <2 x i16> %x)
+  ret <2 x i16> %abs
 }
 
 define <4 x i8> @test_psabs_v4i8(<4 x i8> %a) {

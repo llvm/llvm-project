@@ -990,3 +990,27 @@ namespace GH193558 {
     requires (T())
     void A<T*>::f() {}
 } // namespace GH193558
+
+namespace GH43308 {
+template <bool>
+struct S {};
+
+struct X {
+  enum E { A };
+
+  template <E e>
+  inline static constexpr bool q = A == e;
+
+  template <E e>
+  S<q<e>> *foo();
+};
+
+template <X::E e>
+S<X::q<e>> *X::foo() {
+  return 0;
+}
+
+void test() {
+  X().foo<X::A>();
+}
+} // namespace GH43308

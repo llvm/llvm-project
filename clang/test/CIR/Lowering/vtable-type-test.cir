@@ -1,0 +1,36 @@
+// RUN: cir-opt %s -cir-to-llvm -o - | FileCheck %s --check-prefix=MLIR
+// RUN: cir-translate %s -cir-to-llvmir --disable-cc-lowering -o - | FileCheck %s --check-prefix=LLVM
+
+!s32i = !cir.int<s, 32>
+
+module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
+  cir.global external @vt = #cir.int<0> : !s32i type_metadata([#cir.type_metadata<16, "_ZTSN12_GLOBAL__N_11BE", internal true>])
+
+  cir.func @type_test(%arg0: !cir.vptr) {
+    %0 = cir.vtable.type_test %arg0, "_ZTS1A" : !cir.vptr
+    cir.assume %0 : !cir.bool
+    %1 = cir.vtable.type_test %arg0, "_ZTS1A" public : !cir.vptr
+    cir.assume %1 : !cir.bool
+    %2 = cir.vtable.type_test %arg0, "_ZTSN12_GLOBAL__N_11BE" internal : !cir.vptr
+    cir.assume %2 : !cir.bool
+    cir.return
+  }
+}
+
+// MLIR-LABEL: llvm.func @type_test
+// MLIR:         %[[ID:.*]] = llvm.mlir.metadata_as_value #llvm.md_string<"_ZTS1A">
+// MLIR:         %[[T0:.*]] = llvm.call_intrinsic "llvm.type.test"(%{{.*}}, %[[ID]]) : (!llvm.ptr, !llvm.metadata) -> i1
+// MLIR:         llvm.intr.assume %[[T0]]
+// MLIR:         llvm.call_intrinsic "llvm.public.type.test"
+// MLIR:         llvm.call_intrinsic "llvm.type.test"({{.*}}) {cir.internal_type_id = "_ZTSN12_GLOBAL__N_11BE"}
+
+// LLVM: @vt = global i32 0, !type ![[VT:[0-9]+]]
+// LLVM-LABEL: define void @type_test
+// LLVM:         %[[T0:.*]] = call i1 @llvm.type.test(ptr %{{.*}}, metadata !"_ZTS1A")
+// LLVM:         call void @llvm.assume(i1 %[[T0]])
+// LLVM:         %[[T1:.*]] = call i1 @llvm.public.type.test(ptr %{{.*}}, metadata !"_ZTS1A")
+// LLVM:         call void @llvm.assume(i1 %[[T1]])
+// LLVM:         %[[T2:.*]] = call i1 @llvm.type.test(ptr %{{.*}}, metadata ![[INTERNAL:[0-9]+]])
+// LLVM:         call void @llvm.assume(i1 %[[T2]])
+// LLVM: ![[VT]] = !{i64 16, ![[INTERNAL]]}
+// LLVM: ![[INTERNAL]] = distinct !{}

@@ -175,3 +175,6 @@ f208f6311b6ea3468b35deab208e307f8a59781b
 
 # [NFC] Reformat Python files with new formatter (#254227)
 eb604131055c35d784f0769d54460ab5102127a7
+
+# [CodeGen] Reformat Schedule DAG headers to trim namespace indentation(NFC) (#253753)
+88d87c08fe47f1fa2fc0a587ba6073cc0919a068

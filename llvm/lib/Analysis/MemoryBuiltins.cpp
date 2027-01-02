@@ -496,13 +496,9 @@ aggregatePossibleConstantValues(const Value *V, ObjectSizeOpts::Mode EvalMode,
   return aggregatePossibleConstantValuesImpl(V, EvalMode, BitWidth, 0u);
 }
 
-/// Align \p Size according to \p Alignment. If \p Size is greater than
-/// getSignedMaxValue(), set it as unknown as we can only represent signed value
-/// in OffsetSpan.
-APInt ObjectSizeOffsetVisitor::align(APInt Size, MaybeAlign Alignment) {
-  if (Options.RoundToAlign && Alignment)
-    Size = APInt(IntTyBits, alignTo(Size.getZExtValue(), *Alignment));
-
+/// If \p Size is greater than getSignedMaxValue(), set it as unknown as we can
+/// only represent signed value in OffsetSpan.
+APInt ObjectSizeOffsetVisitor::ensureNonNegative(APInt Size) {
   return Size.isNegative() ? APInt() : Size;
 }
 
@@ -669,7 +665,7 @@ OffsetSpan ObjectSizeOffsetVisitor::visitAllocaInst(AllocaInst &I) {
   APInt Size(IntTyBits, ElemSize.getKnownMinValue());
 
   if (!I.isArrayAllocation())
-    return OffsetSpan(Zero, align(Size, I.getAlign()));
+    return OffsetSpan(Zero, ensureNonNegative(Size));
 
   Value *ArraySize = I.getArraySize();
   if (auto PossibleSize = aggregatePossibleConstantValues(
@@ -683,7 +679,7 @@ OffsetSpan ObjectSizeOffsetVisitor::visitAllocaInst(AllocaInst &I) {
     Size = Size.umul_ov(NumElems, Overflow);
 
     return Overflow ? ObjectSizeOffsetVisitor::unknown()
-                    : OffsetSpan(Zero, align(Size, I.getAlign()));
+                    : OffsetSpan(Zero, ensureNonNegative(Size));
   }
   return ObjectSizeOffsetVisitor::unknown();
 }
@@ -697,7 +693,7 @@ OffsetSpan ObjectSizeOffsetVisitor::visitArgument(Argument &A) {
   }
 
   APInt Size(IntTyBits, DL.getTypeAllocSize(MemoryTy));
-  return OffsetSpan(Zero, align(Size, A.getParamAlign()));
+  return OffsetSpan(Zero, ensureNonNegative(Size));
 }
 
 OffsetSpan ObjectSizeOffsetVisitor::visitCallBase(CallBase &CB) {
@@ -758,7 +754,7 @@ OffsetSpan ObjectSizeOffsetVisitor::visitGlobalVariable(GlobalVariable &GV) {
     return ObjectSizeOffsetVisitor::unknown();
 
   APInt Size(IntTyBits, GV.getGlobalSize(DL));
-  return OffsetSpan(Zero, align(Size, GV.getAlign()));
+  return OffsetSpan(Zero, ensureNonNegative(Size));
 }
 
 OffsetSpan ObjectSizeOffsetVisitor::visitIntToPtrInst(IntToPtrInst &) {

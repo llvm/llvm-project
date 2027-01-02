@@ -124,10 +124,7 @@ public:
       OS << "\n";
     }
   }
-  LLVM_DUMP_METHOD void dump() const {
-    dump(dbgs());
-    dbgs() << "\n";
-  }
+  LLVM_ABI void dump() const;
 #endif // NDEBUG
 };
 
@@ -161,6 +158,8 @@ public:
     auto DiffOpt = Utils::getPointerDiffInBytes(
         cast<LoadOrStoreT>(Seeds.back()), cast<LoadOrStoreT>(I), SE);
     if (!DiffOpt)
+      return false;
+    if (*DiffOpt == 0)
       return false;
 
     auto Cmp = [&SE](Instruction *I0, Instruction *I1) {

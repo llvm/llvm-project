@@ -352,6 +352,44 @@ for.cond.cleanup:                                 ; preds = %for.cond3.for.cond.
   ret void
 }
 
-declare <8 x i1> @llvm.get.active.lane.mask.v8i1.i32(i32, i32) #1
-declare <8 x i16> @llvm.masked.load.v8i16.p0(ptr, i32 immarg, <8 x i1>, <8 x i16>) #2
-declare void @llvm.masked.store.v8i16.p0(<8 x i16>, ptr, i32 immarg, <8 x i1>) #3
+define i32 @rda_invalidation(<4 x i32> %a) {
+; CHECK-LABEL: rda_invalidation:
+; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    push {r7, lr}
+; CHECK-NEXT:    vmov d2, r0, r1
+; CHECK-NEXT:    movs r1, #4
+; CHECK-NEXT:    vmov d3, r2, r3
+; CHECK-NEXT:    vmov.i32 q0, #0x0
+; CHECK-NEXT:    movs r0, #15
+; CHECK-NEXT:    vadd.i32 q1, q1, r1
+; CHECK-NEXT:    vmov.i32 q3, #0x0
+; CHECK-NEXT:    dlstp.32 lr, r0
+; CHECK-NEXT:  .LBB2_1: @ %vector.body
+; CHECK-NEXT:    @ =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    vmov.f64 d4, d0
+; CHECK-NEXT:    vmov.f64 d5, d1
+; CHECK-NEXT:    vmov.i32 q0, #0x0
+; CHECK-NEXT:    vmov q0, q3
+; CHECK-NEXT:    vmov q3, q1
+; CHECK-NEXT:    letp lr, .LBB2_1
+; CHECK-NEXT:  @ %bb.2: @ %middle.block
+; CHECK-NEXT:    vaddv.u32 r0, q2
+; CHECK-NEXT:    pop {r7, pc}
+entry:
+  br label %vector.body
+
+vector.body:                                 ; preds = %vector.body, %entry
+  %index = phi i32 [ 0, %entry ], [ %index.next, %vector.body ]
+  %vec.phi = phi <4 x i32> [ zeroinitializer, %entry ], [ %0, %vector.body ]
+  %vec.ind = phi <4 x i32> [ zeroinitializer, %entry ], [ %vec.ind.next, %vector.body ]
+  %active.lane.mask = tail call <4 x i1> @llvm.get.active.lane.mask.v4i1.i32(i32 %index, i32 15)
+  %0 = select <4 x i1> %active.lane.mask, <4 x i32> %vec.ind, <4 x i32> zeroinitializer
+  %index.next = add i32 %index, 4
+  %vec.ind.next = add <4 x i32> %a, splat (i32 4)
+  %1 = icmp eq i32 %index.next, 16
+  br i1 %1, label %middle.block, label %vector.body
+
+middle.block:                                ; preds = %vector.body
+  %2 = tail call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> %vec.phi)
+  ret i32 %2
+}

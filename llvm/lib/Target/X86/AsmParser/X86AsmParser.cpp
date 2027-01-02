@@ -2601,11 +2601,9 @@ bool X86AsmParser::ParseIntelDotOperator(IntelExprStateMachine &SM,
     return Error(Tok.getLoc(), "Unexpected token type!");
   }
 
-  // Eat the DotExpression and update End
+  // Eat the DotExpression and update End.
   End = SMLoc::getFromPointer(DotDispStr.data());
-  const char *DotExprEndLoc = DotDispStr.data() + DotDispStr.size();
-  while (Tok.getLoc().getPointer() < DotExprEndLoc)
-    Lex();
+  Lex();
   if (TrailingDot)
     getLexer().UnLex(AsmToken(AsmToken::Dot, "."));
   SM.addImm(Info.Offset);
@@ -3470,6 +3468,17 @@ bool X86AsmParser::parseInstruction(ParseInstructionInfo &Info, StringRef Name,
   UseApxExtendedReg = false;
   ForcedNoFlag = false;
 
+  // The generic parser lower-cases the first token of a statement before
+  // passing it in as Name, but a mnemonic that follows a prefix is read
+  // directly from the lexer. Lower-case it here so that it matches as well.
+  auto getLowerCaseTok = [&]() -> StringRef {
+    StringRef Tok = Parser.getTok().getString();
+    std::string Lower = Tok.lower();
+    if (Lower == Tok)
+      return Tok;
+    return getContext().allocateString(Lower);
+  };
+
   // Parse pseudo prefixes.
   while (true) {
     if (Name == "{") {
@@ -3509,8 +3518,7 @@ bool X86AsmParser::parseInstruction(ParseInstructionInfo &Info, StringRef Name,
       } else {
         if (getLexer().isNot(AsmToken::Identifier))
           return Error(Parser.getTok().getLoc(), "Expected identifier");
-        // FIXME: The mnemonic won't match correctly if its not in lower case.
-        Name = Parser.getTok().getString();
+        Name = getLowerCaseTok();
         Parser.Lex();
       }
       continue;
@@ -3757,16 +3765,14 @@ bool X86AsmParser::parseInstruction(ParseInstructionInfo &Info, StringRef Name,
       Flags = X86::IP_NO_PREFIX;
       break;
     }
-    // FIXME: The mnemonic won't match correctly if its not in lower case.
-    Name = Parser.getTok().getString();
+    Name = getLowerCaseTok();
     Parser.Lex(); // eat the prefix
     // Hack: we could have something like "rep # some comment" or
     //    "lock; cmpxchg16b $1" or "lock\0A\09incl" or "lock/incl"
     while (Name.starts_with(";") || Name.starts_with("\n") ||
            Name.starts_with("#") || Name.starts_with("\t") ||
            Name.starts_with("/")) {
-      // FIXME: The mnemonic won't match correctly if its not in lower case.
-      Name = Parser.getTok().getString();
+      Name = getLowerCaseTok();
       Parser.Lex(); // go to next prefix or instr
     }
   }

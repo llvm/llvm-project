@@ -3,12 +3,8 @@
 
 # fuchsia-virtual-inheritance
 
-Warns if classes are defined with virtual inheritance.
-
-For example, classes should not be defined with virtual inheritance:
-
-```cpp
-class B : public virtual A {};   // warning
-```
+The `fuchsia-virtual-inheritance` check is an alias, please see
+{doc}`misc-virtual-inheritance <../misc/virtual-inheritance>`
+for more information.
 
 See the features disallowed in Fuchsia at <https://fuchsia.dev/fuchsia-src/development/languages/c-cpp/cxx>
