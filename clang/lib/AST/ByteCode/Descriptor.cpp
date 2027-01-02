@@ -298,7 +298,8 @@ Descriptor::Descriptor(DeclOrExpr D, const Type *SourceTy, PrimType Type,
       AllocSize(align(ElemSize)), PrimT(Type), IsConst(IsConst),
       IsMutable(IsMutable), IsTemporary(IsTemporary), IsVolatile(IsVolatile),
       CtorFn(nullptr), DtorFn(getDtorPrim(Type)) {
-  assert(Source && "Missing source");
+  // NOTE: We allow a null source here because that is needed to allocate a
+  // descriptor for exception handlers.
 }
 
 /// Primitive arrays.
@@ -455,7 +456,7 @@ QualType Descriptor::getDataType(const ASTContext &Ctx) const {
     return ElemType;
   };
 
-  if (isDynAlloc())
+  if (getDynAllocKind() != DynAllocKind::None)
     return MakeArrayType(asExpr()->getType()->getPointeeType());
 
   return getType();
