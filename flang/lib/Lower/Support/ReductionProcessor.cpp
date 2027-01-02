@@ -961,7 +961,26 @@ struct OpenMPReductionBinder {
 /// caller then emits a TODO naming the reduction form it was handling.
 template <typename OpType>
 bool OpenMPReductionBinder<OpType>::bindUserReductionDecl(
-    const semantics::Symbol &ultimate) {
+    const semantics::Symbol &redSym) {
+  // Symbol resolution may introduce new symbols with UserReductionDetails
+  // when importing symbols from modules. Hence, the owning program unit of
+  // such symbol is no longer guaranteed to be the location of the original
+  // DECLARE_REDUCTION.
+  // To get the correct symbol for materialization, get the location of the
+  // declaration from the type map corresponding to the requested varType,
+  // and get the symbol from the corresponding scope.
+  const semantics::Symbol *sym = nullptr;
+  if (auto *details = redSym.detailsIf<semantics::UserReductionDetails>()) {
+    if (auto f = details->FindMatch(*varType)) {
+      if ((*f)->second.size() == 1) {
+        const parser::OpenMPDeclarativeConstruct *decl = *(*f)->second.begin();
+        const semantics::Scope &scope = semaCtx->FindScope(decl->source);
+        sym = scope.FindSymbol(redSym.name());
+      }
+    }
+  }
+  const semantics::Symbol &ultimate = sym ? *sym : redSym;
+
   // getScopedUserReductionName names from the symbol's ultimate (name, owner)
   // plus the per-type suffix, byte-identical to the directive/materializer
   // side. Reductions of the same spelling in different scopes therefore refer

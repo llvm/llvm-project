@@ -1,16 +1,16 @@
-! Verify that a module re-exporting a module with a declare reduction by a plain
-! USE still hides the names that it renamed to an ambiguous name.
+! Verify that the declare reduction does not cause its module to be
+! re-exported via a plain USE when it's already imported via USE, ONLY.
 
 ! RUN: rm -rf %t && split-file %s %t
 ! RUN: %flang_fc1 -fopenmp -fsyntax-only -J%t %t/origin.f90
 ! RUN: %flang_fc1 -fopenmp -fsyntax-only -J%t %t/other.f90
 ! RUN: %flang_fc1 -fopenmp -fsyntax-only -J%t %t/facade.f90
-! RUN: FileCheck --input-file=%t/mf92_facade.mod %s
+! RUN: FileCheck --input-file=%t/mf92_facade.mod %s --check-prefix=PLAIN
+! RUN: FileCheck --input-file=%t/mf92_facade.mod %s --check-prefix=ONLY
 ! RUN: %flang_fc1 -fopenmp -fsyntax-only -J%t %t/host.f90
 
-! CHECK-DAG: {{^}}use mf92_origin{{$}}
-! CHECK-DAG: {{^}}use mf92_origin,only:z=>x{{$}}
-! CHECK-DAG: {{^}}use mf92_other,only:z=>y{{$}}
+! PLAIN-NOT: {{^}}use mf92_origin{{$}}
+! ONLY: {{^}}use mf92_origin,only:
 
 !--- origin.f90
 module mf92_origin

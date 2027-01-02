@@ -1,9 +1,19 @@
-! RUN: not %flang_fc1 -fopenmp -fopenmp-version=52 %s 2>&1 | FileCheck %s
+! RUN: %flang_fc1 -fopenmp -fopenmp-version=52 -fdebug-dump-symbols %s 2>&1 | FileCheck %s
 
-! A local DECLARE REDUCTION shadows a USE-associated reduction
-! (ProcessReductionSpecifier erases the USE-associated symbol). The shadowed
-! type must not be resurrected through the operator's source module: the local
-! reduction is authoritative because the operator is not merged.
+! A local DECLARE REDUCTION merges with the DECLARE REDUCTION with the
+! same name from the module.
+! Note: technically speaking, the spec requires that if the reduction-
+! identifier is a user-defined operator, the interface for the operator
+! must be accessible where the DECLARE REDUCTION directive is present.
+! It does not say that the types in the reduction must be valid for the
+! operator, although it's not clear whether that's intentional or not.
+! Here, the .shared. operator is only valid for t_real, but the
+! reduction is defined for t_real and t_int.
+
+!CHECK: Module scope: m_real_shadow
+!CHECK: op.shared., PUBLIC: UserReductionDetails TYPE(t_real)
+!CHECK: MainProgram scope
+!CHECK: op.shared.: UserReductionDetails TYPE(t_int) TYPE(t_real)
 
 module m_real_shadow
   type :: t_real
@@ -28,11 +38,10 @@ program test_shadowed_reduction
   end type
   type(t_real) :: y
   integer :: i
-  ! Local declaration shadows the USE-associated reduction (now only t_int).
+  ! Local declaration merges with the module reduction.
   !$omp declare reduction(.shared.:t_int:omp_out%val=omp_out%val+omp_in%val) &
   !$omp   initializer(omp_priv=t_int(0))
   y = t_real(0.0)
-  !CHECK: error: The type of 'y' is incompatible with the reduction operator.
   !$omp parallel do reduction(.shared.:y)
   do i = 1, 10
     y%val = y%val + 1.0

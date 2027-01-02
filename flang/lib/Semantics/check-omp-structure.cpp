@@ -4510,7 +4510,15 @@ static bool IsAmbiguousUserReduction(
   std::string buffer;
   if (auto mangled{MangledReductionIdentifier(ident, context, buffer)}) {
     bool ambiguous{false};
-    omp::FindUserReductionSymbol(scope, *mangled, &type, &ambiguous);
+    if (const Symbol *redSym =
+            omp::FindUserReductionSymbol(scope, *mangled, &type, &ambiguous)) {
+      if (!ambiguous) {
+        auto &d = redSym->get<UserReductionDetails>();
+        if (auto it = d.FindMatch(type)) {
+          ambiguous = (*it)->second.size() > 1;
+        }
+      }
+    }
     return ambiguous;
   }
   return false;

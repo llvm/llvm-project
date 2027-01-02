@@ -11,6 +11,7 @@
 
 #include "flang/Semantics/attr.h"
 #include "flang/Semantics/symbol.h"
+#include "llvm/ADT/StringSet.h"
 #include "llvm/Support/raw_ostream.h"
 #include <string>
 
@@ -59,6 +60,14 @@ private:
   // even when several such symbols come from the same module, and an ambiguous
   // name is written only if one of its modules is in this set.
   UnorderedSymbolSet reexportedPlainUseModules_;
+  // Modules that contain OpenMP identifiers that are imported according to
+  // OpenMP rules (and not Fortran USE rules). Those are, for example, user
+  // reduction or mapper names. They are imported when there is any USE of
+  // a module (subject to OpenMP restrictions), including USE, ONLY.
+  // These identifiers can only cause a USE of their containing module to be
+  // emitted into the .mod file if such a USE would otherwise not appear
+  // at all.
+  llvm::StringSet<> modulesWithAutoImports_;
 
   llvm::raw_string_ostream needs_{needsBuf_};
   llvm::raw_string_ostream uses_{usesBuf_};

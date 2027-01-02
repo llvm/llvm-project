@@ -25,6 +25,6 @@ program main
 end program main
 
 !CHECK: MainProgram scope: MAIN
-!CHECK: op.+: Use from op.+ in mod
+!CHECK: op.+: UserReductionDetails TYPE(t)
 !CHECK: t: Use from t in mod
 !CHECK: x1 size=4 offset=4: ObjectEntity type: TYPE(t)

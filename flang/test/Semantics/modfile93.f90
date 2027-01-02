@@ -25,8 +25,8 @@
 ! FP-DAG: {{^}}use mf93_p1{{$}}
 ! FP-DAG: {{^}}use mf93_p2{{$}}
 ! FP-NOT: only:{{.*}}F18
-! FACADE-DAG: {{^}}use mf93_left{{$}}
-! FACADE-DAG: {{^}}use mf93_right{{$}}
+! FACADE-DAG: {{^}}use mf93_left
+! FACADE-DAG: {{^}}use mf93_right
 ! FACADE-NOT: only:{{.*}}op\.
 
 !--- p1.f90

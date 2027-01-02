@@ -218,6 +218,11 @@ const Symbol *GetArgumentSymbol(
   return nullptr;
 }
 
+bool IsOpenMPIdentifier(const Symbol &sym) {
+  const Symbol &u = sym.GetUltimate();
+  return u.has<MapperDetails>() || u.has<UserReductionDetails>();
+}
+
 bool IsCommonBlock(const Symbol &sym) {
   return sym.detailsIf<CommonBlockDetails>() != nullptr;
 }

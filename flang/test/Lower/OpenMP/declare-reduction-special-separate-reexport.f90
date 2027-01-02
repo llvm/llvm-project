@@ -88,8 +88,9 @@ module pr_base
 end module
 
 !--- pr_facade.f90
-! The private reduction is not re-exported: no bare `use pr_base`.
-! PRIVMOD-NOT: use pr_base
+! The private reduction is not re-exported, however, the reduction is still
+! imported from pr_base.
+! PRIVMOD: use pr_base
 ! PRIVMOD-NOT: DECLARE REDUCTION
 module pr_facade
   use pr_base

@@ -2,7 +2,6 @@
 
 ! Test that USE-associated declare reduction does not produce false
 ! "Duplicate definition" errors when a new local declaration is made.
-! Related: https://github.com/llvm/llvm-project/issues/192580
 
 module m_use_reduction
   type :: dt
@@ -18,10 +17,10 @@ module m_local_reduction
     real :: x = 0.0
   end type
   ! This should NOT produce "Duplicate definition" — the USE-associated
-  ! reduction for dt is shadowed by this new local declaration for dt2.
+  ! reduction for dt is merged with this local declaration for dt2.
   !$omp declare reduction(+:dt2:omp_out%x=omp_out%x+omp_in%x) &
   !$omp   initializer(omp_priv=dt2(0.0))
 end module
 
 !CHECK: Module scope: m_local_reduction
-!CHECK: op.+, PUBLIC: UserReductionDetails TYPE(dt2)
+!CHECK: op.+, PUBLIC: UserReductionDetails TYPE(dt) TYPE(dt2)

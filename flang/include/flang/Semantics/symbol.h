@@ -20,6 +20,7 @@
 #include "llvm/ADT/DenseMapInfo.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringSet.h"
 #include "llvm/Frontend/OpenMP/OMP.h"
 
 #include <array>
@@ -870,10 +871,17 @@ public:
   using TypeMap = llvm::DenseMap<const DeclTypeSpec *, DeclSet>;
 
   UserReductionDetails() = default;
+  UserReductionDetails(TypeMap &&map, llvm::StringSet<> &&modules)
+      : typeMap_(std::move(map)), usedModules_(std::move(modules)) {}
   void AddDecl(const parser::OpenMPDeclarativeConstruct *decl);
+  void Include(const UserReductionDetails &details);
   bool SupportsType(const DeclTypeSpec &type) const;
 
   const TypeMap &GetTypeMap() const { return typeMap_; }
+  const llvm::StringSet<> &GetUsedModules() const { return usedModules_; }
+  std::optional<TypeMap::const_iterator> FindMatch(
+      const DeclTypeSpec &type) const;
+
   // Return a list of unique directives (with respect to their address)
   // ordered in a stable manner (independent of map key ordering).
   llvm::SmallVector<const parser::OpenMPDeclarativeConstruct *>
@@ -881,6 +889,26 @@ public:
 
 private:
   TypeMap typeMap_;
+  // When generating a .mod file, only those directives will be unparsed
+  // that were present in the corresponding source. For all others a USE
+  // statement needs to be generated for the modules from which at least
+  // a part of the details were imported. Example:
+  //   module a
+  //     !$omp declare_reduction(foo : ...)
+  //   end
+  //   module b
+  //     use a
+  //   end
+  //   module c
+  //     use b
+  //   end
+  // In module c, the symbol for 'foo' will be present with details
+  // containing the pointer to the directive from module a. However, we
+  // don't want to emit "use a" in c.mod, since there was no such USE in
+  // the source code, we want "use b" instead. Since UserReductionDetails
+  // can be composed from data coming from different modules, store a set
+  // of their names to be able to generate the proper set of USE statements.
+  llvm::StringSet<> usedModules_;
 };
 llvm::raw_ostream &operator<<(
     llvm::raw_ostream &os, const UserReductionDetails &x);
