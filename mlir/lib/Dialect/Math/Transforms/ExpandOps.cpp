@@ -143,14 +143,8 @@ static LogicalResult convertCoshOp(math::CoshOp op, PatternRewriter &rewriter) {
   return success();
 }
 
-/// Expands tanh op into
-/// 1-exp^{-2x} / 1+exp^{-2x}
-/// To avoid overflow we exploit the reflection symmetry `tanh(-x) = -tanh(x)`.
-/// We compute a "signs" value which is -1 if input is negative and +1 if input
-/// is positive.  Then multiply the input by this value, guaranteeing that the
-/// result is positive, which also guarantees `exp^{-2x * sign(x)}` is in (0,
-/// 1]. Expand the computation on the input `x * sign(x)`, then multiply the
-/// result by `sign(x)` to retain sign of the real result.
+/// Evaluate tanh on the magnitude to keep the exponential in [0, 1].
+/// Copy the input sign back so that tanh(-0.0) remains -0.0.
 static LogicalResult convertTanhOp(math::TanhOp op, PatternRewriter &rewriter) {
   Value operand = op.getOperand();
   auto floatType = operand.getType();
@@ -159,32 +153,17 @@ static LogicalResult convertTanhOp(math::TanhOp op, PatternRewriter &rewriter) {
     return failure();
 
   Location loc = op.getLoc();
-  Value zero = createFloatConst(loc, floatType, 0.0, rewriter, operand);
   Value one = createFloatConst(loc, floatType, 1.0, rewriter, operand);
   Value negTwo = createFloatConst(loc, floatType, -2.0, rewriter, operand);
 
-  // Compute sign(x) = cast<float_type>(x < 0) * (-2) + 1
-  Value isNegative = arith::CmpFOp::create(
-      rewriter, loc, arith::CmpFPredicate::OLT, operand, zero);
-  Value isNegativeFloat =
-      arith::UIToFPOp::create(rewriter, loc, floatType, isNegative);
-  Value isNegativeTimesNegTwo =
-      arith::MulFOp::create(rewriter, loc, isNegativeFloat, negTwo);
-  Value sign = arith::AddFOp::create(rewriter, loc, isNegativeTimesNegTwo, one);
-
-  // Normalize input to positive value: y = sign(x) * x
-  Value positiveX = arith::MulFOp::create(rewriter, loc, sign, operand);
-
-  // Decompose on normalized input
+  Value positiveX = math::AbsFOp::create(rewriter, loc, operand);
   Value negDoubledX = arith::MulFOp::create(rewriter, loc, negTwo, positiveX);
   Value exp2x = math::ExpOp::create(rewriter, loc, negDoubledX);
   Value dividend = arith::SubFOp::create(rewriter, loc, one, exp2x);
   Value divisor = arith::AddFOp::create(rewriter, loc, one, exp2x);
   Value positiveRes = arith::DivFOp::create(rewriter, loc, dividend, divisor);
 
-  // Multiply result by sign(x) to retain signs from negative inputs
-  rewriter.replaceOpWithNewOp<arith::MulFOp>(op, sign, positiveRes);
-
+  rewriter.replaceOpWithNewOp<math::CopySignOp>(op, positiveRes, operand);
   return success();
 }
 
