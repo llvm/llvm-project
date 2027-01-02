@@ -32,6 +32,11 @@ void test(int i) {
 // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: for C++11-compatibility, use pair directly
 // CHECK-FIXES: std::pair<std::string, int>("a", i);
 
+  // No fix: 'std::pair' needs both template arguments.
+  std::make_pair<std::string>("a", i);
+// CHECK-MESSAGES: :[[@LINE-1]]:3: warning: for C++11-compatibility, use pair directly
+// CHECK-FIXES: std::make_pair<std::string>("a", i);
+
   std::make_pair<std::string, int>(std::string("a"), i);
 // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: for C++11-compatibility, omit template arguments from make_pair
 // CHECK-FIXES: std::make_pair(std::string("a"), i);
