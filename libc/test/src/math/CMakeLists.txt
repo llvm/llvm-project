@@ -3403,6 +3403,19 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  atan2pif16_test
+  NEED_MPFR
+  SUITE
+    libc-math-tests
+  SRCS
+    atan2pif16_test.cpp
+  DEPENDS
+    libc.src.math.atan2pif16
+    libc.src.__support.FPUtil.cast
+    libc.src.__support.FPUtil.fp_bits
+)
+
+add_fp_unittest(
   atan2_test
   NEED_MPFR
   SUITE

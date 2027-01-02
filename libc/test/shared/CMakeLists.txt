@@ -62,6 +62,7 @@ else()
       libc.src.__support.math.atan2f
       libc.src.__support.math.atan2f128
       libc.src.__support.math.atan2f16
+      libc.src.__support.math.atan2pif16
       libc.src.__support.math.atanbf16
       libc.src.__support.math.atanf
       libc.src.__support.math.atanf16

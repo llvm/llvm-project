@@ -147,6 +147,8 @@ binary_operation_one_output(Operation op, InputType x, InputType y,
     return inputX.add(inputY);
   case Operation::Atan2:
     return inputX.atan2(inputY);
+  case Operation::Atan2pi:
+    return inputX.atan2pi(inputY);
   case Operation::Div:
     return inputX.div(inputY);
   case Operation::Fmod:
