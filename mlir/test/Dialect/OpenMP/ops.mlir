@@ -3687,13 +3687,15 @@ func.func @omp_target_host_eval(%x : i32) {
   // CHECK: omp.parallel num_threads(%[[HOST_ARG]] : i32) {
   // CHECK: omp.distribute {
   // CHECK: omp.wsloop {
-  // CHECK: omp.loop_nest (%{{.*}}) : i32 = (%[[HOST_ARG]]) to (%[[HOST_ARG]]) step (%[[HOST_ARG]]) {
+  // CHECK: omp.loop_nest (%[[IV:.*]]) : i32 = (%[[HOST_ARG]]) to (%[[HOST_ARG]]) step (%[[HOST_ARG]]) {
+  // CHECK: arith.subi %[[HOST_ARG]], %[[IV]] : i32
   omp.target kernel_type(spmd) host_eval(%x -> %arg0 : i32) {
     omp.teams {
       omp.parallel num_threads(%arg0 : i32) {
         omp.distribute {
           omp.wsloop {
             omp.loop_nest (%iv) : i32 = (%arg0) to (%arg0) step (%arg0) {
+              %remaining = arith.subi %arg0, %iv : i32
               omp.yield
             }
           } {omp.composite}

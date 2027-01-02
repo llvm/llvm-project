@@ -3131,6 +3131,14 @@ LogicalResult TargetOp::verifyRegions() {
   bool hostEvalTripCount = hasHostEvalTripCount();
   for (Value hostEvalArg : hostEvalBlockArgs) {
     for (Operation *user : hostEvalArg.getUsers()) {
+      if (hostEvalTripCount) {
+        auto loopNestOp = dyn_cast<LoopNestOp>(user->getParentOp());
+        if (loopNestOp &&
+            (llvm::is_contained(loopNestOp.getLoopUpperBounds(), hostEvalArg) ||
+             llvm::is_contained(loopNestOp.getLoopSteps(), hostEvalArg)))
+          continue;
+      }
+
       if (auto teamsOp = dyn_cast<TeamsOp>(user)) {
         // Check if used in num_teams_lower or any of num_teams_upper_vars
         if (hostEvalArg == teamsOp.getNumTeamsLower() ||

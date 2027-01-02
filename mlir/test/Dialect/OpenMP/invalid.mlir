@@ -3177,6 +3177,47 @@ func.func @omp_target_host_eval_loop2(%x : i32) {
 
 // -----
 
+func.func @omp_target_host_eval_body_lower_bound(%lo : i32, %hi : i32, %stride : i32) {
+  // expected-error @below {{op host_eval argument illegal use in 'arith.addi' operation}}
+  omp.target kernel_type(spmd) host_eval(%lo -> %lb, %hi -> %ub, %stride -> %step : i32, i32, i32) {
+    omp.parallel {
+      omp.wsloop {
+        omp.loop_nest (%iv) : i32 = (%lb) to (%ub) step (%step) {
+          %offset = arith.addi %lb, %iv : i32
+          omp.yield
+        }
+      }
+      omp.terminator
+    } {omp.combined}
+    omp.terminator
+  } {omp.combined}
+  return
+}
+
+// -----
+
+func.func @omp_target_host_eval_nested_region(%lo : i32, %hi : i32, %stride : i32) {
+  // expected-error @below {{op host_eval argument illegal use in 'arith.addi' operation}}
+  omp.target kernel_type(spmd) host_eval(%lo -> %lb, %hi -> %ub, %stride -> %step : i32, i32, i32) {
+    omp.parallel {
+      omp.wsloop {
+        omp.loop_nest (%iv) : i32 = (%lb) to (%ub) step (%step) {
+          scf.execute_region {
+            %offset = arith.addi %ub, %iv : i32
+            scf.yield
+          }
+          omp.yield
+        }
+      }
+      omp.terminator
+    } {omp.combined}
+    omp.terminator
+  } {omp.combined}
+  return
+}
+
+// -----
+
 func.func @omp_target_host_eval_tripcount() {
   // expected-error @below {{op nested 'omp.loop_nest' bounds expected to be host-evaluated}}
   omp.target kernel_type(spmd) {

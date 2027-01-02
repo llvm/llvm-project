@@ -146,7 +146,10 @@ implicit none
 integer :: x_min,x_max,y_min,y_max
 integer :: i,j
 
-! CHECK:           omp.target kernel_type(spmd) {{.*}} {
+! CHECK:           omp.target kernel_type(spmd)
+! CHECK-SAME:        host_eval({{[^,]*}} -> %{{[[:alnum:]_]+}}, {{[^,]*}} -> %{{[[:alnum:]_]+}},
+! CHECK-SAME:          {{[^,]*}} -> %[[I_UB:[[:alnum:]_]+]], {{[^,]*}} -> %[[J_UB:[[:alnum:]_]+]],
+! CHECK-SAME:          {{[^,]*}} -> %[[I_STEP:[[:alnum:]_]+]], {{[^,]*}} -> %[[J_STEP:[[:alnum:]_]+]] :
 ! CHECK:             %[[X_MAX_MAPPED:.*]]:2 = hlfir.declare %{{.*}} uniq_name("{{.*}}x_max")
 ! CHECK:             omp.teams {
 ! CHECK:               omp.parallel {
@@ -156,10 +159,8 @@ integer :: i,j
 ! CHECK:                       omp.loop_nest (%[[I_IV:.*]], %[[J_IV:.*]]) : i32 = ({{.*}}) to ({{.*}}) inclusive step ({{.*}}) collapse(2) {
 ! CHECK:                         %[[Y_MAX_PRIV:.*]]:2 = hlfir.declare %{{.*}} uniq_name("{{.*}}y_max")
 
-! CHECK:                         %[[I_UB:.*]] = fir.load %[[X_MAX_MAPPED]]#0 : !fir.ref<i32>
-! CHECK:                         %[[I_STEP:.*]] = arith.constant 1 : i32
-! CHECK:                         %[[J_UB:.*]] = fir.load %[[Y_MAX_PRIV]]#0 : !fir.ref<i32>
-! CHECK:                         %[[J_STEP:.*]] = arith.constant 1 : i32
+! CHECK-NOT:                     fir.load %[[X_MAX_MAPPED]]#0
+! CHECK-NOT:                     fir.load %[[Y_MAX_PRIV]]#0
 
 ! CHECK:                         %[[VAL_55:.*]] = arith.addi %[[I_IV]], %[[I_STEP]] : i32
 ! CHECK:                         %[[VAL_56:.*]] = arith.constant 0 : i32
