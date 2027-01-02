@@ -200,30 +200,39 @@ define float @fadd_no_sink(float %a, float %b) {
   ret float %sel
 }
 
-; Possible enhancement: sinkability is only calculated with the direct
-; operand of the select, so we don't try to sink this. The fdiv cost is not
-; taken into account.
+; The select operand is a cheap fadd, but it depends on an expensive fdiv, so
+; the whole chain is sunk.
 
 define float @fdiv_no_sink(float %a, float %b) {
 ; CHECK-LABEL: @fdiv_no_sink(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[DIV:%.*]] = fdiv float [[A:%.*]], [[B:%.*]]
+; CHECK-NEXT:    [[SEL_FROZEN:%.*]] = freeze float [[A:%.*]]
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ogt float [[SEL_FROZEN]], 1.000000e+00
+; CHECK-NEXT:    br i1 [[CMP]], label [[SELECT_TRUE_SINK:%.*]], label [[SELECT_END:%.*]]
+; CHECK:       select.true.sink:
+; CHECK-NEXT:    [[DIV:%.*]] = fdiv float [[A]], [[B:%.*]]
 ; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[DIV]], [[B]]
-; CHECK-NEXT:    [[CMP:%.*]] = fcmp ogt float [[A]], 1.000000e+00
-; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[CMP]], float [[ADD]], float 8.000000e+00
+; CHECK-NEXT:    br label [[SELECT_END]]
+; CHECK:       select.end:
+; CHECK-NEXT:    [[SEL:%.*]] = phi float [ [[ADD]], [[SELECT_TRUE_SINK]] ], [ 8.000000e+00, [[ENTRY:%.*]] ]
 ; CHECK-NEXT:    ret float [[SEL]]
 ;
 ; DEBUG-LABEL: @fdiv_no_sink(
 ; DEBUG-NEXT:  entry:
-; DEBUG-NEXT:    [[DIV:%.*]] = fdiv float [[A:%.*]], [[B:%.*]], !dbg [[DBG72:![0-9]+]]
-; DEBUG-NEXT:      #dbg_value(float [[DIV]], [[META68:![0-9]+]], !DIExpression(), [[DBG72]])
-; DEBUG-NEXT:    [[ADD:%.*]] = fadd float [[DIV]], [[B]], !dbg [[DBG73:![0-9]+]]
-; DEBUG-NEXT:      #dbg_value(float [[ADD]], [[META69:![0-9]+]], !DIExpression(), [[DBG73]])
-; DEBUG-NEXT:    [[CMP:%.*]] = fcmp ogt float [[A]], 1.000000e+00, !dbg [[DBG74:![0-9]+]]
-; DEBUG-NEXT:      #dbg_value(i1 [[CMP]], [[META70:![0-9]+]], !DIExpression(), [[DBG74]])
-; DEBUG-NEXT:    [[SEL:%.*]] = select i1 [[CMP]], float [[ADD]], float 8.000000e+00, !dbg [[DBG75:![0-9]+]]
-; DEBUG-NEXT:      #dbg_value(float [[SEL]], [[META71:![0-9]+]], !DIExpression(), [[DBG75]])
-; DEBUG-NEXT:    ret float [[SEL]], !dbg [[DBG76:![0-9]+]]
+; DEBUG-NEXT:    [[SEL_FROZEN:%.*]] = freeze float [[A:%.*]]
+; DEBUG-NEXT:    [[CMP:%.*]] = fcmp ogt float [[SEL_FROZEN]], 1.000000e+00, !dbg [[DBG72:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i1 [[CMP]], [[META70:![0-9]+]], !DIExpression(), [[DBG72]])
+; DEBUG-NEXT:    br i1 [[CMP]], label [[SELECT_TRUE_SINK:%.*]], label [[SELECT_END:%.*]], !dbg [[DBG73:![0-9]+]]
+; DEBUG:       select.true.sink:
+; DEBUG-NEXT:    [[DIV:%.*]] = fdiv float [[A]], [[B:%.*]], !dbg [[DBG74:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(float [[DIV]], [[META68:![0-9]+]], !DIExpression(), [[DBG74]])
+; DEBUG-NEXT:    [[ADD:%.*]] = fadd float [[DIV]], [[B]], !dbg [[DBG75:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(float [[ADD]], [[META69:![0-9]+]], !DIExpression(), [[DBG75]])
+; DEBUG-NEXT:    br label [[SELECT_END]], !dbg [[DBG76:![0-9]+]]
+; DEBUG:       select.end:
+; DEBUG-NEXT:    [[SEL:%.*]] = phi float [ [[ADD]], [[SELECT_TRUE_SINK]] ], [ 8.000000e+00, [[ENTRY:%.*]] ], !dbg [[DBG73]]
+; DEBUG-NEXT:      #dbg_value(float [[SEL]], [[META71:![0-9]+]], !DIExpression(), [[DBG73]])
+; DEBUG-NEXT:    ret float [[SEL]], !dbg [[DBG76]]
 ;
 entry:
   %div = fdiv float %a, %b
@@ -290,3 +299,315 @@ define i32 @sdiv_no_sink(i32 %a, i32 %b) {
   ret i32 %sel
 }
 
+
+; On haswell the fdiv (13) and the sqrt (15) are each cheaper than the branch
+; mispredict penalty (16), but they form a dependent chain whose latency is
+; higher, so the chain is sunk.
+
+define float @fdiv_sqrt_chain_sink(float %a, float %b) #0 {
+; CHECK-LABEL: @fdiv_sqrt_chain_sink(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[SEL_FROZEN:%.*]] = freeze float [[A:%.*]]
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ogt float [[SEL_FROZEN]], 1.000000e+00
+; CHECK-NEXT:    br i1 [[CMP]], label [[SELECT_TRUE_SINK:%.*]], label [[SELECT_END:%.*]]
+; CHECK:       select.true.sink:
+; CHECK-NEXT:    [[DIV:%.*]] = fdiv float [[A]], [[B:%.*]]
+; CHECK-NEXT:    [[SQRT:%.*]] = call float @llvm.sqrt.f32(float [[DIV]])
+; CHECK-NEXT:    br label [[SELECT_END]]
+; CHECK:       select.end:
+; CHECK-NEXT:    [[SEL:%.*]] = phi float [ [[SQRT]], [[SELECT_TRUE_SINK]] ], [ 2.000000e+00, [[ENTRY:%.*]] ]
+; CHECK-NEXT:    ret float [[SEL]]
+;
+; DEBUG-LABEL: @fdiv_sqrt_chain_sink(
+; DEBUG-NEXT:  entry:
+; DEBUG-NEXT:    [[SEL_FROZEN:%.*]] = freeze float [[A:%.*]]
+; DEBUG-NEXT:    [[CMP:%.*]] = fcmp ogt float [[SEL_FROZEN]], 1.000000e+00, !dbg [[DBG105:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i1 [[CMP]], [[META103:![0-9]+]], !DIExpression(), [[DBG105]])
+; DEBUG-NEXT:    br i1 [[CMP]], label [[SELECT_TRUE_SINK:%.*]], label [[SELECT_END:%.*]], !dbg [[DBG106:![0-9]+]]
+; DEBUG:       select.true.sink:
+; DEBUG-NEXT:    [[DIV:%.*]] = fdiv float [[A]], [[B:%.*]], !dbg [[DBG107:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(float [[DIV]], [[META101:![0-9]+]], !DIExpression(), [[DBG107]])
+; DEBUG-NEXT:    [[SQRT:%.*]] = call float @llvm.sqrt.f32(float [[DIV]]), !dbg [[DBG108:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(float [[SQRT]], [[META102:![0-9]+]], !DIExpression(), [[DBG108]])
+; DEBUG-NEXT:    br label [[SELECT_END]], !dbg [[DBG109:![0-9]+]]
+; DEBUG:       select.end:
+; DEBUG-NEXT:    [[SEL:%.*]] = phi float [ [[SQRT]], [[SELECT_TRUE_SINK]] ], [ 2.000000e+00, [[ENTRY:%.*]] ], !dbg [[DBG106]]
+; DEBUG-NEXT:      #dbg_value(float [[SEL]], [[META104:![0-9]+]], !DIExpression(), [[DBG106]])
+; DEBUG-NEXT:    ret float [[SEL]], !dbg [[DBG109]]
+;
+entry:
+  %div = fdiv float %a, %b
+  %sqrt = call float @llvm.sqrt.f32(float %div)
+  %cmp = fcmp ogt float %a, 1.0
+  %sel = select i1 %cmp, float %sqrt, float 2.0
+  ret float %sel
+}
+
+; A short chain of cheap operations stays a select.
+
+define float @cheap_chain_no_sink(float %a, float %b) #0 {
+; CHECK-LABEL: @cheap_chain_no_sink(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[MUL:%.*]] = fmul float [[A:%.*]], [[B:%.*]]
+; CHECK-NEXT:    [[ADD:%.*]] = fadd float [[MUL]], [[B]]
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ogt float [[A]], 1.000000e+00
+; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[CMP]], float [[ADD]], float 2.000000e+00
+; CHECK-NEXT:    ret float [[SEL]]
+;
+; DEBUG-LABEL: @cheap_chain_no_sink(
+; DEBUG-NEXT:  entry:
+; DEBUG-NEXT:    [[MUL:%.*]] = fmul float [[A:%.*]], [[B:%.*]], !dbg [[DBG116:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(float [[MUL]], [[META112:![0-9]+]], !DIExpression(), [[DBG116]])
+; DEBUG-NEXT:    [[ADD:%.*]] = fadd float [[MUL]], [[B]], !dbg [[DBG117:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(float [[ADD]], [[META113:![0-9]+]], !DIExpression(), [[DBG117]])
+; DEBUG-NEXT:    [[CMP:%.*]] = fcmp ogt float [[A]], 1.000000e+00, !dbg [[DBG118:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i1 [[CMP]], [[META114:![0-9]+]], !DIExpression(), [[DBG118]])
+; DEBUG-NEXT:    [[SEL:%.*]] = select i1 [[CMP]], float [[ADD]], float 2.000000e+00, !dbg [[DBG119:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(float [[SEL]], [[META115:![0-9]+]], !DIExpression(), [[DBG119]])
+; DEBUG-NEXT:    ret float [[SEL]], !dbg [[DBG120:![0-9]+]]
+;
+entry:
+  %mul = fmul float %a, %b
+  %add = fadd float %mul, %b
+  %cmp = fcmp ogt float %a, 1.0
+  %sel = select i1 %cmp, float %add, float 2.0
+  ret float %sel
+}
+
+; Two selects share a condition and a multi-use expensive operand (%scale).
+; All uses of %scale are on the true side of the group, so it is sunk together
+; with its users.
+
+define void @shared_operand_group_sink(float %l1, float %l2, float %max, ptr %p1, ptr %p2) #0 {
+; CHECK-LABEL: @shared_operand_group_sink(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[SQ1:%.*]] = fmul float [[L1:%.*]], [[L1]]
+; CHECK-NEXT:    [[SQ2:%.*]] = fmul float [[L2:%.*]], [[L2]]
+; CHECK-NEXT:    [[TOTAL:%.*]] = fadd float [[SQ1]], [[SQ2]]
+; CHECK-NEXT:    [[MAXSQ:%.*]] = fmul float [[MAX:%.*]], [[MAX]]
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ogt float [[TOTAL]], [[MAXSQ]]
+; CHECK-NEXT:    [[R1_FROZEN:%.*]] = freeze i1 [[CMP]]
+; CHECK-NEXT:    br i1 [[R1_FROZEN]], label [[SELECT_TRUE_SINK:%.*]], label [[SELECT_END:%.*]]
+; CHECK:       select.true.sink:
+; CHECK-NEXT:    [[SQRT:%.*]] = call float @llvm.sqrt.f32(float [[TOTAL]])
+; CHECK-NEXT:    [[SCALE:%.*]] = fdiv float [[MAX]], [[SQRT]]
+; CHECK-NEXT:    [[N1:%.*]] = fmul float [[L1]], [[SCALE]]
+; CHECK-NEXT:    [[N2:%.*]] = fmul float [[L2]], [[SCALE]]
+; CHECK-NEXT:    br label [[SELECT_END]]
+; CHECK:       select.end:
+; CHECK-NEXT:    [[R1:%.*]] = phi float [ [[N1]], [[SELECT_TRUE_SINK]] ], [ [[L1]], [[ENTRY:%.*]] ]
+; CHECK-NEXT:    [[R2:%.*]] = phi float [ [[N2]], [[SELECT_TRUE_SINK]] ], [ [[L2]], [[ENTRY]] ]
+; CHECK-NEXT:    store float [[R1]], ptr [[P1:%.*]], align 4
+; CHECK-NEXT:    store float [[R2]], ptr [[P2:%.*]], align 4
+; CHECK-NEXT:    ret void
+;
+; DEBUG-LABEL: @shared_operand_group_sink(
+; DEBUG-NEXT:  entry:
+; DEBUG-NEXT:    [[SQ1:%.*]] = fmul float [[L1:%.*]], [[L1]], !dbg [[DBG134:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(float [[SQ1]], [[META123:![0-9]+]], !DIExpression(), [[DBG134]])
+; DEBUG-NEXT:    [[SQ2:%.*]] = fmul float [[L2:%.*]], [[L2]], !dbg [[DBG135:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(float [[SQ2]], [[META124:![0-9]+]], !DIExpression(), [[DBG135]])
+; DEBUG-NEXT:    [[TOTAL:%.*]] = fadd float [[SQ1]], [[SQ2]], !dbg [[DBG136:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(float [[TOTAL]], [[META125:![0-9]+]], !DIExpression(), [[DBG136]])
+; DEBUG-NEXT:    [[MAXSQ:%.*]] = fmul float [[MAX:%.*]], [[MAX]], !dbg [[DBG137:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(float [[MAXSQ]], [[META126:![0-9]+]], !DIExpression(), [[DBG137]])
+; DEBUG-NEXT:    [[CMP:%.*]] = fcmp ogt float [[TOTAL]], [[MAXSQ]], !dbg [[DBG138:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i1 [[CMP]], [[META127:![0-9]+]], !DIExpression(), [[DBG138]])
+; DEBUG-NEXT:    [[R1_FROZEN:%.*]] = freeze i1 [[CMP]], !dbg [[DBG139:![0-9]+]]
+; DEBUG-NEXT:    br i1 [[R1_FROZEN]], label [[SELECT_TRUE_SINK:%.*]], label [[SELECT_END:%.*]], !dbg [[DBG139]]
+; DEBUG:       select.true.sink:
+; DEBUG-NEXT:    [[SQRT:%.*]] = call float @llvm.sqrt.f32(float [[TOTAL]]), !dbg [[DBG140:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(float [[SQRT]], [[META128:![0-9]+]], !DIExpression(), [[DBG140]])
+; DEBUG-NEXT:    [[SCALE:%.*]] = fdiv float [[MAX]], [[SQRT]], !dbg [[DBG141:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(float [[SCALE]], [[META129:![0-9]+]], !DIExpression(), [[DBG141]])
+; DEBUG-NEXT:    [[N1:%.*]] = fmul float [[L1]], [[SCALE]], !dbg [[DBG142:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(float [[N1]], [[META130:![0-9]+]], !DIExpression(), [[DBG142]])
+; DEBUG-NEXT:    [[N2:%.*]] = fmul float [[L2]], [[SCALE]], !dbg [[DBG143:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(float [[N2]], [[META131:![0-9]+]], !DIExpression(), [[DBG143]])
+; DEBUG-NEXT:    br label [[SELECT_END]], !dbg [[DBG144:![0-9]+]]
+; DEBUG:       select.end:
+; DEBUG-NEXT:    [[R1:%.*]] = phi float [ [[N1]], [[SELECT_TRUE_SINK]] ], [ [[L1]], [[ENTRY:%.*]] ], !dbg [[DBG139]]
+; DEBUG-NEXT:    [[R2:%.*]] = phi float [ [[N2]], [[SELECT_TRUE_SINK]] ], [ [[L2]], [[ENTRY]] ], !dbg [[DBG145:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(float [[R1]], [[META132:![0-9]+]], !DIExpression(), [[DBG139]])
+; DEBUG-NEXT:      #dbg_value(float [[R2]], [[META133:![0-9]+]], !DIExpression(), [[DBG145]])
+; DEBUG-NEXT:    store float [[R1]], ptr [[P1:%.*]], align 4, !dbg [[DBG144]]
+; DEBUG-NEXT:    store float [[R2]], ptr [[P2:%.*]], align 4, !dbg [[DBG146:![0-9]+]]
+; DEBUG-NEXT:    ret void, !dbg [[DBG147:![0-9]+]]
+;
+entry:
+  %sq1 = fmul float %l1, %l1
+  %sq2 = fmul float %l2, %l2
+  %total = fadd float %sq1, %sq2
+  %maxsq = fmul float %max, %max
+  %cmp = fcmp ogt float %total, %maxsq
+  %sqrt = call float @llvm.sqrt.f32(float %total)
+  %scale = fdiv float %max, %sqrt
+  %n1 = fmul float %l1, %scale
+  %n2 = fmul float %l2, %scale
+  %r1 = select i1 %cmp, float %n1, float %l1
+  %r2 = select i1 %cmp, float %n2, float %l2
+  store float %r1, ptr %p1
+  store float %r2, ptr %p2
+  ret void
+}
+
+; Math intrinsics that are expanded to library calls only have a placeholder
+; latency in TTI, so they are treated as at least as expensive as a mispredict.
+
+define double @pow_sink(double %a, double %b) {
+; CHECK-LABEL: @pow_sink(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[SEL_FROZEN:%.*]] = freeze double [[A:%.*]]
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ogt double [[SEL_FROZEN]], 1.000000e+00
+; CHECK-NEXT:    br i1 [[CMP]], label [[SELECT_TRUE_SINK:%.*]], label [[SELECT_END:%.*]]
+; CHECK:       select.true.sink:
+; CHECK-NEXT:    [[POW:%.*]] = call double @llvm.pow.f64(double [[A]], double [[B:%.*]])
+; CHECK-NEXT:    br label [[SELECT_END]]
+; CHECK:       select.end:
+; CHECK-NEXT:    [[SEL:%.*]] = phi double [ [[POW]], [[SELECT_TRUE_SINK]] ], [ 2.000000e+00, [[ENTRY:%.*]] ]
+; CHECK-NEXT:    ret double [[SEL]]
+;
+; DEBUG-LABEL: @pow_sink(
+; DEBUG-NEXT:  entry:
+; DEBUG-NEXT:    [[SEL_FROZEN:%.*]] = freeze double [[A:%.*]]
+; DEBUG-NEXT:    [[CMP:%.*]] = fcmp ogt double [[SEL_FROZEN]], 1.000000e+00, !dbg [[DBG153:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i1 [[CMP]], [[META151:![0-9]+]], !DIExpression(), [[DBG153]])
+; DEBUG-NEXT:    br i1 [[CMP]], label [[SELECT_TRUE_SINK:%.*]], label [[SELECT_END:%.*]], !dbg [[DBG154:![0-9]+]]
+; DEBUG:       select.true.sink:
+; DEBUG-NEXT:    [[POW:%.*]] = call double @llvm.pow.f64(double [[A]], double [[B:%.*]]), !dbg [[DBG155:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(double [[POW]], [[META150:![0-9]+]], !DIExpression(), [[DBG155]])
+; DEBUG-NEXT:    br label [[SELECT_END]], !dbg [[DBG156:![0-9]+]]
+; DEBUG:       select.end:
+; DEBUG-NEXT:    [[SEL:%.*]] = phi double [ [[POW]], [[SELECT_TRUE_SINK]] ], [ 2.000000e+00, [[ENTRY:%.*]] ], !dbg [[DBG154]]
+; DEBUG-NEXT:      #dbg_value(double [[SEL]], [[META152:![0-9]+]], !DIExpression(), [[DBG154]])
+; DEBUG-NEXT:    ret double [[SEL]], !dbg [[DBG156]]
+;
+entry:
+  %pow = call double @llvm.pow.f64(double %a, double %b)
+  %cmp = fcmp ogt double %a, 1.0
+  %sel = select i1 %cmp, double %pow, double 2.0
+  ret double %sel
+}
+
+define double @frem_sink(double %a, double %b) {
+; CHECK-LABEL: @frem_sink(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[SEL_FROZEN:%.*]] = freeze double [[A:%.*]]
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ogt double [[SEL_FROZEN]], 1.000000e+00
+; CHECK-NEXT:    br i1 [[CMP]], label [[SELECT_TRUE_SINK:%.*]], label [[SELECT_END:%.*]]
+; CHECK:       select.true.sink:
+; CHECK-NEXT:    [[REM:%.*]] = frem double [[A]], [[B:%.*]]
+; CHECK-NEXT:    br label [[SELECT_END]]
+; CHECK:       select.end:
+; CHECK-NEXT:    [[SEL:%.*]] = phi double [ [[REM]], [[SELECT_TRUE_SINK]] ], [ 2.000000e+00, [[ENTRY:%.*]] ]
+; CHECK-NEXT:    ret double [[SEL]]
+;
+; DEBUG-LABEL: @frem_sink(
+; DEBUG-NEXT:  entry:
+; DEBUG-NEXT:    [[SEL_FROZEN:%.*]] = freeze double [[A:%.*]]
+; DEBUG-NEXT:    [[CMP:%.*]] = fcmp ogt double [[SEL_FROZEN]], 1.000000e+00, !dbg [[DBG162:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i1 [[CMP]], [[META160:![0-9]+]], !DIExpression(), [[DBG162]])
+; DEBUG-NEXT:    br i1 [[CMP]], label [[SELECT_TRUE_SINK:%.*]], label [[SELECT_END:%.*]], !dbg [[DBG163:![0-9]+]]
+; DEBUG:       select.true.sink:
+; DEBUG-NEXT:    [[REM:%.*]] = frem double [[A]], [[B:%.*]], !dbg [[DBG164:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(double [[REM]], [[META159:![0-9]+]], !DIExpression(), [[DBG164]])
+; DEBUG-NEXT:    br label [[SELECT_END]], !dbg [[DBG165:![0-9]+]]
+; DEBUG:       select.end:
+; DEBUG-NEXT:    [[SEL:%.*]] = phi double [ [[REM]], [[SELECT_TRUE_SINK]] ], [ 2.000000e+00, [[ENTRY:%.*]] ], !dbg [[DBG163]]
+; DEBUG-NEXT:      #dbg_value(double [[SEL]], [[META161:![0-9]+]], !DIExpression(), [[DBG163]])
+; DEBUG-NEXT:    ret double [[SEL]], !dbg [[DBG165]]
+;
+entry:
+  %rem = frem double %a, %b
+  %cmp = fcmp ogt double %a, 1.0
+  %sel = select i1 %cmp, double %rem, double 2.0
+  ret double %sel
+}
+
+declare i32 @speculatable_fn(i32, i32) speculatable memory(none) nounwind willreturn
+
+define i32 @speculatable_call_sink(i32 %a, i32 %b) {
+; CHECK-LABEL: @speculatable_call_sink(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[SEL_FROZEN:%.*]] = freeze i32 [[A:%.*]]
+; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[SEL_FROZEN]], 5
+; CHECK-NEXT:    br i1 [[CMP]], label [[SELECT_TRUE_SINK:%.*]], label [[SELECT_END:%.*]]
+; CHECK:       select.true.sink:
+; CHECK-NEXT:    [[CALL:%.*]] = call i32 @speculatable_fn(i32 [[A]], i32 [[B:%.*]])
+; CHECK-NEXT:    br label [[SELECT_END]]
+; CHECK:       select.end:
+; CHECK-NEXT:    [[SEL:%.*]] = phi i32 [ [[CALL]], [[SELECT_TRUE_SINK]] ], [ [[B]], [[ENTRY:%.*]] ]
+; CHECK-NEXT:    ret i32 [[SEL]]
+;
+; DEBUG-LABEL: @speculatable_call_sink(
+; DEBUG-NEXT:  entry:
+; DEBUG-NEXT:    [[SEL_FROZEN:%.*]] = freeze i32 [[A:%.*]]
+; DEBUG-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[SEL_FROZEN]], 5, !dbg [[DBG171:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i1 [[CMP]], [[META169:![0-9]+]], !DIExpression(), [[DBG171]])
+; DEBUG-NEXT:    br i1 [[CMP]], label [[SELECT_TRUE_SINK:%.*]], label [[SELECT_END:%.*]], !dbg [[DBG172:![0-9]+]]
+; DEBUG:       select.true.sink:
+; DEBUG-NEXT:    [[CALL:%.*]] = call i32 @speculatable_fn(i32 [[A]], i32 [[B:%.*]]), !dbg [[DBG173:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i32 [[CALL]], [[META168:![0-9]+]], !DIExpression(), [[DBG173]])
+; DEBUG-NEXT:    br label [[SELECT_END]], !dbg [[DBG174:![0-9]+]]
+; DEBUG:       select.end:
+; DEBUG-NEXT:    [[SEL:%.*]] = phi i32 [ [[CALL]], [[SELECT_TRUE_SINK]] ], [ [[B]], [[ENTRY:%.*]] ], !dbg [[DBG172]]
+; DEBUG-NEXT:      #dbg_value(i32 [[SEL]], [[META170:![0-9]+]], !DIExpression(), [[DBG172]])
+; DEBUG-NEXT:    ret i32 [[SEL]], !dbg [[DBG174]]
+;
+entry:
+  %call = call i32 @speculatable_fn(i32 %a, i32 %b)
+  %cmp = icmp sgt i32 %a, 5
+  %sel = select i1 %cmp, i32 %call, i32 %b
+  ret i32 %sel
+}
+
+; A division by a constant is lowered to a multiply and shifts, which is far
+; cheaper than a branch mispredict, so keep the select.
+
+define i32 @sdiv_const_no_sink(i32 %a, i32 %b) {
+; CHECK-LABEL: @sdiv_const_no_sink(
+; CHECK-NEXT:    [[DIV:%.*]] = sdiv i32 [[A:%.*]], 100
+; CHECK-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[B:%.*]], 1599
+; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[CMP]], i32 [[B]], i32 [[DIV]]
+; CHECK-NEXT:    ret i32 [[SEL]]
+;
+; DEBUG-LABEL: @sdiv_const_no_sink(
+; DEBUG-NEXT:    [[DIV:%.*]] = sdiv i32 [[A:%.*]], 100, !dbg [[DBG180:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i32 [[DIV]], [[META177:![0-9]+]], !DIExpression(), [[DBG180]])
+; DEBUG-NEXT:    [[CMP:%.*]] = icmp sgt i32 [[B:%.*]], 1599, !dbg [[DBG181:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i1 [[CMP]], [[META178:![0-9]+]], !DIExpression(), [[DBG181]])
+; DEBUG-NEXT:    [[SEL:%.*]] = select i1 [[CMP]], i32 [[B]], i32 [[DIV]], !dbg [[DBG182:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i32 [[SEL]], [[META179:![0-9]+]], !DIExpression(), [[DBG182]])
+; DEBUG-NEXT:    ret i32 [[SEL]], !dbg [[DBG183:![0-9]+]]
+;
+  %div = sdiv i32 %a, 100
+  %cmp = icmp sgt i32 %b, 1599
+  %sel = select i1 %cmp, i32 %b, i32 %div
+  ret i32 %sel
+}
+
+; Saturating subtract is a few cheap instructions; keep the select.
+
+define i16 @ssub_sat_no_sink(i16 %a, i16 %b, i16 %c) {
+; CHECK-LABEL: @ssub_sat_no_sink(
+; CHECK-NEXT:    [[SUB:%.*]] = call i16 @llvm.ssub.sat.i16(i16 [[A:%.*]], i16 [[B:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = icmp eq i16 [[C:%.*]], 0
+; CHECK-NEXT:    [[SEL:%.*]] = select i1 [[CMP]], i16 [[C]], i16 [[SUB]]
+; CHECK-NEXT:    ret i16 [[SEL]]
+;
+; DEBUG-LABEL: @ssub_sat_no_sink(
+; DEBUG-NEXT:    [[SUB:%.*]] = call i16 @llvm.ssub.sat.i16(i16 [[A:%.*]], i16 [[B:%.*]]), !dbg [[DBG190:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i16 [[SUB]], [[META186:![0-9]+]], !DIExpression(), [[DBG190]])
+; DEBUG-NEXT:    [[CMP:%.*]] = icmp eq i16 [[C:%.*]], 0, !dbg [[DBG191:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i1 [[CMP]], [[META188:![0-9]+]], !DIExpression(), [[DBG191]])
+; DEBUG-NEXT:    [[SEL:%.*]] = select i1 [[CMP]], i16 [[C]], i16 [[SUB]], !dbg [[DBG192:![0-9]+]]
+; DEBUG-NEXT:      #dbg_value(i16 [[SEL]], [[META189:![0-9]+]], !DIExpression(), [[DBG192]])
+; DEBUG-NEXT:    ret i16 [[SEL]], !dbg [[DBG193:![0-9]+]]
+;
+  %sub = call i16 @llvm.ssub.sat.i16(i16 %a, i16 %b)
+  %cmp = icmp eq i16 %c, 0
+  %sel = select i1 %cmp, i16 %c, i16 %sub
+  ret i16 %sel
+}
+
+attributes #0 = { "target-cpu"="haswell" }
