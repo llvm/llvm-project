@@ -145,10 +145,19 @@ Named maintainers, if available, should be contacted first, as they're more acti
 #### Type Dialects
 * ‘tensor’ Dialect (tensor)
 * ‘memref’ Dialect (tensor)
-* ‘vector’ Dialect (tensor + [@dcaballe](https://github.com/dcaballe), [@FedericoBruzzone](https://github.com/federicobruzzone), [@Groverkss](https://github.com/Groverkss))
+* ‘vector’ Dialect (tensor + [@dcaballe](https://github.com/dcaballe), [@FedericoBruzzone](https://github.com/federicobruzzone),
 * ‘sparse_tensor’ Dialect ([@aartbik](https://github.com/aartbik)
 
 #### Accessory Dialects
 * ‘bufferization’ Dialect (tensor, [@matthias-springer](https://github.com/matthias-springer))
 * ‘ml_program’ Dialect ([@jpienaar](https://github.com/jpienaar))
 * ‘quant’ Dialect (unmaintained)
+
+## Inactive Maintainers
+
+The following people have graciously spent time performing maintainer
+responsibilities but are no longer active in that role. Thank you for all your
+help with the success of the project!
+
+### Dialects
+Kunwar Grover [@Groverkss](https://github.com/Groverkss)) -- Vector Dialect
