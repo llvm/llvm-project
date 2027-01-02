@@ -50,6 +50,7 @@
 #include "llvm/Support/Allocator.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/MemoryBuffer.h"
+#include <array>
 #include <cassert>
 #include <cstddef>
 #include <limits>
@@ -555,9 +556,15 @@ public:
 
   /// Get the index ID for the loaded SourceLocation offset.
   ///
+  /// If \p StartOffset and \p EndOffset are non-null, they are populated with
+  /// the half-open offset range [StartOffset, EndOffset) of the returned entry
+  /// on success.
+  ///
   /// \returns Invalid index ID (0) if an error occurred that prevented the
-  /// SLocEntry  from being loaded.
-  virtual int getSLocEntryID(SourceLocation::UIntTy SLocOffset) = 0;
+  /// SLocEntry from being loaded.
+  virtual int getSLocEntryID(SourceLocation::UIntTy SLocOffset,
+                             SourceLocation::UIntTy *StartOffset = nullptr,
+                             SourceLocation::UIntTy *EndOffset = nullptr) = 0;
 
   /// Retrieve the module import location and name for the given ID, if
   /// in fact it was loaded from a module (rather than, say, a precompiled
@@ -771,13 +778,93 @@ class SourceManager : public RefCountedBase<SourceManager> {
   /// An external source for source location entries.
   ExternalSLocEntrySource *ExternalSLocEntries = nullptr;
 
-  /// A one-entry cache to speed up getFileID.
-  ///
-  /// LastFileIDLookup records the last FileID looked up or created, because it
-  /// is very common to look up many tokens from the same file.
-  mutable FileID LastFileIDLookup;
-  mutable SourceLocation::UIntTy LastLookupStartOffset;
-  mutable SourceLocation::UIntTy LastLookupEndOffset; // exclude
+  /// A small MRU cache to speed up getFileID and getDecomposedLoc for both
+  /// local and loaded FileIDs.
+  class FileIDMRUCache {
+  public:
+    /// A cached FileID and its half-open offset range [StartOffset, EndOffset).
+    struct Entry {
+      SourceLocation::UIntTy StartOffset = 0;
+      SourceLocation::UIntTy EndOffset = 0; // exclusive
+      FileID FID;
+
+      bool contains(SourceLocation::UIntTy Offset) const {
+        return Offset >= StartOffset && Offset < EndOffset;
+      }
+    };
+
+    /// Reset all cache slots to empty invalid entries.
+    void clear() { Entries.fill({}); }
+
+    /// Return the most recently accessed or inserted cache entry (slot 0).
+    const Entry &mostRecent() const { return Entries[0]; }
+
+    /// Look up \p SLocOffset in the cache. On a hit in slots 1..N-1, promotes
+    /// the matching entry to slot 0 (MRU). Returns a pointer to the matching
+    /// entry, or nullptr on a miss.
+    const Entry *lookup(SourceLocation::UIntTy SLocOffset) {
+      if (Entries[0].contains(SLocOffset))
+        return &Entries[0];
+      for (unsigned I = 1; I < Entries.size(); ++I) {
+        if (Entries[I].contains(SLocOffset)) {
+          // Promote the hit to slot 0 (written explicitly instead of
+          // std::rotate for hot-path performance).
+          static_assert(std::tuple_size_v<decltype(Entries)> == 4,
+                        "Update shift switch when changing cache size");
+          Entry Hit = Entries[I];
+          switch (I) {
+          case 3:
+            Entries[3] = Entries[2];
+            [[fallthrough]];
+          case 2:
+            Entries[2] = Entries[1];
+            [[fallthrough]];
+          case 1:
+            Entries[1] = Entries[0];
+            break;
+          default:
+            llvm_unreachable("unexpected cache index");
+          }
+          Entries[0] = Hit;
+          return &Entries[0];
+        }
+      }
+      return nullptr;
+    }
+
+    /// Insert a new entry at slot 0 (MRU), shifting existing entries down and
+    /// evicting the least recently used entry.
+    void insert(FileID FID, SourceLocation::UIntTy StartOffset,
+                SourceLocation::UIntTy EndOffset) {
+      // Written explicitly instead of std::move_backward for hot-path
+      // performance.
+      for (unsigned I = Entries.size() - 1; I > 0; --I)
+        Entries[I] = Entries[I - 1];
+      Entries[0] = {StartOffset, EndOffset, FID};
+    }
+
+    /// Narrow the local SLocEntry search range [LessIndex, GreaterIndex) for
+    /// \p SLocOffset using all cached local FileIDs.
+    void tightenLocalBounds(SourceLocation::UIntTy SLocOffset,
+                            unsigned &LessIndex, unsigned &GreaterIndex) const {
+      for (const Entry &E : Entries) {
+        if (E.FID.ID <= 0)
+          continue;
+        unsigned CachedID = static_cast<unsigned>(E.FID.ID);
+        if (E.StartOffset < SLocOffset) {
+          if (CachedID > LessIndex)
+            LessIndex = CachedID;
+        } else {
+          if (CachedID < GreaterIndex)
+            GreaterIndex = CachedID;
+        }
+      }
+    }
+
+  private:
+    std::array<Entry, 4> Entries;
+  };
+  mutable FileIDMRUCache FileIDCache;
 
   /// Holds information for \#line directives.
   ///
@@ -1287,9 +1374,8 @@ public:
   /// start of the buffer of the location.
   FileIDAndOffset getDecomposedLoc(SourceLocation Loc) const {
     SourceLocation::UIntTy SLocOffset = Loc.getOffset();
-    if (SLocOffset >= LastLookupStartOffset && SLocOffset < LastLookupEndOffset)
-      return std::make_pair(LastFileIDLookup,
-                            SLocOffset - LastLookupStartOffset);
+    if (const FileIDMRUCache::Entry *Hit = FileIDCache.lookup(SLocOffset))
+      return std::make_pair(Hit->FID, SLocOffset - Hit->StartOffset);
     return getDecomposedLocSlow(SLocOffset);
   }
 
@@ -1901,9 +1987,8 @@ private:
   }
 
   FileID getFileID(SourceLocation::UIntTy SLocOffset) const {
-    // If our one-entry cache covers this offset, just return it.
-    if (SLocOffset >= LastLookupStartOffset && SLocOffset < LastLookupEndOffset)
-      return LastFileIDLookup;
+    if (const FileIDMRUCache::Entry *Hit = FileIDCache.lookup(SLocOffset))
+      return Hit->FID;
     return getFileIDSlow(SLocOffset);
   }
 
@@ -1970,7 +2055,8 @@ private:
 
   FileID getFileIDSlow(SourceLocation::UIntTy SLocOffset) const;
   FileID getFileIDLocal(SourceLocation::UIntTy SLocOffset) const;
-  FileID getFileIDLoaded(SourceLocation::UIntTy SLocOffset) const;
+  LLVM_ATTRIBUTE_NOINLINE FileID
+  getFileIDLoaded(SourceLocation::UIntTy SLocOffset) const;
   FileIDAndOffset getDecomposedLocSlow(SourceLocation::UIntTy SLocOffset) const;
 
   SourceLocation getExpansionLocSlowCase(SourceLocation Loc) const;
