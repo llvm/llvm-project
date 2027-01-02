@@ -1,0 +1,4 @@
+module Templates {
+  header "templates.h"
+  export *
+}
