@@ -1400,6 +1400,18 @@ void PassBuilder::addVectorPasses(OptimizationLevel Level,
   FPM.addPass(InferAlignmentPass());
   FPM.addPass(InstCombinePass());
 
+  // Fully unrolling a reduction loop leaves one horizontal vector reduction per
+  // iteration. Those siblings only come into existence after the loop unrolling
+  // above, so the VectorCombine run before it could not see them. Run it once
+  // more so foldBinopOfReductions can collapse them into a single reduction.
+  // Only that fold is enabled here, so the rest of VectorCombine does not
+  // reshape unrelated code at this point in the pipeline.
+  // Guarded on the same condition as the unroller, since without unrolling
+  // there is no opportunity here.
+  if (!isFullLTOPostLink(LTOPhase))
+    FPM.addPass(VectorCombinePass(/*TryEarlyFoldsOnly=*/false,
+                                  /*ReductionFoldsOnly=*/true));
+
   // This is needed for two reasons:
   //   1. It works around problems that instcombine introduces, such as sinking
   //      expensive FP divides into loops containing multiplications using the
