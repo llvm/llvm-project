@@ -338,14 +338,14 @@ DecomposeLinalgOp::matchAndRewrite(GenericOp genericOp,
         residualGenericOpBody->getArgument(residualArgNum);
     rewriter.replaceUsesWithIf(
         inputBlockArg.value(), residualOpReplacementArg, [&](OpOperand &use) {
-          return use.getOwner()->getBlock() == residualGenericOpBody;
+          return residualGenericOp->isProperAncestor(use.getOwner());
         });
 
     Value peeledOpReplacementArg =
         peeledGenericOpBody->getArgument(inputBlockArg.index());
     rewriter.replaceUsesWithIf(
         inputBlockArg.value(), peeledOpReplacementArg, [&](OpOperand &use) {
-          return use.getOwner()->getBlock() == peeledGenericOpBody;
+          return peeledGenericOp->isProperAncestor(use.getOwner());
         });
   }
 
