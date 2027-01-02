@@ -877,19 +877,13 @@ private:
     return !Dependences.contains(Src) || !Dependences.lookup(Src).count(Sink);
   }
 
-  /// Collect the dependences from LoopAccessInfo.
+  /// Collect the dependences from LoopAccessInfo. It ignores all dependences of
+  /// loops which are annotated parallel, so add those within an iteration.
   ///
   /// We process the dependences once during the interleaved access analysis to
   /// enable constant-time dependence queries.
-  void collectDependences() {
-    if (!areDependencesValid())
-      return;
-    const auto &DepChecker = LAI->getDepChecker();
-    auto *Deps = DepChecker.getDependences();
-    for (auto Dep : *Deps)
-      Dependences[Dep.getSource(DepChecker)].insert(
-          Dep.getDestination(DepChecker));
-  }
+  void collectDependences(
+      const MapVector<Instruction *, StrideDescriptor> &AccessStrideInfo);
 };
 
 /// Collect pointer values used by loads and stores whose addresses are derived

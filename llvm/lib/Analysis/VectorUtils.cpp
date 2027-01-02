@@ -1321,6 +1321,54 @@ void InterleavedAccessInfo::collectConstStrideAccesses(
     }
 }
 
+void InterleavedAccessInfo::collectDependences(
+    const MapVector<Instruction *, StrideDescriptor> &AccessStrideInfo) {
+  if (!areDependencesValid())
+    return;
+  const auto &DepChecker = LAI->getDepChecker();
+  auto *Deps = DepChecker.getDependences();
+  for (auto Dep : *Deps)
+    Dependences[Dep.getSource(DepChecker)].insert(
+        Dep.getDestination(DepChecker));
+
+  // LoopAccessInfo ignores all dependences if the loop is annotated parallel.
+  // This is only right for dependences between iterations, so add those within
+  // an iteration, for accesses which are based on the same object.
+  if (!TheLoop->isAnnotatedParallel())
+    return;
+
+  // The accesses to each object, in program order.
+  MapVector<const Value *, SmallVector<const StrideEntry *>> ObjectAccesses;
+  for (const StrideEntry &Access : AccessStrideInfo) {
+    SmallVector<const Value *, 4> Objects;
+    getUnderlyingObjects(getLoadStorePointerOperand(Access.first), Objects, LI);
+    for (const Value *Object : Objects)
+      ObjectAccesses[Object].push_back(&Access);
+  }
+
+  ScalarEvolution *SE = PSE.getSE();
+  for (const auto &[Object, Accesses] : ObjectAccesses) {
+    for (auto AI = Accesses.begin(), E = Accesses.end(); AI != E; ++AI) {
+      const auto &[A, DesA] = **AI;
+      if (!A->mayWriteToMemory())
+        continue;
+      for (const StrideEntry *Later : make_range(std::next(AI), E)) {
+        const auto &[B, DesB] = *Later;
+        // A and B are independent if the distance between them is known, and
+        // large enough.
+        if (const auto *Dist = dyn_cast<SCEVConstant>(
+                SE->getMinusSCEV(DesB.Scev, DesA.Scev))) {
+          int64_t Distance = Dist->getAPInt().getSExtValue();
+          if (Distance >= static_cast<int64_t>(DesA.Size) ||
+              -Distance >= static_cast<int64_t>(DesB.Size))
+            continue;
+        }
+        Dependences[A].insert(B);
+      }
+    }
+  }
+}
+
 // Analyze interleaved accesses and collect them into interleaved load and
 // store groups.
 //
@@ -1372,7 +1420,7 @@ void InterleavedAccessInfo::analyzeInterleaving(
     return;
 
   // Collect the dependences in the loop.
-  collectDependences();
+  collectDependences(AccessStrideInfo);
 
   // Holds all interleaved store groups temporarily.
   SmallSetVector<InterleaveGroup<Instruction> *, 4> StoreGroups;
