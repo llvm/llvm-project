@@ -30,6 +30,7 @@
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Instruction.h"
 #include "llvm/IR/IntrinsicInst.h"
+#include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/IR/ProfDataUtils.h"
@@ -58,6 +59,7 @@ STATISTIC(NumSelectCTLZFolded,
 STATISTIC(NumMemSetsGuarded, "Number of memsets guarded for a zero length");
 STATISTIC(NumTableBasedLowBitsMask,
           "Number of low-bits mask table loads folded to (1 << i) - 1");
+STATISTIC(NumPrefixXorFolded, "Number of prefix xor patterns folded to clmul");
 
 static cl::opt<unsigned> MaxInstrsToScan(
     "aggressive-instcombine-max-scan-instrs", cl::init(64), cl::Hidden,
@@ -2703,6 +2705,62 @@ static bool foldMemSetZeroOrOneLength(Instruction &I, const DataLayout &DL,
   return true;
 }
 
+/// Recursively match a chain of prefix-xor steps:
+///   V = Op0 ^ (Op0 << S)
+/// Each step is mathematically clmul(Op0, (1 << S) + 1). Since carry-less
+/// multiplication is associative, the chain folds to clmul
+/// Returns the accumulated mask on success.
+static std::optional<APInt> matchPrefixXorChain(Value *V, Value *&Root,
+                                                unsigned &Depth) {
+  Value *Op0;
+  const APInt *S = nullptr;
+  if (!match(V, m_Xor(m_Value(Op0), m_Shl(m_Deferred(Op0), m_APInt(S)))) &&
+      !match(V, m_Xor(m_Shl(m_Value(Op0), m_APInt(S)), m_Deferred(Op0))))
+    return std::nullopt;
+
+  unsigned BitWidth = V->getType()->getScalarSizeInBits();
+
+  // Bounds-check on the APInt first so getZExtValue() is safe on wide consts.
+  if (S->uge(BitWidth) || S->isZero())
+    return std::nullopt;
+
+  APInt StepMask = APInt::getOneBitSet(BitWidth, S->getZExtValue()) + 1;
+
+  Value *SubRoot;
+  unsigned SubDepth = 0;
+  if (auto SubMask = matchPrefixXorChain(Op0, SubRoot, SubDepth)) {
+    Root = SubRoot;
+    Depth = SubDepth + 1;
+    return APIntOps::clmul(*SubMask, StepMask);
+  }
+  Root = Op0;
+  Depth = 1;
+  return StepMask;
+}
+
+/// Fold a chain of prefix-xor steps into a single @llvm.clmul call.
+/// Only chains of >= 2 steps are folded; a lone "x ^ (x << s)" is already a
+/// minimal shift+xor pair on most targets
+static bool foldPrefixXor(Instruction &I) {
+  if (!I.getType()->isIntOrIntVectorTy())
+    return false;
+
+  Value *Root;
+  unsigned Depth = 0;
+  std::optional<APInt> Mask = matchPrefixXorChain(&I, Root, Depth);
+
+  if (!Mask || Depth < 2)
+    return false;
+
+  IRBuilder<> Builder(&I);
+  Type *Ty = I.getType();
+  Value *Clmul = Builder.CreateIntrinsic(Intrinsic::clmul, Ty,
+                                         {Root, ConstantInt::get(Ty, *Mask)});
+  I.replaceAllUsesWith(Clmul);
+  ++NumPrefixXorFolded;
+  return true;
+}
+
 /// This is the entry point for folds that could be implemented in regular
 /// InstCombine, but they are separated because they are not expected to
 /// occur frequently and/or have more than a constant-length pattern match.
@@ -2765,6 +2823,9 @@ static bool foldUnusualPatterns(Function &F, DominatorTree &DT,
         }
         if (foldMemSetZeroOrOneLength(I, DL, TLI, AC, DT, MadeCFGChange))
           MadeChange = true;
+        break;
+      case Instruction::Xor:
+        MadeChange |= foldPrefixXor(I);
         break;
       default:;
       }
