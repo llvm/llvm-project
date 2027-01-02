@@ -46,6 +46,13 @@ public:
 
   bool hasBP(const MachineFunction &MF) const;
 
+  static constexpr Align MinRVVStackAlign = Align::Constant<16>();
+
+  /// Return true if scalable locals increased the required stack alignment.
+  bool updateRVVStackAlignment(MachineFrameInfo &MFI) const;
+
+  bool hasRVVCalleeSave(const MachineFunction &MF) const;
+
   bool hasReservedCallFrame(const MachineFunction &MF) const override;
   MachineBasicBlock::iterator
   eliminateCallFramePseudoInstr(MachineFunction &MF, MachineBasicBlock &MBB,

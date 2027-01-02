@@ -637,6 +637,14 @@ void RISCVInstrInfo::copyPhysReg(MachineBasicBlock &MBB,
   llvm_unreachable("Impossible reg-to-reg copy");
 }
 
+// RVV allocation runs before GPR allocation. Record the alignment of new
+// spills before the GPR allocator freezes reserved registers.
+static void setRVVSpillSlot(MachineFrameInfo &MFI, int FI) {
+  MFI.setStackID(FI, TargetStackID::ScalableVector);
+  if (MFI.isStackRealignable())
+    MFI.ensureMaxAlignment(RISCVFrameLowering::MinRVVStackAlign);
+}
+
 void RISCVInstrInfo::storeRegToStackSlot(MachineBasicBlock &MBB,
                                          MachineBasicBlock::iterator I,
                                          Register SrcReg, bool IsKill, int FI,
@@ -706,7 +714,7 @@ void RISCVInstrInfo::storeRegToStackSlot(MachineBasicBlock &MBB,
         MachinePointerInfo::getFixedStack(*MF, FI), MachineMemOperand::MOStore,
         TypeSize::getScalable(MFI.getObjectSize(FI)), Alignment);
 
-    MFI.setStackID(FI, TargetStackID::ScalableVector);
+    setRVVSpillSlot(MFI, FI);
     BuildMI(MBB, I, DebugLoc(), get(Opcode))
         .addReg(SrcReg, getKillRegState(IsKill))
         .addFrameIndex(FI)
@@ -798,7 +806,7 @@ void RISCVInstrInfo::loadRegFromStackSlot(MachineBasicBlock &MBB,
         MachinePointerInfo::getFixedStack(*MF, FI), MachineMemOperand::MOLoad,
         TypeSize::getScalable(MFI.getObjectSize(FI)), Alignment);
 
-    MFI.setStackID(FI, TargetStackID::ScalableVector);
+    setRVVSpillSlot(MFI, FI);
     BuildMI(MBB, I, DL, get(Opcode), DstReg)
         .addFrameIndex(FI)
         .addMemOperand(MMO)
