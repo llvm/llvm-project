@@ -219,6 +219,34 @@ def J_CustomStorageCtorAttr : AttrDef<Test_Dialect, "CustomStorageCtorAttr"> {
 // DEF: static CustomStorageCtorAttrAttrStorage *construct
 // DEF-SAME: (::mlir::AttributeStorageAllocator &allocator, KeyTy &&tblgenKey);
 
+def K_DeprecatedBuilderAttr : TestAttr<"DeprecatedBuilder"> {
+  let parameters = (ins "int":$a);
+  let genVerifyDecl = 1;
+  let builders = [
+    AttrBuilder<(ins "unsigned":$a)>,
+    DeprecatedAttrBuilder<"use the unsigned builder", (ins "float":$a)>,
+    DeprecatedAttrBuilderWithInferredContext<"do not infer the context",
+        (ins "::mlir::Type":$type), [{ return {}; }], "::mlir::Attribute">
+  ];
+  let attrName = "test.deprecated_builder";
+}
+
+// Only the methods of the deprecated builders are marked.
+// DECL-LABEL: class DeprecatedBuilderAttr : public ::mlir::Attribute
+// DECL: using Base::getChecked;
+// DECL-NEXT: static DeprecatedBuilderAttr get(::mlir::MLIRContext *context, int a);
+// DECL-NEXT: static DeprecatedBuilderAttr getChecked(::llvm::function_ref<::mlir::InFlightDiagnostic()> emitError, ::mlir::MLIRContext *context, int a);
+// DECL-NEXT: static DeprecatedBuilderAttr get(::mlir::MLIRContext *context, unsigned a);
+// DECL-NEXT: static DeprecatedBuilderAttr getChecked(::llvm::function_ref<::mlir::InFlightDiagnostic()> emitError, ::mlir::MLIRContext *context, unsigned a);
+// DECL-NEXT{LITERAL}: [[deprecated("use the unsigned builder")]]
+// DECL-NEXT: static DeprecatedBuilderAttr get(::mlir::MLIRContext *context, float a);
+// DECL-NEXT{LITERAL}: [[deprecated("use the unsigned builder")]]
+// DECL-NEXT: static DeprecatedBuilderAttr getChecked(::llvm::function_ref<::mlir::InFlightDiagnostic()> emitError, ::mlir::MLIRContext *context, float a);
+// DECL-NEXT{LITERAL}: [[deprecated("do not infer the context")]]
+// DECL-NEXT: static ::mlir::Attribute get(::mlir::Type type);
+// DECL-NEXT{LITERAL}: [[deprecated("do not infer the context")]]
+// DECL-NEXT: static ::mlir::Attribute getChecked(::llvm::function_ref<::mlir::InFlightDiagnostic()> emitError, ::mlir::Type type);
+
 // The registration hook registers every attribute.
 // DECL: class TestDialect;
 // DECL-NEXT: /// Registers the attributes defined in this file with `dialect`.
@@ -228,6 +256,7 @@ def J_CustomStorageCtorAttr : AttrDef<Test_Dialect, "CustomStorageCtorAttr"> {
 // DEF-NEXT:   ::mlir::AbstractAttribute::insert<IndexAttr>(*dialect);
 // DEF-NEXT:   ::mlir::AbstractAttribute::insert<SimpleAAttr>(*dialect);
 // DEF:        ::mlir::AbstractAttribute::insert<CustomStorageCtorAttrAttr>(*dialect);
+// DEF-NEXT:   ::mlir::AbstractAttribute::insert<DeprecatedBuilderAttr>(*dialect);
 // DEF-NEXT: }
 
 // NAME: void registerExtAttributes(TestDialect *dialect)

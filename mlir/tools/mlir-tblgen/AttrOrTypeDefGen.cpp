@@ -623,6 +623,7 @@ void DefGen::emitCustomBuilder(const AttrOrTypeBuilder &builder) {
     auto curMethod = Method(returnType, methodName, props, parameters);
     emitDuplicatedBuilderError(curMethod, methodName, defCls, def);
   }
+  m->setDeprecated(builder.getDeprecatedMessage());
 
   if (!builder.getBody())
     return;
@@ -664,6 +665,7 @@ void DefGen::emitCheckedCustomBuilder(const AttrOrTypeBuilder &builder) {
     auto curMethod = Method(returnType, methodName, props, parameters);
     emitDuplicatedBuilderError(curMethod, methodName, defCls, def);
   }
+  m->setDeprecated(builder.getDeprecatedMessage());
 
   if (!builder.getBody())
     return;

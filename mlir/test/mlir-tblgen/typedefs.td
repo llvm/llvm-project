@@ -160,6 +160,34 @@ def E_IntegerType : TestType<"Integer"> {
 // DECL-NEXT: bool isUnsigned() const { return getSignedness() == Unsigned; }
 }
 
+def F_DeprecatedBuilderType : TestType<"DeprecatedBuilder"> {
+  let parameters = (ins "int":$a);
+  let genVerifyDecl = 1;
+  let builders = [
+    TypeBuilder<(ins "unsigned":$a)>,
+    DeprecatedTypeBuilder<"use the unsigned builder", (ins "float":$a)>,
+    DeprecatedTypeBuilderWithInferredContext<"do not infer the context",
+        (ins "::mlir::Type":$type), [{ return {}; }], "::mlir::Type">
+  ];
+  let typeName = "test.deprecated_builder";
+}
+
+// Only the methods of the deprecated builders are marked.
+// DECL-LABEL: class DeprecatedBuilderType : public ::mlir::Type
+// DECL: using Base::getChecked;
+// DECL-NEXT: static DeprecatedBuilderType get(::mlir::MLIRContext *context, int a);
+// DECL-NEXT: static DeprecatedBuilderType getChecked(::llvm::function_ref<::mlir::InFlightDiagnostic()> emitError, ::mlir::MLIRContext *context, int a);
+// DECL-NEXT: static DeprecatedBuilderType get(::mlir::MLIRContext *context, unsigned a);
+// DECL-NEXT: static DeprecatedBuilderType getChecked(::llvm::function_ref<::mlir::InFlightDiagnostic()> emitError, ::mlir::MLIRContext *context, unsigned a);
+// DECL-NEXT{LITERAL}: [[deprecated("use the unsigned builder")]]
+// DECL-NEXT: static DeprecatedBuilderType get(::mlir::MLIRContext *context, float a);
+// DECL-NEXT{LITERAL}: [[deprecated("use the unsigned builder")]]
+// DECL-NEXT: static DeprecatedBuilderType getChecked(::llvm::function_ref<::mlir::InFlightDiagnostic()> emitError, ::mlir::MLIRContext *context, float a);
+// DECL-NEXT{LITERAL}: [[deprecated("do not infer the context")]]
+// DECL-NEXT: static ::mlir::Type get(::mlir::Type type);
+// DECL-NEXT{LITERAL}: [[deprecated("do not infer the context")]]
+// DECL-NEXT: static ::mlir::Type getChecked(::llvm::function_ref<::mlir::InFlightDiagnostic()> emitError, ::mlir::Type type);
+
 // The registration hook registers every type.
 // DECL: class TestDialect;
 // DECL-NEXT: /// Registers the types defined in this file with `dialect`.
@@ -171,6 +199,7 @@ def E_IntegerType : TestType<"Integer"> {
 // DEF-NEXT:   ::mlir::AbstractType::insert<IndexType>(*dialect);
 // DEF-NEXT:   ::mlir::AbstractType::insert<SingleParameterType>(*dialect);
 // DEF-NEXT:   ::mlir::AbstractType::insert<IntegerType>(*dialect);
+// DEF-NEXT:   ::mlir::AbstractType::insert<DeprecatedBuilderType>(*dialect);
 // DEF-NEXT: }
 
 // NAME: void registerExtTypes(TestDialect *dialect)

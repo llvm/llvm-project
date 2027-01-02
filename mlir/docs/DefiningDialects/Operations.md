@@ -2108,6 +2108,10 @@ which are commonly used as anonymous definitions. These currently include:
 * `DeprecatedOpBuilder`: Can be used in place of `OpBuilder` with the same
   arguments except taking the reason as first argument, e.g.
   `DeprecatedOpBuilder<"use 'build' with foo instead", (ins "int":$bar)>`
+* `DeprecatedAttrBuilder`, `DeprecatedTypeBuilder` and their
+  `WithInferredContext` variants: Can be used in place of `AttrBuilder`,
+  `TypeBuilder`, `AttrBuilderWithInferredContext` and
+  `TypeBuilderWithInferredContext` in the same way.
 
 Note: Support for the `CppDeprecated` mechanism has to be implemented by
 every code generator separately.
