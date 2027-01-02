@@ -1440,8 +1440,7 @@ define void @global_v4i32_align1(ptr addrspace(1) %p, ptr addrspace(1) %out) {
 ; ALIGNED-NEXT:    global_load_ubyte v16, v[0:1], off offset:14
 ; ALIGNED-NEXT:    global_load_ubyte v17, v[0:1], off offset:15
 ; ALIGNED-NEXT:    global_load_ubyte v18, v[0:1], off offset:12
-; ALIGNED-NEXT:    s_nop 0
-; ALIGNED-NEXT:    global_load_ubyte v0, v[0:1], off offset:13
+; ALIGNED-NEXT:    global_load_ubyte v20, v[0:1], off offset:13
 ; ALIGNED-NEXT:    s_waitcnt vmcnt(15)
 ; ALIGNED-NEXT:    global_store_byte v[2:3], v4, off offset:2
 ; ALIGNED-NEXT:    s_waitcnt vmcnt(15)
@@ -1473,7 +1472,7 @@ define void @global_v4i32_align1(ptr addrspace(1) %p, ptr addrspace(1) %out) {
 ; ALIGNED-NEXT:    s_waitcnt vmcnt(15)
 ; ALIGNED-NEXT:    global_store_byte v[2:3], v18, off offset:12
 ; ALIGNED-NEXT:    s_waitcnt vmcnt(15)
-; ALIGNED-NEXT:    global_store_byte v[2:3], v0, off offset:13
+; ALIGNED-NEXT:    global_store_byte v[2:3], v20, off offset:13
 ; ALIGNED-NEXT:    s_waitcnt vmcnt(0)
 ; ALIGNED-NEXT:    s_setpc_b64 s[30:31]
 ;

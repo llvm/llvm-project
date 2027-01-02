@@ -313,55 +313,48 @@ define void @func_caller_byval(ptr addrspace(5) %argptr) #2 {
 ; MUBUF-NEXT:    buffer_store_dword v1, off, s[0:3], s32
 ; MUBUF-NEXT:    s_waitcnt vmcnt(1)
 ; MUBUF-NEXT:    buffer_store_dword v2, off, s[0:3], s32 offset:4
-; MUBUF-NEXT:    buffer_load_dword v1, v0, s[0:3], 0 offen offset:8
-; MUBUF-NEXT:    s_nop 0
-; MUBUF-NEXT:    buffer_load_dword v2, v0, s[0:3], 0 offen offset:12
+; MUBUF-NEXT:    buffer_load_dword v3, v0, s[0:3], 0 offen offset:8
+; MUBUF-NEXT:    buffer_load_dword v4, v0, s[0:3], 0 offen offset:12
 ; MUBUF-NEXT:    s_waitcnt vmcnt(1)
-; MUBUF-NEXT:    buffer_store_dword v1, off, s[0:3], s32 offset:8
+; MUBUF-NEXT:    buffer_store_dword v3, off, s[0:3], s32 offset:8
 ; MUBUF-NEXT:    s_waitcnt vmcnt(1)
-; MUBUF-NEXT:    buffer_store_dword v2, off, s[0:3], s32 offset:12
-; MUBUF-NEXT:    buffer_load_dword v1, v0, s[0:3], 0 offen offset:16
-; MUBUF-NEXT:    s_nop 0
-; MUBUF-NEXT:    buffer_load_dword v2, v0, s[0:3], 0 offen offset:20
+; MUBUF-NEXT:    buffer_store_dword v4, off, s[0:3], s32 offset:12
+; MUBUF-NEXT:    buffer_load_dword v5, v0, s[0:3], 0 offen offset:16
+; MUBUF-NEXT:    buffer_load_dword v6, v0, s[0:3], 0 offen offset:20
 ; MUBUF-NEXT:    s_waitcnt vmcnt(1)
-; MUBUF-NEXT:    buffer_store_dword v1, off, s[0:3], s32 offset:16
+; MUBUF-NEXT:    buffer_store_dword v5, off, s[0:3], s32 offset:16
 ; MUBUF-NEXT:    s_waitcnt vmcnt(1)
-; MUBUF-NEXT:    buffer_store_dword v2, off, s[0:3], s32 offset:20
-; MUBUF-NEXT:    buffer_load_dword v1, v0, s[0:3], 0 offen offset:24
-; MUBUF-NEXT:    s_nop 0
-; MUBUF-NEXT:    buffer_load_dword v2, v0, s[0:3], 0 offen offset:28
+; MUBUF-NEXT:    buffer_store_dword v6, off, s[0:3], s32 offset:20
+; MUBUF-NEXT:    buffer_load_dword v7, v0, s[0:3], 0 offen offset:24
+; MUBUF-NEXT:    buffer_load_dword v8, v0, s[0:3], 0 offen offset:28
 ; MUBUF-NEXT:    s_waitcnt vmcnt(1)
-; MUBUF-NEXT:    buffer_store_dword v1, off, s[0:3], s32 offset:24
+; MUBUF-NEXT:    buffer_store_dword v7, off, s[0:3], s32 offset:24
 ; MUBUF-NEXT:    s_waitcnt vmcnt(1)
-; MUBUF-NEXT:    buffer_store_dword v2, off, s[0:3], s32 offset:28
-; MUBUF-NEXT:    buffer_load_dword v1, v0, s[0:3], 0 offen offset:32
-; MUBUF-NEXT:    s_nop 0
-; MUBUF-NEXT:    buffer_load_dword v2, v0, s[0:3], 0 offen offset:36
+; MUBUF-NEXT:    buffer_store_dword v8, off, s[0:3], s32 offset:28
+; MUBUF-NEXT:    buffer_load_dword v9, v0, s[0:3], 0 offen offset:32
+; MUBUF-NEXT:    buffer_load_dword v10, v0, s[0:3], 0 offen offset:36
 ; MUBUF-NEXT:    s_waitcnt vmcnt(1)
-; MUBUF-NEXT:    buffer_store_dword v1, off, s[0:3], s32 offset:32
+; MUBUF-NEXT:    buffer_store_dword v9, off, s[0:3], s32 offset:32
 ; MUBUF-NEXT:    s_waitcnt vmcnt(1)
-; MUBUF-NEXT:    buffer_store_dword v2, off, s[0:3], s32 offset:36
-; MUBUF-NEXT:    buffer_load_dword v1, v0, s[0:3], 0 offen offset:40
-; MUBUF-NEXT:    s_nop 0
-; MUBUF-NEXT:    buffer_load_dword v2, v0, s[0:3], 0 offen offset:44
+; MUBUF-NEXT:    buffer_store_dword v10, off, s[0:3], s32 offset:36
+; MUBUF-NEXT:    buffer_load_dword v11, v0, s[0:3], 0 offen offset:40
+; MUBUF-NEXT:    buffer_load_dword v12, v0, s[0:3], 0 offen offset:44
 ; MUBUF-NEXT:    s_waitcnt vmcnt(1)
-; MUBUF-NEXT:    buffer_store_dword v1, off, s[0:3], s32 offset:40
+; MUBUF-NEXT:    buffer_store_dword v11, off, s[0:3], s32 offset:40
 ; MUBUF-NEXT:    s_waitcnt vmcnt(1)
-; MUBUF-NEXT:    buffer_store_dword v2, off, s[0:3], s32 offset:44
-; MUBUF-NEXT:    buffer_load_dword v1, v0, s[0:3], 0 offen offset:48
-; MUBUF-NEXT:    s_nop 0
-; MUBUF-NEXT:    buffer_load_dword v2, v0, s[0:3], 0 offen offset:52
+; MUBUF-NEXT:    buffer_store_dword v12, off, s[0:3], s32 offset:44
+; MUBUF-NEXT:    buffer_load_dword v13, v0, s[0:3], 0 offen offset:48
+; MUBUF-NEXT:    buffer_load_dword v14, v0, s[0:3], 0 offen offset:52
 ; MUBUF-NEXT:    s_waitcnt vmcnt(1)
-; MUBUF-NEXT:    buffer_store_dword v1, off, s[0:3], s32 offset:48
+; MUBUF-NEXT:    buffer_store_dword v13, off, s[0:3], s32 offset:48
 ; MUBUF-NEXT:    s_waitcnt vmcnt(1)
-; MUBUF-NEXT:    buffer_store_dword v2, off, s[0:3], s32 offset:52
-; MUBUF-NEXT:    buffer_load_dword v1, v0, s[0:3], 0 offen offset:56
-; MUBUF-NEXT:    s_nop 0
-; MUBUF-NEXT:    buffer_load_dword v2, v0, s[0:3], 0 offen offset:60
+; MUBUF-NEXT:    buffer_store_dword v14, off, s[0:3], s32 offset:52
+; MUBUF-NEXT:    buffer_load_dword v15, v0, s[0:3], 0 offen offset:56
+; MUBUF-NEXT:    buffer_load_dword v16, v0, s[0:3], 0 offen offset:60
 ; MUBUF-NEXT:    s_waitcnt vmcnt(1)
-; MUBUF-NEXT:    buffer_store_dword v1, off, s[0:3], s32 offset:56
+; MUBUF-NEXT:    buffer_store_dword v15, off, s[0:3], s32 offset:56
 ; MUBUF-NEXT:    s_waitcnt vmcnt(1)
-; MUBUF-NEXT:    buffer_store_dword v2, off, s[0:3], s32 offset:60
+; MUBUF-NEXT:    buffer_store_dword v16, off, s[0:3], s32 offset:60
 ; MUBUF-NEXT:    s_swappc_b64 s[30:31], s[4:5]
 ; MUBUF-NEXT:    v_readlane_b32 s30, v40, 0
 ; MUBUF-NEXT:    v_readlane_b32 s31, v40, 1
@@ -392,27 +385,27 @@ define void @func_caller_byval(ptr addrspace(5) %argptr) #2 {
 ; FLATSCR-NEXT:    s_addc_u32 s1, s1, external_void_func_byval@rel32@hi+12
 ; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
 ; FLATSCR-NEXT:    scratch_store_dwordx2 off, v[1:2], s32
-; FLATSCR-NEXT:    scratch_load_dwordx2 v[1:2], v0, off offset:8
+; FLATSCR-NEXT:    scratch_load_dwordx2 v[3:4], v0, off offset:8
 ; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx2 off, v[1:2], s32 offset:8
-; FLATSCR-NEXT:    scratch_load_dwordx2 v[1:2], v0, off offset:16
+; FLATSCR-NEXT:    scratch_store_dwordx2 off, v[3:4], s32 offset:8
+; FLATSCR-NEXT:    scratch_load_dwordx2 v[5:6], v0, off offset:16
 ; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx2 off, v[1:2], s32 offset:16
-; FLATSCR-NEXT:    scratch_load_dwordx2 v[1:2], v0, off offset:24
+; FLATSCR-NEXT:    scratch_store_dwordx2 off, v[5:6], s32 offset:16
+; FLATSCR-NEXT:    scratch_load_dwordx2 v[7:8], v0, off offset:24
 ; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx2 off, v[1:2], s32 offset:24
-; FLATSCR-NEXT:    scratch_load_dwordx2 v[1:2], v0, off offset:32
+; FLATSCR-NEXT:    scratch_store_dwordx2 off, v[7:8], s32 offset:24
+; FLATSCR-NEXT:    scratch_load_dwordx2 v[9:10], v0, off offset:32
 ; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx2 off, v[1:2], s32 offset:32
-; FLATSCR-NEXT:    scratch_load_dwordx2 v[1:2], v0, off offset:40
+; FLATSCR-NEXT:    scratch_store_dwordx2 off, v[9:10], s32 offset:32
+; FLATSCR-NEXT:    scratch_load_dwordx2 v[11:12], v0, off offset:40
 ; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx2 off, v[1:2], s32 offset:40
-; FLATSCR-NEXT:    scratch_load_dwordx2 v[1:2], v0, off offset:48
+; FLATSCR-NEXT:    scratch_store_dwordx2 off, v[11:12], s32 offset:40
+; FLATSCR-NEXT:    scratch_load_dwordx2 v[13:14], v0, off offset:48
 ; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx2 off, v[1:2], s32 offset:48
-; FLATSCR-NEXT:    scratch_load_dwordx2 v[0:1], v0, off offset:56
+; FLATSCR-NEXT:    scratch_store_dwordx2 off, v[13:14], s32 offset:48
+; FLATSCR-NEXT:    scratch_load_dwordx2 v[16:17], v0, off offset:56
 ; FLATSCR-NEXT:    s_waitcnt vmcnt(0)
-; FLATSCR-NEXT:    scratch_store_dwordx2 off, v[0:1], s32 offset:56
+; FLATSCR-NEXT:    scratch_store_dwordx2 off, v[16:17], s32 offset:56
 ; FLATSCR-NEXT:    s_swappc_b64 s[30:31], s[0:1]
 ; FLATSCR-NEXT:    v_readlane_b32 s30, v40, 0
 ; FLATSCR-NEXT:    v_readlane_b32 s31, v40, 1

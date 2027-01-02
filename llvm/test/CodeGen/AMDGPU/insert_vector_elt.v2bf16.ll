@@ -621,9 +621,9 @@ define amdgpu_kernel void @v_insertelement_v2bf16_dynamic_vgpr(ptr addrspace(1) 
 ; VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v1, vcc
 ; VI-NEXT:    v_mov_b32_e32 v3, s3
 ; VI-NEXT:    flat_load_dword v4, v[0:1]
-; VI-NEXT:    v_add_u32_e32 v0, vcc, s2, v2
-; VI-NEXT:    v_addc_u32_e32 v1, vcc, 0, v3, vcc
-; VI-NEXT:    flat_load_dword v3, v[0:1]
+; VI-NEXT:    v_add_u32_e32 v6, vcc, s2, v2
+; VI-NEXT:    v_addc_u32_e32 v7, vcc, 0, v3, vcc
+; VI-NEXT:    flat_load_dword v3, v[6:7]
 ; VI-NEXT:    s_mov_b32 s2, 0xffff
 ; VI-NEXT:    v_add_u32_e32 v0, vcc, s0, v2
 ; VI-NEXT:    v_mov_b32_e32 v1, s1
@@ -1868,12 +1868,12 @@ define amdgpu_kernel void @v_insertelement_v16bf16_dynamic(ptr addrspace(1) %out
 ; VI-NEXT:    s_waitcnt lgkmcnt(0)
 ; VI-NEXT:    v_mov_b32_e32 v0, s3
 ; VI-NEXT:    v_add_u32_e32 v4, vcc, s2, v8
-; VI-NEXT:    s_lshr_b32 flat_scratch_hi, s12, 8
 ; VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v0, vcc
+; VI-NEXT:    v_add_u32_e32 v10, vcc, 16, v4
+; VI-NEXT:    s_lshr_b32 flat_scratch_hi, s12, 8
+; VI-NEXT:    v_addc_u32_e32 v11, vcc, 0, v5, vcc
 ; VI-NEXT:    flat_load_dwordx4 v[0:3], v[4:5]
-; VI-NEXT:    v_add_u32_e32 v4, vcc, 16, v4
-; VI-NEXT:    v_addc_u32_e32 v5, vcc, 0, v5, vcc
-; VI-NEXT:    flat_load_dwordx4 v[4:7], v[4:5]
+; VI-NEXT:    flat_load_dwordx4 v[4:7], v[10:11]
 ; VI-NEXT:    v_mov_b32_e32 v9, s1
 ; VI-NEXT:    s_and_b32 s1, s5, 3
 ; VI-NEXT:    v_add_u32_e32 v8, vcc, s0, v8
@@ -1902,14 +1902,14 @@ define amdgpu_kernel void @v_insertelement_v16bf16_dynamic(ptr addrspace(1) %out
 ; VI-NEXT:    v_addc_u32_e32 v11, vcc, 0, v9, vcc
 ; VI-NEXT:    s_waitcnt vmcnt(1)
 ; VI-NEXT:    v_bfi_b32 v3, s3, v12, v3
-; VI-NEXT:    v_bfi_b32 v2, s5, v13, v2
-; VI-NEXT:    v_bfi_b32 v1, s4, v12, v1
-; VI-NEXT:    v_bfi_b32 v0, s6, v13, v0
 ; VI-NEXT:    s_waitcnt vmcnt(0)
 ; VI-NEXT:    v_bfi_b32 v7, s7, v12, v7
 ; VI-NEXT:    v_bfi_b32 v6, s8, v13, v6
 ; VI-NEXT:    v_bfi_b32 v5, s1, v12, v5
 ; VI-NEXT:    v_bfi_b32 v4, s0, v13, v4
+; VI-NEXT:    v_bfi_b32 v2, s5, v13, v2
+; VI-NEXT:    v_bfi_b32 v1, s4, v12, v1
+; VI-NEXT:    v_bfi_b32 v0, s6, v13, v0
 ; VI-NEXT:    flat_store_dwordx4 v[10:11], v[4:7]
 ; VI-NEXT:    flat_store_dwordx4 v[8:9], v[0:3]
 ; VI-NEXT:    s_endpgm

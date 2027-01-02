@@ -1283,9 +1283,9 @@ define void @memcpy_p0_p0_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(0)
 ; UNROLL3-NEXT:    flat_load_dwordx4 v[4:7], v[2:3] offset:2016
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
 ; UNROLL3-NEXT:    flat_store_dwordx4 v[0:1], v[4:7] offset:2016
-; UNROLL3-NEXT:    flat_load_dwordx4 v[2:5], v[2:3] offset:2032
+; UNROLL3-NEXT:    flat_load_dwordx4 v[8:11], v[2:3] offset:2032
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; UNROLL3-NEXT:    flat_store_dwordx4 v[0:1], v[2:5] offset:2032
+; UNROLL3-NEXT:    flat_store_dwordx4 v[0:1], v[8:11] offset:2032
 ; UNROLL3-NEXT:    s_waitcnt lgkmcnt(0)
 ; UNROLL3-NEXT:    s_setpc_b64 s[30:31]
 entry:
@@ -2558,9 +2558,9 @@ define void @memcpy_p1_p1_sz2048(ptr addrspace(1) align 1 %dst, ptr addrspace(1)
 ; UNROLL3-NEXT:    global_load_dwordx4 v[4:7], v[2:3], off offset:2016
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(0)
 ; UNROLL3-NEXT:    global_store_dwordx4 v[0:1], v[4:7], off offset:2016
-; UNROLL3-NEXT:    global_load_dwordx4 v[2:5], v[2:3], off offset:2032
+; UNROLL3-NEXT:    global_load_dwordx4 v[8:11], v[2:3], off offset:2032
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL3-NEXT:    global_store_dwordx4 v[0:1], v[2:5], off offset:2032
+; UNROLL3-NEXT:    global_store_dwordx4 v[0:1], v[8:11], off offset:2032
 ; UNROLL3-NEXT:    s_setpc_b64 s[30:31]
 entry:
   tail call void @llvm.memcpy.p1.p1.i64(ptr addrspace(1) noundef nonnull align 1 %dst, ptr addrspace(1) noundef nonnull align 1 %src, i64 2048, i1 false)
@@ -5337,16 +5337,16 @@ define void @memcpy_p5_p5_sz2048(ptr addrspace(5) align 1 %dst, ptr addrspace(5)
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(0)
 ; UNROLL3-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:2016
 ; UNROLL3-NEXT:    s_clause 0x3
-; UNROLL3-NEXT:    buffer_load_dword v2, v1, s[0:3], 0 offen offset:2044
-; UNROLL3-NEXT:    buffer_load_dword v3, v1, s[0:3], 0 offen offset:2040
-; UNROLL3-NEXT:    buffer_load_dword v4, v1, s[0:3], 0 offen offset:2036
+; UNROLL3-NEXT:    buffer_load_dword v6, v1, s[0:3], 0 offen offset:2044
+; UNROLL3-NEXT:    buffer_load_dword v7, v1, s[0:3], 0 offen offset:2040
+; UNROLL3-NEXT:    buffer_load_dword v8, v1, s[0:3], 0 offen offset:2036
 ; UNROLL3-NEXT:    buffer_load_dword v1, v1, s[0:3], 0 offen offset:2032
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(3)
-; UNROLL3-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:2044
+; UNROLL3-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:2044
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(2)
-; UNROLL3-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:2040
+; UNROLL3-NEXT:    buffer_store_dword v7, v0, s[0:3], 0 offen offset:2040
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(1)
-; UNROLL3-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:2036
+; UNROLL3-NEXT:    buffer_store_dword v8, v0, s[0:3], 0 offen offset:2036
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(0)
 ; UNROLL3-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:2032
 ; UNROLL3-NEXT:    s_setpc_b64 s[30:31]
@@ -6682,12 +6682,12 @@ define void @memcpy_p0_p5_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(5)
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(0)
 ; UNROLL3-NEXT:    flat_store_dwordx4 v[0:1], v[3:6] offset:2016
 ; UNROLL3-NEXT:    s_clause 0x3
-; UNROLL3-NEXT:    buffer_load_dword v3, v2, s[0:3], 0 offen offset:2032
-; UNROLL3-NEXT:    buffer_load_dword v4, v2, s[0:3], 0 offen offset:2036
-; UNROLL3-NEXT:    buffer_load_dword v5, v2, s[0:3], 0 offen offset:2040
-; UNROLL3-NEXT:    buffer_load_dword v6, v2, s[0:3], 0 offen offset:2044
+; UNROLL3-NEXT:    buffer_load_dword v7, v2, s[0:3], 0 offen offset:2032
+; UNROLL3-NEXT:    buffer_load_dword v8, v2, s[0:3], 0 offen offset:2036
+; UNROLL3-NEXT:    buffer_load_dword v9, v2, s[0:3], 0 offen offset:2040
+; UNROLL3-NEXT:    buffer_load_dword v10, v2, s[0:3], 0 offen offset:2044
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL3-NEXT:    flat_store_dwordx4 v[0:1], v[3:6] offset:2032
+; UNROLL3-NEXT:    flat_store_dwordx4 v[0:1], v[7:10] offset:2032
 ; UNROLL3-NEXT:    s_waitcnt lgkmcnt(0)
 ; UNROLL3-NEXT:    s_setpc_b64 s[30:31]
 entry:
@@ -9160,13 +9160,13 @@ define void @memmove_p0_p0_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(0
 ; UNROLL3-NEXT:    s_mov_b32 s5, -1
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
 ; UNROLL3-NEXT:    flat_store_dwordx4 v[0:1], v[4:7] offset:2032
-; UNROLL3-NEXT:    flat_load_dwordx4 v[6:9], v[2:3] offset:2016
+; UNROLL3-NEXT:    flat_load_dwordx4 v[10:13], v[2:3] offset:2016
 ; UNROLL3-NEXT:    v_add_co_u32 v4, vcc_lo, v0, 0x7b0
 ; UNROLL3-NEXT:    v_add_co_ci_u32_e64 v5, null, 0, v1, vcc_lo
 ; UNROLL3-NEXT:    v_add_co_u32 v2, vcc_lo, v2, 0x7b0
 ; UNROLL3-NEXT:    v_add_co_ci_u32_e64 v3, null, 0, v3, vcc_lo
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(0) lgkmcnt(0)
-; UNROLL3-NEXT:    flat_store_dwordx4 v[0:1], v[6:9] offset:2016
+; UNROLL3-NEXT:    flat_store_dwordx4 v[0:1], v[10:13] offset:2016
 ; UNROLL3-NEXT:    .p2align 6
 ; UNROLL3-NEXT:  .LBB5_6: ; %memmove_bwd_loop
 ; UNROLL3-NEXT:    ; =>This Inner Loop Header: Depth=1
@@ -11625,13 +11625,13 @@ define void @memmove_p1_p1_sz2048(ptr addrspace(1) align 1 %dst, ptr addrspace(1
 ; UNROLL3-NEXT:    s_mov_b32 s5, -1
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(0)
 ; UNROLL3-NEXT:    global_store_dwordx4 v[0:1], v[4:7], off offset:2032
-; UNROLL3-NEXT:    global_load_dwordx4 v[6:9], v[2:3], off offset:2016
+; UNROLL3-NEXT:    global_load_dwordx4 v[10:13], v[2:3], off offset:2016
 ; UNROLL3-NEXT:    v_add_co_u32 v4, vcc_lo, v0, 0x7b0
 ; UNROLL3-NEXT:    v_add_co_ci_u32_e64 v5, null, 0, v1, vcc_lo
 ; UNROLL3-NEXT:    v_add_co_u32 v2, vcc_lo, v2, 0x7b0
 ; UNROLL3-NEXT:    v_add_co_ci_u32_e64 v3, null, 0, v3, vcc_lo
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL3-NEXT:    global_store_dwordx4 v[0:1], v[6:9], off offset:2016
+; UNROLL3-NEXT:    global_store_dwordx4 v[0:1], v[10:13], off offset:2016
 ; UNROLL3-NEXT:    .p2align 6
 ; UNROLL3-NEXT:  .LBB6_6: ; %memmove_bwd_loop
 ; UNROLL3-NEXT:    ; =>This Inner Loop Header: Depth=1
@@ -17007,16 +17007,16 @@ define void @memmove_p5_p5_sz2048(ptr addrspace(5) align 1 %dst, ptr addrspace(5
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(0)
 ; UNROLL3-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:2016
 ; UNROLL3-NEXT:    s_clause 0x3
-; UNROLL3-NEXT:    buffer_load_dword v2, v1, s[0:3], 0 offen offset:2044
-; UNROLL3-NEXT:    buffer_load_dword v3, v1, s[0:3], 0 offen offset:2040
-; UNROLL3-NEXT:    buffer_load_dword v4, v1, s[0:3], 0 offen offset:2036
+; UNROLL3-NEXT:    buffer_load_dword v6, v1, s[0:3], 0 offen offset:2044
+; UNROLL3-NEXT:    buffer_load_dword v7, v1, s[0:3], 0 offen offset:2040
+; UNROLL3-NEXT:    buffer_load_dword v8, v1, s[0:3], 0 offen offset:2036
 ; UNROLL3-NEXT:    buffer_load_dword v1, v1, s[0:3], 0 offen offset:2032
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(3)
-; UNROLL3-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:2044
+; UNROLL3-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:2044
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(2)
-; UNROLL3-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:2040
+; UNROLL3-NEXT:    buffer_store_dword v7, v0, s[0:3], 0 offen offset:2040
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(1)
-; UNROLL3-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:2036
+; UNROLL3-NEXT:    buffer_store_dword v8, v0, s[0:3], 0 offen offset:2036
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(0)
 ; UNROLL3-NEXT:    buffer_store_dword v1, v0, s[0:3], 0 offen offset:2032
 ; UNROLL3-NEXT:    ; implicit-def: $vgpr1
@@ -17041,18 +17041,18 @@ define void @memmove_p5_p5_sz2048(ptr addrspace(5) align 1 %dst, ptr addrspace(5
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(0)
 ; UNROLL3-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:2032
 ; UNROLL3-NEXT:    s_clause 0x3
-; UNROLL3-NEXT:    buffer_load_dword v2, v1, s[0:3], 0 offen offset:2028
-; UNROLL3-NEXT:    buffer_load_dword v3, v1, s[0:3], 0 offen offset:2024
-; UNROLL3-NEXT:    buffer_load_dword v4, v1, s[0:3], 0 offen offset:2020
-; UNROLL3-NEXT:    buffer_load_dword v5, v1, s[0:3], 0 offen offset:2016
+; UNROLL3-NEXT:    buffer_load_dword v6, v1, s[0:3], 0 offen offset:2028
+; UNROLL3-NEXT:    buffer_load_dword v7, v1, s[0:3], 0 offen offset:2024
+; UNROLL3-NEXT:    buffer_load_dword v8, v1, s[0:3], 0 offen offset:2020
+; UNROLL3-NEXT:    buffer_load_dword v9, v1, s[0:3], 0 offen offset:2016
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(3)
-; UNROLL3-NEXT:    buffer_store_dword v2, v0, s[0:3], 0 offen offset:2028
+; UNROLL3-NEXT:    buffer_store_dword v6, v0, s[0:3], 0 offen offset:2028
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(2)
-; UNROLL3-NEXT:    buffer_store_dword v3, v0, s[0:3], 0 offen offset:2024
+; UNROLL3-NEXT:    buffer_store_dword v7, v0, s[0:3], 0 offen offset:2024
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(1)
-; UNROLL3-NEXT:    buffer_store_dword v4, v0, s[0:3], 0 offen offset:2020
+; UNROLL3-NEXT:    buffer_store_dword v8, v0, s[0:3], 0 offen offset:2020
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL3-NEXT:    buffer_store_dword v5, v0, s[0:3], 0 offen offset:2016
+; UNROLL3-NEXT:    buffer_store_dword v9, v0, s[0:3], 0 offen offset:2016
 ; UNROLL3-NEXT:  .LBB8_6: ; %memmove_bwd_loop
 ; UNROLL3-NEXT:    ; =>This Inner Loop Header: Depth=1
 ; UNROLL3-NEXT:    s_clause 0xb
@@ -19666,13 +19666,13 @@ define void @memmove_p0_p5_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(5
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(0)
 ; UNROLL3-NEXT:    flat_store_dwordx4 v[0:1], v[3:6] offset:2016
 ; UNROLL3-NEXT:    s_clause 0x3
-; UNROLL3-NEXT:    buffer_load_dword v3, v2, s[0:3], 0 offen offset:2032
-; UNROLL3-NEXT:    buffer_load_dword v4, v2, s[0:3], 0 offen offset:2036
-; UNROLL3-NEXT:    buffer_load_dword v5, v2, s[0:3], 0 offen offset:2040
-; UNROLL3-NEXT:    buffer_load_dword v6, v2, s[0:3], 0 offen offset:2044
+; UNROLL3-NEXT:    buffer_load_dword v7, v2, s[0:3], 0 offen offset:2032
+; UNROLL3-NEXT:    buffer_load_dword v8, v2, s[0:3], 0 offen offset:2036
+; UNROLL3-NEXT:    buffer_load_dword v9, v2, s[0:3], 0 offen offset:2040
+; UNROLL3-NEXT:    buffer_load_dword v10, v2, s[0:3], 0 offen offset:2044
 ; UNROLL3-NEXT:    ; implicit-def: $vgpr2
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL3-NEXT:    flat_store_dwordx4 v[0:1], v[3:6] offset:2032
+; UNROLL3-NEXT:    flat_store_dwordx4 v[0:1], v[7:10] offset:2032
 ; UNROLL3-NEXT:    ; implicit-def: $vgpr0_vgpr1
 ; UNROLL3-NEXT:  .LBB9_4: ; %Flow
 ; UNROLL3-NEXT:    s_andn2_saveexec_b32 s6, s6
@@ -19688,14 +19688,14 @@ define void @memmove_p0_p5_sz2048(ptr addrspace(0) align 1 %dst, ptr addrspace(5
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(0)
 ; UNROLL3-NEXT:    flat_store_dwordx4 v[0:1], v[3:6] offset:2032
 ; UNROLL3-NEXT:    s_clause 0x3
-; UNROLL3-NEXT:    buffer_load_dword v5, v2, s[0:3], 0 offen offset:2016
-; UNROLL3-NEXT:    buffer_load_dword v6, v2, s[0:3], 0 offen offset:2020
-; UNROLL3-NEXT:    buffer_load_dword v7, v2, s[0:3], 0 offen offset:2024
-; UNROLL3-NEXT:    buffer_load_dword v8, v2, s[0:3], 0 offen offset:2028
+; UNROLL3-NEXT:    buffer_load_dword v9, v2, s[0:3], 0 offen offset:2016
+; UNROLL3-NEXT:    buffer_load_dword v10, v2, s[0:3], 0 offen offset:2020
+; UNROLL3-NEXT:    buffer_load_dword v11, v2, s[0:3], 0 offen offset:2024
+; UNROLL3-NEXT:    buffer_load_dword v12, v2, s[0:3], 0 offen offset:2028
 ; UNROLL3-NEXT:    v_add_co_u32 v3, vcc_lo, v0, 0x7b0
 ; UNROLL3-NEXT:    v_add_co_ci_u32_e64 v4, null, 0, v1, vcc_lo
 ; UNROLL3-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL3-NEXT:    flat_store_dwordx4 v[0:1], v[5:8] offset:2016
+; UNROLL3-NEXT:    flat_store_dwordx4 v[0:1], v[9:12] offset:2016
 ; UNROLL3-NEXT:    s_inst_prefetch 0x1
 ; UNROLL3-NEXT:    .p2align 6
 ; UNROLL3-NEXT:  .LBB9_6: ; %memmove_bwd_loop

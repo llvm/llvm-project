@@ -833,9 +833,9 @@ define amdgpu_kernel void @v_extractelement_v16f16_dynamic_sgpr(ptr addrspace(1)
 ; VI-NEXT:    v_add_u32_e32 v5, vcc, s2, v1
 ; VI-NEXT:    v_addc_u32_e32 v6, vcc, 0, v2, vcc
 ; VI-NEXT:    flat_load_dwordx4 v[1:4], v[5:6]
-; VI-NEXT:    v_add_u32_e32 v5, vcc, 16, v5
-; VI-NEXT:    v_addc_u32_e32 v6, vcc, 0, v6, vcc
-; VI-NEXT:    flat_load_dwordx4 v[5:8], v[5:6]
+; VI-NEXT:    v_add_u32_e32 v9, vcc, 16, v5
+; VI-NEXT:    v_addc_u32_e32 v10, vcc, 0, v6, vcc
+; VI-NEXT:    flat_load_dwordx4 v[5:8], v[9:10]
 ; VI-NEXT:    v_mov_b32_e32 v10, s1
 ; VI-NEXT:    v_add_u32_e32 v9, vcc, s0, v0
 ; VI-NEXT:    s_cmp_eq_u32 s4, 1

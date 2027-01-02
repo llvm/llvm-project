@@ -222,83 +222,63 @@ define amdgpu_cs void @memcpy_p1i8(ptr addrspace(1) %dst, ptr addrspace(1) %src)
 ; UNROLL-NEXT:    buffer_load_ubyte v4, v[2:3], s[0:3], 0 addr64
 ; UNROLL-NEXT:    s_waitcnt vmcnt(0)
 ; UNROLL-NEXT:    buffer_store_byte v4, v[0:1], s[0:3], 0 addr64
-; UNROLL-NEXT:    s_waitcnt expcnt(0)
-; UNROLL-NEXT:    buffer_load_ubyte v4, v[2:3], s[0:3], 0 addr64 offset:1
+; UNROLL-NEXT:    buffer_load_ubyte v5, v[2:3], s[0:3], 0 addr64 offset:1
 ; UNROLL-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL-NEXT:    buffer_store_byte v4, v[0:1], s[0:3], 0 addr64 offset:1
-; UNROLL-NEXT:    s_waitcnt expcnt(0)
-; UNROLL-NEXT:    buffer_load_ubyte v4, v[2:3], s[0:3], 0 addr64 offset:2
+; UNROLL-NEXT:    buffer_store_byte v5, v[0:1], s[0:3], 0 addr64 offset:1
+; UNROLL-NEXT:    buffer_load_ubyte v6, v[2:3], s[0:3], 0 addr64 offset:2
 ; UNROLL-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL-NEXT:    buffer_store_byte v4, v[0:1], s[0:3], 0 addr64 offset:2
-; UNROLL-NEXT:    s_waitcnt expcnt(0)
-; UNROLL-NEXT:    buffer_load_ubyte v4, v[2:3], s[0:3], 0 addr64 offset:3
+; UNROLL-NEXT:    buffer_store_byte v6, v[0:1], s[0:3], 0 addr64 offset:2
+; UNROLL-NEXT:    buffer_load_ubyte v7, v[2:3], s[0:3], 0 addr64 offset:3
 ; UNROLL-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL-NEXT:    buffer_store_byte v4, v[0:1], s[0:3], 0 addr64 offset:3
-; UNROLL-NEXT:    s_waitcnt expcnt(0)
-; UNROLL-NEXT:    buffer_load_ubyte v4, v[2:3], s[0:3], 0 addr64 offset:4
+; UNROLL-NEXT:    buffer_store_byte v7, v[0:1], s[0:3], 0 addr64 offset:3
+; UNROLL-NEXT:    buffer_load_ubyte v8, v[2:3], s[0:3], 0 addr64 offset:4
 ; UNROLL-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL-NEXT:    buffer_store_byte v4, v[0:1], s[0:3], 0 addr64 offset:4
-; UNROLL-NEXT:    s_waitcnt expcnt(0)
-; UNROLL-NEXT:    buffer_load_ubyte v4, v[2:3], s[0:3], 0 addr64 offset:5
+; UNROLL-NEXT:    buffer_store_byte v8, v[0:1], s[0:3], 0 addr64 offset:4
+; UNROLL-NEXT:    buffer_load_ubyte v9, v[2:3], s[0:3], 0 addr64 offset:5
 ; UNROLL-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL-NEXT:    buffer_store_byte v4, v[0:1], s[0:3], 0 addr64 offset:5
-; UNROLL-NEXT:    s_waitcnt expcnt(0)
-; UNROLL-NEXT:    buffer_load_ubyte v4, v[2:3], s[0:3], 0 addr64 offset:6
+; UNROLL-NEXT:    buffer_store_byte v9, v[0:1], s[0:3], 0 addr64 offset:5
+; UNROLL-NEXT:    buffer_load_ubyte v10, v[2:3], s[0:3], 0 addr64 offset:6
 ; UNROLL-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL-NEXT:    buffer_store_byte v4, v[0:1], s[0:3], 0 addr64 offset:6
-; UNROLL-NEXT:    s_waitcnt expcnt(0)
-; UNROLL-NEXT:    buffer_load_ubyte v4, v[2:3], s[0:3], 0 addr64 offset:7
+; UNROLL-NEXT:    buffer_store_byte v10, v[0:1], s[0:3], 0 addr64 offset:6
+; UNROLL-NEXT:    buffer_load_ubyte v11, v[2:3], s[0:3], 0 addr64 offset:7
 ; UNROLL-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL-NEXT:    buffer_store_byte v4, v[0:1], s[0:3], 0 addr64 offset:7
-; UNROLL-NEXT:    s_waitcnt expcnt(0)
-; UNROLL-NEXT:    buffer_load_ubyte v4, v[2:3], s[0:3], 0 addr64 offset:8
+; UNROLL-NEXT:    buffer_store_byte v11, v[0:1], s[0:3], 0 addr64 offset:7
+; UNROLL-NEXT:    buffer_load_ubyte v12, v[2:3], s[0:3], 0 addr64 offset:8
 ; UNROLL-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL-NEXT:    buffer_store_byte v4, v[0:1], s[0:3], 0 addr64 offset:8
-; UNROLL-NEXT:    s_waitcnt expcnt(0)
-; UNROLL-NEXT:    buffer_load_ubyte v4, v[2:3], s[0:3], 0 addr64 offset:9
+; UNROLL-NEXT:    buffer_store_byte v12, v[0:1], s[0:3], 0 addr64 offset:8
+; UNROLL-NEXT:    buffer_load_ubyte v13, v[2:3], s[0:3], 0 addr64 offset:9
 ; UNROLL-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL-NEXT:    buffer_store_byte v4, v[0:1], s[0:3], 0 addr64 offset:9
-; UNROLL-NEXT:    s_waitcnt expcnt(0)
-; UNROLL-NEXT:    buffer_load_ubyte v4, v[2:3], s[0:3], 0 addr64 offset:10
+; UNROLL-NEXT:    buffer_store_byte v13, v[0:1], s[0:3], 0 addr64 offset:9
+; UNROLL-NEXT:    buffer_load_ubyte v14, v[2:3], s[0:3], 0 addr64 offset:10
 ; UNROLL-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL-NEXT:    buffer_store_byte v4, v[0:1], s[0:3], 0 addr64 offset:10
-; UNROLL-NEXT:    s_waitcnt expcnt(0)
-; UNROLL-NEXT:    buffer_load_ubyte v4, v[2:3], s[0:3], 0 addr64 offset:11
+; UNROLL-NEXT:    buffer_store_byte v14, v[0:1], s[0:3], 0 addr64 offset:10
+; UNROLL-NEXT:    buffer_load_ubyte v15, v[2:3], s[0:3], 0 addr64 offset:11
 ; UNROLL-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL-NEXT:    buffer_store_byte v4, v[0:1], s[0:3], 0 addr64 offset:11
-; UNROLL-NEXT:    s_waitcnt expcnt(0)
-; UNROLL-NEXT:    buffer_load_ubyte v4, v[2:3], s[0:3], 0 addr64 offset:12
+; UNROLL-NEXT:    buffer_store_byte v15, v[0:1], s[0:3], 0 addr64 offset:11
+; UNROLL-NEXT:    buffer_load_ubyte v16, v[2:3], s[0:3], 0 addr64 offset:12
 ; UNROLL-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL-NEXT:    buffer_store_byte v4, v[0:1], s[0:3], 0 addr64 offset:12
-; UNROLL-NEXT:    s_waitcnt expcnt(0)
-; UNROLL-NEXT:    buffer_load_ubyte v4, v[2:3], s[0:3], 0 addr64 offset:13
+; UNROLL-NEXT:    buffer_store_byte v16, v[0:1], s[0:3], 0 addr64 offset:12
+; UNROLL-NEXT:    buffer_load_ubyte v17, v[2:3], s[0:3], 0 addr64 offset:13
 ; UNROLL-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL-NEXT:    buffer_store_byte v4, v[0:1], s[0:3], 0 addr64 offset:13
-; UNROLL-NEXT:    s_waitcnt expcnt(0)
-; UNROLL-NEXT:    buffer_load_ubyte v4, v[2:3], s[0:3], 0 addr64 offset:14
+; UNROLL-NEXT:    buffer_store_byte v17, v[0:1], s[0:3], 0 addr64 offset:13
+; UNROLL-NEXT:    buffer_load_ubyte v18, v[2:3], s[0:3], 0 addr64 offset:14
 ; UNROLL-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL-NEXT:    buffer_store_byte v4, v[0:1], s[0:3], 0 addr64 offset:14
-; UNROLL-NEXT:    s_waitcnt expcnt(0)
-; UNROLL-NEXT:    buffer_load_ubyte v4, v[2:3], s[0:3], 0 addr64 offset:15
+; UNROLL-NEXT:    buffer_store_byte v18, v[0:1], s[0:3], 0 addr64 offset:14
+; UNROLL-NEXT:    buffer_load_ubyte v19, v[2:3], s[0:3], 0 addr64 offset:15
 ; UNROLL-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL-NEXT:    buffer_store_byte v4, v[0:1], s[0:3], 0 addr64 offset:15
-; UNROLL-NEXT:    s_waitcnt expcnt(0)
-; UNROLL-NEXT:    buffer_load_ubyte v4, v[2:3], s[0:3], 0 addr64 offset:16
+; UNROLL-NEXT:    buffer_store_byte v19, v[0:1], s[0:3], 0 addr64 offset:15
+; UNROLL-NEXT:    buffer_load_ubyte v20, v[2:3], s[0:3], 0 addr64 offset:16
 ; UNROLL-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL-NEXT:    buffer_store_byte v4, v[0:1], s[0:3], 0 addr64 offset:16
-; UNROLL-NEXT:    s_waitcnt expcnt(0)
-; UNROLL-NEXT:    buffer_load_ubyte v4, v[2:3], s[0:3], 0 addr64 offset:17
+; UNROLL-NEXT:    buffer_store_byte v20, v[0:1], s[0:3], 0 addr64 offset:16
+; UNROLL-NEXT:    buffer_load_ubyte v21, v[2:3], s[0:3], 0 addr64 offset:17
 ; UNROLL-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL-NEXT:    buffer_store_byte v4, v[0:1], s[0:3], 0 addr64 offset:17
-; UNROLL-NEXT:    s_waitcnt expcnt(0)
-; UNROLL-NEXT:    buffer_load_ubyte v4, v[2:3], s[0:3], 0 addr64 offset:18
+; UNROLL-NEXT:    buffer_store_byte v21, v[0:1], s[0:3], 0 addr64 offset:17
+; UNROLL-NEXT:    buffer_load_ubyte v22, v[2:3], s[0:3], 0 addr64 offset:18
 ; UNROLL-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL-NEXT:    buffer_store_byte v4, v[0:1], s[0:3], 0 addr64 offset:18
-; UNROLL-NEXT:    s_waitcnt expcnt(0)
-; UNROLL-NEXT:    buffer_load_ubyte v4, v[2:3], s[0:3], 0 addr64 offset:19
+; UNROLL-NEXT:    buffer_store_byte v22, v[0:1], s[0:3], 0 addr64 offset:18
+; UNROLL-NEXT:    buffer_load_ubyte v23, v[2:3], s[0:3], 0 addr64 offset:19
 ; UNROLL-NEXT:    s_waitcnt vmcnt(0)
-; UNROLL-NEXT:    buffer_store_byte v4, v[0:1], s[0:3], 0 addr64 offset:19
-; UNROLL-NEXT:    s_waitcnt expcnt(0)
+; UNROLL-NEXT:    buffer_store_byte v23, v[0:1], s[0:3], 0 addr64 offset:19
 ; UNROLL-NEXT:    buffer_load_ubyte v4, v[2:3], s[0:3], 0 addr64 offset:20
 ; UNROLL-NEXT:    s_waitcnt vmcnt(0)
 ; UNROLL-NEXT:    buffer_store_byte v4, v[0:1], s[0:3], 0 addr64 offset:20

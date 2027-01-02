@@ -192,10 +192,10 @@ define amdgpu_kernel void @v3f16_uniform_idx(ptr addrspace(1) %out, half %a, hal
 ; CHECK-NEXT:    scratch_store_dword off, v2, off
 ; CHECK-NEXT:    scratch_store_short off, v1, s2
 ; CHECK-NEXT:    scratch_store_short_d16_hi off, v1, s3
-; CHECK-NEXT:    scratch_load_dwordx2 v[2:3], off, off
+; CHECK-NEXT:    scratch_load_dwordx2 v[4:5], off, off
 ; CHECK-NEXT:    s_waitcnt vmcnt(0)
-; CHECK-NEXT:    global_store_short v0, v3, s[0:1] offset:4
-; CHECK-NEXT:    global_store_dword v0, v2, s[0:1]
+; CHECK-NEXT:    global_store_short v0, v5, s[0:1] offset:4
+; CHECK-NEXT:    global_store_dword v0, v4, s[0:1]
 ; CHECK-NEXT:    s_endpgm
   %tid = call i32 @llvm.amdgcn.workitem.id.x()
   %gep = getelementptr <3 x half>, ptr addrspace(1) %out, i32 %tid
@@ -228,10 +228,10 @@ define amdgpu_kernel void @v5f16_uniform_idx(ptr addrspace(1) %out, half %a, hal
 ; CHECK-NEXT:    scratch_store_dwordx2 off, v[2:3], off
 ; CHECK-NEXT:    scratch_store_short off, v1, s2
 ; CHECK-NEXT:    scratch_store_short_d16_hi off, v1, s3
-; CHECK-NEXT:    scratch_load_dwordx4 v[2:5], off, off
+; CHECK-NEXT:    scratch_load_dwordx4 v[6:9], off, off
 ; CHECK-NEXT:    s_waitcnt vmcnt(0)
-; CHECK-NEXT:    global_store_short v0, v4, s[0:1] offset:8
-; CHECK-NEXT:    global_store_dwordx2 v0, v[2:3], s[0:1]
+; CHECK-NEXT:    global_store_short v0, v8, s[0:1] offset:8
+; CHECK-NEXT:    global_store_dwordx2 v0, v[6:7], s[0:1]
 ; CHECK-NEXT:    s_endpgm
   %tid = call i32 @llvm.amdgcn.workitem.id.x()
   %gep = getelementptr <5 x half>, ptr addrspace(1) %out, i32 %tid
@@ -264,10 +264,10 @@ define amdgpu_kernel void @v3i8_uniform_idx(ptr addrspace(1) %out, i8 %a, i8 %b,
 ; CHECK-NEXT:    scratch_store_short off, v1, off
 ; CHECK-NEXT:    scratch_store_byte off, v2, s2
 ; CHECK-NEXT:    scratch_store_byte off, v3, s3
-; CHECK-NEXT:    scratch_load_dword v1, off, off
+; CHECK-NEXT:    scratch_load_dword v2, off, off
 ; CHECK-NEXT:    s_waitcnt vmcnt(0)
-; CHECK-NEXT:    global_store_byte_d16_hi v0, v1, s[0:1] offset:2
-; CHECK-NEXT:    global_store_short v0, v1, s[0:1]
+; CHECK-NEXT:    global_store_byte_d16_hi v0, v2, s[0:1] offset:2
+; CHECK-NEXT:    global_store_short v0, v2, s[0:1]
 ; CHECK-NEXT:    s_endpgm
   %tid = call i32 @llvm.amdgcn.workitem.id.x()
   %gep = getelementptr <3 x i8>, ptr addrspace(1) %out, i32 %tid

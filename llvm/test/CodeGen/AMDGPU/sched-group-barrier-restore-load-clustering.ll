@@ -55,11 +55,11 @@ define i32 @restore_load_clustering_in_next_block(ptr addrspace(3) %b, ptr %a, i
 ; GCN-NEXT:    s_cbranch_scc1 .LBB1_2
 ; GCN-NEXT:  ; %bb.1: ; %loads
 ; GCN-NEXT:    v_dual_mov_b32 v3, v2 :: v_dual_mov_b32 v2, v1
-; GCN-NEXT:    v_mov_b32_e32 v1, 1
+; GCN-NEXT:    v_mov_b32_e32 v6, 1
 ; GCN-NEXT:    s_delay_alu instid0(VALU_DEP_2)
-; GCN-NEXT:    v_add_nc_u64_e32 v[4:5], 8, v[2:3]
-; GCN-NEXT:    flat_atomic_add_u32 v1, v[2:3], v1 th:TH_ATOMIC_RETURN scope:SCOPE_SYS
-; GCN-NEXT:    flat_load_b32 v4, v[4:5]
+; GCN-NEXT:    v_add_nc_u64_e32 v[8:9], 8, v[2:3]
+; GCN-NEXT:    flat_atomic_add_u32 v1, v[2:3], v6 th:TH_ATOMIC_RETURN scope:SCOPE_SYS
+; GCN-NEXT:    flat_load_b32 v4, v[8:9]
 ; GCN-NEXT:    ds_load_b32 v0, v0
 ; GCN-NEXT:    s_wait_loadcnt_dscnt 0x0
 ; GCN-NEXT:    v_add3_u32 v0, v1, v0, v4

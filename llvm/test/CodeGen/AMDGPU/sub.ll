@@ -812,12 +812,12 @@ define amdgpu_kernel void @v_test_sub_v4i64(ptr addrspace(1) %out, ptr addrspace
 ; GFX8-NEXT:    v_addc_u32_e32 v13, vcc, 0, v1, vcc
 ; GFX8-NEXT:    flat_load_dwordx4 v[0:3], v[8:9]
 ; GFX8-NEXT:    flat_load_dwordx4 v[4:7], v[12:13]
-; GFX8-NEXT:    v_add_u32_e32 v8, vcc, 16, v8
-; GFX8-NEXT:    v_addc_u32_e32 v9, vcc, 0, v9, vcc
-; GFX8-NEXT:    v_add_u32_e32 v12, vcc, 16, v12
-; GFX8-NEXT:    v_addc_u32_e32 v13, vcc, 0, v13, vcc
-; GFX8-NEXT:    flat_load_dwordx4 v[8:11], v[8:9]
-; GFX8-NEXT:    flat_load_dwordx4 v[12:15], v[12:13]
+; GFX8-NEXT:    v_add_u32_e32 v16, vcc, 16, v8
+; GFX8-NEXT:    v_addc_u32_e32 v17, vcc, 0, v9, vcc
+; GFX8-NEXT:    v_add_u32_e32 v18, vcc, 16, v12
+; GFX8-NEXT:    v_addc_u32_e32 v19, vcc, 0, v13, vcc
+; GFX8-NEXT:    flat_load_dwordx4 v[8:11], v[16:17]
+; GFX8-NEXT:    flat_load_dwordx4 v[12:15], v[18:19]
 ; GFX8-NEXT:    v_mov_b32_e32 v17, s1
 ; GFX8-NEXT:    v_mov_b32_e32 v16, s0
 ; GFX8-NEXT:    s_add_u32 s0, s0, 16

@@ -13,6 +13,7 @@ define double @load_private_f64_align1(ptr addrspace(5) %ptr) {
 ; GFX6-NEXT:    v_add_i32_e32 v4, vcc, 5, v0
 ; GFX6-NEXT:    v_add_i32_e32 v5, vcc, 6, v0
 ; GFX6-NEXT:    v_add_i32_e32 v6, vcc, 7, v0
+; GFX6-NEXT:    v_add_i32_e32 v8, vcc, 4, v0
 ; GFX6-NEXT:    buffer_load_ubyte v1, v1, s[0:3], 0 offen
 ; GFX6-NEXT:    buffer_load_ubyte v2, v2, s[0:3], 0 offen
 ; GFX6-NEXT:    buffer_load_ubyte v3, v3, s[0:3], 0 offen
@@ -20,8 +21,7 @@ define double @load_private_f64_align1(ptr addrspace(5) %ptr) {
 ; GFX6-NEXT:    buffer_load_ubyte v5, v5, s[0:3], 0 offen
 ; GFX6-NEXT:    buffer_load_ubyte v6, v6, s[0:3], 0 offen
 ; GFX6-NEXT:    buffer_load_ubyte v7, v0, s[0:3], 0 offen
-; GFX6-NEXT:    v_add_i32_e32 v0, vcc, 4, v0
-; GFX6-NEXT:    buffer_load_ubyte v0, v0, s[0:3], 0 offen
+; GFX6-NEXT:    buffer_load_ubyte v0, v8, s[0:3], 0 offen
 ; GFX6-NEXT:    s_waitcnt vmcnt(7)
 ; GFX6-NEXT:    v_lshlrev_b32_e32 v1, 8, v1
 ; GFX6-NEXT:    s_waitcnt vmcnt(6)
@@ -141,6 +141,7 @@ define i64 @load_private_i64_align1(ptr addrspace(5) %ptr) {
 ; GFX6-NEXT:    v_add_i32_e32 v4, vcc, 5, v0
 ; GFX6-NEXT:    v_add_i32_e32 v5, vcc, 6, v0
 ; GFX6-NEXT:    v_add_i32_e32 v6, vcc, 7, v0
+; GFX6-NEXT:    v_add_i32_e32 v8, vcc, 4, v0
 ; GFX6-NEXT:    buffer_load_ubyte v1, v1, s[0:3], 0 offen
 ; GFX6-NEXT:    buffer_load_ubyte v2, v2, s[0:3], 0 offen
 ; GFX6-NEXT:    buffer_load_ubyte v3, v3, s[0:3], 0 offen
@@ -148,8 +149,7 @@ define i64 @load_private_i64_align1(ptr addrspace(5) %ptr) {
 ; GFX6-NEXT:    buffer_load_ubyte v5, v5, s[0:3], 0 offen
 ; GFX6-NEXT:    buffer_load_ubyte v6, v6, s[0:3], 0 offen
 ; GFX6-NEXT:    buffer_load_ubyte v7, v0, s[0:3], 0 offen
-; GFX6-NEXT:    v_add_i32_e32 v0, vcc, 4, v0
-; GFX6-NEXT:    buffer_load_ubyte v0, v0, s[0:3], 0 offen
+; GFX6-NEXT:    buffer_load_ubyte v0, v8, s[0:3], 0 offen
 ; GFX6-NEXT:    s_waitcnt vmcnt(7)
 ; GFX6-NEXT:    v_lshlrev_b32_e32 v1, 8, v1
 ; GFX6-NEXT:    s_waitcnt vmcnt(6)
