@@ -10506,16 +10506,12 @@ static void setLibcallCallee(TargetLowering::CallLoweringInfo &CLI,
                              ArrayRef<SDValue> Ops) {
   SelectionDAG &DAG = CLI.DAG;
   const TargetLowering &TLI = DAG.getTargetLoweringInfo();
-  TargetLowering::ArgListTy Args =
-      TargetLowering::getArgListForFunctionType(FuncTy, FuncAttrs, Ops);
-  for (TargetLowering::ArgListEntry &Arg : Args)
-    Arg.IsReturned = false;
-
-  CLI.setLibCallee(DAG.getLibcalls().getLibcallImplCallingConv(LibcallImpl),
-                   FuncTy->getReturnType(),
-                   DAG.getExternalSymbol(LibcallImpl,
-                                         TLI.getPointerTy(DAG.getDataLayout())),
-                   std::move(Args))
+  CLI.setLibCallee(
+         DAG.getLibcalls().getLibcallImplCallingConv(LibcallImpl),
+         FuncTy->getReturnType(),
+         DAG.getExternalSymbol(LibcallImpl,
+                               TLI.getPointerTy(DAG.getDataLayout())),
+         TargetLowering::getArgListForFunctionType(FuncTy, FuncAttrs, Ops))
       .setSExtResult(FuncAttrs.hasRetAttr(Attribute::SExt))
       .setZExtResult(FuncAttrs.hasRetAttr(Attribute::ZExt));
 }
