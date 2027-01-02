@@ -568,9 +568,9 @@ bool TargetTransformInfo::isLegalInterleavedAccessType(
                                                AddrSpace);
 }
 
-bool TargetTransformInfo::isLegalMaskedVectorHistogram(Type *AddrType,
-                                                       Type *DataType) const {
-  return TTIImpl->isLegalMaskedVectorHistogram(AddrType, DataType);
+bool TargetTransformInfo::isLegalMaskedVectorHistogram(
+    const IntrinsicInst &II) const {
+  return TTIImpl->isLegalMaskedVectorHistogram(II);
 }
 
 bool TargetTransformInfo::enableOrderedReductions() const {

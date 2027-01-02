@@ -1251,8 +1251,7 @@ static bool optimizeCallInst(CallInst *CI, bool &ModifiedDT,
     case Intrinsic::experimental_vector_histogram_uadd_sat:
     case Intrinsic::experimental_vector_histogram_umin:
     case Intrinsic::experimental_vector_histogram_umax:
-      if (TTI.isLegalMaskedVectorHistogram(CI->getArgOperand(0)->getType(),
-                                           CI->getArgOperand(1)->getType()))
+      if (TTI.isLegalMaskedVectorHistogram(*II))
         return false;
       scalarizeMaskedVectorHistogram(DL, CI, DTU, ModifiedDT);
       return true;

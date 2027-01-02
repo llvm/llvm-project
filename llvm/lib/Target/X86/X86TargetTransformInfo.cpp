@@ -7837,6 +7837,10 @@ bool X86TTIImpl::isLegalMaskedScatter(Type *DataType, Align Alignment) const {
   return isLegalMaskedGatherScatter(DataType, Alignment);
 }
 
+bool X86TTIImpl::isLegalMaskedVectorHistogram(const IntrinsicInst &II) const {
+  return BaseT::isLegalMaskedVectorHistogram(II);
+}
+
 bool X86TTIImpl::hasDivRemOp(Type *DataType, bool IsSigned) const {
   EVT VT = TLI->getValueType(DL, DataType);
   return TLI->isOperationLegal(IsSigned ? ISD::SDIVREM : ISD::UDIVREM, VT);
