@@ -33,6 +33,15 @@ long double __gcc_qdiv(long double a, long double b) {
     return dst.ld;
   }
 
+  // The remainder loses bits to underflow if x or y is tiny. Scaling both is
+  // exact and keeps the quotient.
+  if (local_fabs(x) < 0x1.0p-969 || local_fabs(y) < 0x1.0p-969) {
+    x *= 0x1.0p500;
+    x1 *= 0x1.0p500;
+    y *= 0x1.0p500;
+    y1 *= 0x1.0p500;
+  }
+
   yHi = high26bits(y);
   qHi = high26bits(q);
 
