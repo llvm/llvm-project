@@ -282,11 +282,10 @@ define i64 @weighted_logical_or3_br(i64 %gas, ptr %m, i64 %n, i64 %k) nounwind {
 ; CHECK-NEXT:    ja .LBB15_1
 ; CHECK-NEXT:  .LBB15_2: # %select.end
 ; CHECK-NEXT:    cmpq %rax, %rcx
-; CHECK-NEXT:    ja slow@PLT # TAILCALL
-; CHECK-NEXT:  # %bb.3: # %select.end
-; CHECK-NEXT:    testb %r8b, %r8b
+; CHECK-NEXT:    seta %cl
+; CHECK-NEXT:    orb %r8b, %cl
 ; CHECK-NEXT:    jne slow@PLT # TAILCALL
-; CHECK-NEXT:  # %bb.4: # %fast
+; CHECK-NEXT:  # %bb.3: # %fast
 ; CHECK-NEXT:    movq %rax, (%rsi)
 ; CHECK-NEXT:    addq $-3, %rdi
 ; CHECK-NEXT:    movq %rdi, %rax
