@@ -17,6 +17,7 @@
 #include "mlir/Dialect/Affine/Analysis/LoopAnalysis.h"
 #include "mlir/Dialect/Affine/Analysis/Utils.h"
 #include "mlir/Dialect/Affine/IR/AffineOps.h"
+#include "mlir/Dialect/Affine/IR/AffineValueMap.h"
 #include "mlir/Dialect/Affine/LoopUtils.h"
 #include "mlir/IR/IRMapping.h"
 #include "mlir/IR/Operation.h"
@@ -286,6 +287,192 @@ static FusionResult computeSiblingSlice(ArrayRef<Operation *> opsA,
   return FusionResult::Success;
 }
 
+/// Returns the ancestor of 'op' (or 'op' itself) that lies in 'block', or
+/// nullptr if there is none.
+static Operation *getAncestorInBlock(Operation *op, Block *block) {
+  for (; op; op = op->getParentOp())
+    if (op->getBlock() == block)
+      return op;
+  return nullptr;
+}
+
+/// Adds to 'cst' as symbols those of 'operands' it doesn't have yet. Returns
+/// failure if one of them is a loop IV, which can't be treated as a symbol.
+static LogicalResult addOperandsAsSymbols(ValueRange operands,
+                                          FlatAffineValueConstraints &cst) {
+  for (Value operand : operands) {
+    unsigned pos;
+    if (cst.findVar(operand, &pos))
+      continue;
+    if (isAffineInductionVar(operand))
+      return failure();
+    cst.appendSymbolVar(operand);
+    if (std::optional<int64_t> constVal = getConstantIntValue(operand))
+      cst.addBound(presburger::BoundType::EQ, operand, *constVal);
+  }
+  return success();
+}
+
+/// Adds to 'cst' the loops in 'loops' it doesn't have yet, as dimensions
+/// ranging over the loops' own bounds.
+static LogicalResult addLoopDomains(ArrayRef<AffineForOp> loops,
+                                    FlatAffineValueConstraints &cst) {
+  SmallVector<AffineForOp, 4> newLoops;
+  for (AffineForOp loop : loops) {
+    unsigned pos;
+    if (cst.findVar(loop.getInductionVar(), &pos))
+      continue;
+    cst.appendDimVar(loop.getInductionVar());
+    newLoops.push_back(loop);
+  }
+  for (AffineForOp loop : newLoops) {
+    if (failed(addOperandsAsSymbols(loop.getLowerBoundOperands(), cst)) ||
+        failed(addOperandsAsSymbols(loop.getUpperBoundOperands(), cst)) ||
+        failed(cst.addAffineForOpDomain(loop)))
+      return failure();
+  }
+  return success();
+}
+
+/// Returns true if fusing the slice 'srcSlice' of the source loop nest into
+/// the destination loop nest is known to preserve the dependences from the
+/// source's memory accesses 'srcOps' to the destination's stores in 'dstOps'.
+///
+/// The slice is placed at the start of the body of a destination loop, and it
+/// executes once in every iteration of the loops surrounding it there. This
+/// is what allows an iteration of the source to be replicated, and on its own
+/// it is harmless: the source just recomputes what it had already computed.
+/// It stops being harmless when an instance of a destination store reaches an
+/// instance of the slice that executes after it: a source store in that
+/// instance overwrites what the destination wrote (an output dependence from
+/// the source to the destination is reversed), and a source load in it reads
+/// what the destination wrote instead of the value from before the destination
+/// nest (an anti dependence is reversed). Dependences from source stores to
+/// destination loads need no check: the slice is computed to cover them, and
+/// an instance of the slice that follows such a load only rewrites the value
+/// unless one of the two cases above occurs.
+///
+/// The check is made on the accesses of the slice as they will be after
+/// fusion, i.e., with the slice's loops nested in the destination loops and
+/// bounded in terms of them.
+static bool isSliceSafeFromDstStores(ArrayRef<Operation *> srcOps,
+                                     ArrayRef<Operation *> dstOps,
+                                     const ComputationSliceState &srcSlice) {
+  auto isStore = llvm::IsaPred<AffineWriteOpInterface>;
+  if (llvm::none_of(dstOps, isStore))
+    return true;
+  if (srcSlice.isEmpty())
+    return false;
+
+  // The iteration domain of the slice: the destination loops surrounding its
+  // insertion point, followed by the slice's own loops with their new bounds.
+  Operation *insertOp = &*srcSlice.insertPoint;
+  SmallVector<Operation *, 4> enclosingOps;
+  getEnclosingAffineOps(*insertOp, &enclosingOps);
+  FlatAffineValueConstraints sliceCst;
+  if (failed(getIndexSet(enclosingOps, &sliceCst)))
+    return false;
+  unsigned numDstDims = sliceCst.getNumDimVars();
+
+  // Source loops that are also destination loops are common to both nests,
+  // and aren't part of what gets fused.
+  SmallVector<Value, 4> sliceIVs;
+  SmallVector<AffineMap, 4> sliceLbs, sliceUbs;
+  for (unsigned i = 0, e = srcSlice.ivs.size(); i < e; ++i) {
+    unsigned pos;
+    if (sliceCst.findVar(srcSlice.ivs[i], &pos))
+      continue;
+    sliceIVs.push_back(srcSlice.ivs[i]);
+    sliceLbs.push_back(srcSlice.lbs[i]);
+    sliceUbs.push_back(srcSlice.ubs[i]);
+  }
+  sliceCst.appendDimVar(sliceIVs);
+  ArrayRef<Value> sliceOperands = srcSlice.lbOperands[0];
+  if (failed(addOperandsAsSymbols(sliceOperands, sliceCst)))
+    return false;
+  for (Value iv : sliceIVs) {
+    AffineForOp loop = getForInductionVarOwner(iv);
+    if (failed(addOperandsAsSymbols(loop.getLowerBoundOperands(), sliceCst)) ||
+        failed(addOperandsAsSymbols(loop.getUpperBoundOperands(), sliceCst)))
+      return false;
+  }
+  if (failed(
+          sliceCst.addSliceBounds(sliceIVs, sliceLbs, sliceUbs, sliceOperands)))
+    return false;
+
+  for (Operation *srcOp : srcOps) {
+    MemRefAccess srcAccess(srcOp);
+    if (llvm::none_of(dstOps, [&](Operation *dstOp) {
+          return isStore(dstOp) &&
+                 MemRefAccess(dstOp).memref == srcAccess.memref;
+        }))
+      continue;
+
+    // The access relation of 'srcOp' in the slice. Loops around 'srcOp' that
+    // the slice doesn't bound are fused with all of their iterations.
+    FlatAffineValueConstraints srcOpCst(sliceCst);
+    SmallVector<AffineForOp, 4> srcLoops;
+    getAffineForIVs(*srcOp, &srcLoops);
+    if (failed(addLoopDomains(srcLoops, srcOpCst)))
+      return false;
+    AffineValueMap srcAccessMap;
+    srcAccess.getAccessMap(&srcAccessMap);
+    presburger::IntegerRelation srcRel(
+        presburger::PresburgerSpace::getRelationSpace());
+    if (failed(getAccessRelation(srcAccessMap, srcOpCst, srcRel)))
+      return false;
+
+    for (Operation *dstOp : dstOps) {
+      MemRefAccess dstAccess(dstOp);
+      if (!isStore(dstOp) || dstAccess.memref != srcAccess.memref)
+        continue;
+      presburger::IntegerRelation dstRel(
+          presburger::PresburgerSpace::getRelationSpace());
+      if (failed(dstAccess.getAccessRelation(dstRel)))
+        return false;
+
+      // The destination loops that surround both the store and the slice.
+      FlatAffineValueConstraints dstDomain(dstRel.getDomainSet());
+      unsigned numCommonLoops = 0;
+      while (numCommonLoops < std::min(numDstDims, dstDomain.getNumDimVars()) &&
+             dstDomain.getValue(numCommonLoops) ==
+                 sliceCst.getValue(numCommonLoops))
+        ++numCommonLoops;
+
+      // A store instance precedes a slice instance if it is in an earlier
+      // iteration of a loop common to the two or, when in the same iteration
+      // of all of those, if the store appears before the slice. The latter is
+      // never the case for a store in the loop body the slice is inserted in,
+      // since the slice is placed at the start of it.
+      unsigned maxCheckDepth = numCommonLoops;
+      Block *commonBlock = nullptr;
+      for (Operation *op = dstOp; op && !commonBlock; op = op->getParentOp())
+        if (getAncestorInBlock(insertOp, op->getBlock()))
+          commonBlock = op->getBlock();
+      if (!commonBlock)
+        return false;
+      Operation *dstAncestor = getAncestorInBlock(dstOp, commonBlock);
+      Operation *sliceAncestor = getAncestorInBlock(insertOp, commonBlock);
+      if (dstAncestor != sliceAncestor &&
+          dstAncestor->isBeforeInBlock(sliceAncestor))
+        ++maxCheckDepth;
+
+      for (unsigned depth = 1; depth <= maxCheckDepth; ++depth) {
+        DependenceResult result =
+            checkAccessDependence(presburger::IntegerRelation(dstRel),
+                                  presburger::IntegerRelation(srcRel), depth);
+        if (!noDependence(result)) {
+          LDBG() << "Destination store reaches a later instance of the slice "
+                 << "at depth " << depth << ":\n  store: " << *dstOp
+                 << "\n  slice access: " << *srcOp;
+          return false;
+        }
+      }
+    }
+  }
+  return true;
+}
+
 // TODO: This pass performs some computation that is the same for all the depths
 // (e.g., getMaxLoopDepth). Implement a version of this utility that processes
 // all the depths at once or only the legal maximal depth for maximal fusion.
@@ -388,6 +575,15 @@ FusionResult mlir::affine::canFuseLoops(AffineForOp srcForOp,
       SliceComputationResult::IncorrectSliceFailure) {
     LDBG() << "Incorrect slice computation";
     return FusionResult::FailIncorrectSlice;
+  }
+
+  // Return 'failure' if executing the slice in the destination loop nest
+  // would overwrite or read what the destination's stores write.
+  // TODO: Enable this check for the other fusion strategies as well.
+  if (fusionStrategy.getStrategy() == FusionStrategy::ProducerConsumer &&
+      !isSliceSafeFromDstStores(opsA, opsB, *srcSlice)) {
+    LDBG() << "Slice would clobber or read destination stores";
+    return FusionResult::FailFusionDependence;
   }
 
   return FusionResult::Success;
