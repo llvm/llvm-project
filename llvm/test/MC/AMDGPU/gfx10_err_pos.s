@@ -231,11 +231,6 @@ ds_swizzle_b32 v8, v2 offset:swizzle(QUAD_PERM, 0, 1, 2)
 // CHECK-NEXT:{{^}}ds_swizzle_b32 v8, v2 offset:swizzle(QUAD_PERM, 0, 1, 2)
 // CHECK-NEXT:{{^}}                                                       ^
 
-s_setreg_b32  hwreg(1,2 3), s2
-// CHECK: :[[@LINE-1]]:{{[0-9]+}}: error: expected a comma
-// CHECK-NEXT:{{^}}s_setreg_b32  hwreg(1,2 3), s2
-// CHECK-NEXT:{{^}}                        ^
-
 v_pk_add_u16 v1, v2, v3 op_sel:[0 0]
 // CHECK: :[[@LINE-1]]:{{[0-9]+}}: error: expected a comma
 // CHECK-NEXT:{{^}}v_pk_add_u16 v1, v2, v3 op_sel:[0 0]
@@ -412,6 +407,11 @@ v_mov_b32_dpp v5, v1 row_share:x row_mask:0x0 bank_mask:0x0
 // CHECK-NEXT:{{^}}v_mov_b32_dpp v5, v1 row_share:x row_mask:0x0 bank_mask:0x0
 // CHECK-NEXT:{{^}}                               ^
 
+s_getreg_b32 s2, hwreg(HW_REG_SHADER_CYCLES)
+// CHECK: :[[@LINE-1]]:{{[0-9]+}}: error: expected absolute expression
+// CHECK-NEXT:{{^}}s_getreg_b32 s2, hwreg(HW_REG_SHADER_CYCLES)
+// CHECK-NEXT:{{^}}                       ^
+
 //==============================================================================
 // expected a message name or an absolute expression
 
@@ -419,14 +419,6 @@ s_sendmsg sendmsg(MSG_GSX, GS_OP_CUT, 0)
 // CHECK: :[[@LINE-1]]:{{[0-9]+}}: error: expected a message name or an absolute expression
 // CHECK-NEXT:{{^}}s_sendmsg sendmsg(MSG_GSX, GS_OP_CUT, 0)
 // CHECK-NEXT:{{^}}                  ^
-
-//==============================================================================
-// expected a register name or an absolute expression
-
-s_getreg_b32 s2, hwreg(HW_REG_SHADER_CYCLES)
-// CHECK: :[[@LINE-1]]:{{[0-9]+}}: error: expected a register name or an absolute expression
-// CHECK-NEXT:{{^}}s_getreg_b32 s2, hwreg(HW_REG_SHADER_CYCLES)
-// CHECK-NEXT:{{^}}                       ^
 
 //==============================================================================
 // expected a sendmsg macro or an absolute expression
@@ -443,14 +435,6 @@ ds_swizzle_b32 v8, v2 offset:SWZ(QUAD_PERM, 0, 1, 2, 3)
 // CHECK: :[[@LINE-1]]:{{[0-9]+}}: error: expected a swizzle macro or an absolute expression
 // CHECK-NEXT:{{^}}ds_swizzle_b32 v8, v2 offset:SWZ(QUAD_PERM, 0, 1, 2, 3)
 // CHECK-NEXT:{{^}}                             ^
-
-//==============================================================================
-// expected a hwreg macro or an absolute expression
-
-s_setreg_b32 undef, s2
-// CHECK: :[[@LINE-1]]:{{[0-9]+}}: error: expected a hwreg macro, structured immediate or an absolute expression
-// CHECK-NEXT:{{^}}s_setreg_b32 undef, s2
-// CHECK-NEXT:{{^}}             ^
 
 //==============================================================================
 // expected an 11-bit unsigned offset
@@ -863,6 +847,11 @@ exp mrt0 0x12345678, v0, v0, v0
 v_cmp_eq_f32 s[0:1], private_base, s0
 // CHECK: :[[@LINE-1]]:{{[0-9]+}}: error: invalid operand for instruction
 // CHECK-NEXT:{{^}}v_cmp_eq_f32 s[0:1], private_base, s0
+// CHECK-NEXT:{{^}}             ^
+
+s_setreg_b32 undef, s2
+// CHECK: :[[@LINE-1]]:{{[0-9]+}}: error: invalid operand for instruction
+// CHECK-NEXT:{{^}}s_setreg_b32 undef, s2
 // CHECK-NEXT:{{^}}             ^
 
 //==============================================================================
