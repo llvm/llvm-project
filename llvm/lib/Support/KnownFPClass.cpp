@@ -173,23 +173,22 @@ KnownFPClass KnownFPClass::minMaxLike(const KnownFPClass &KnownLHS_,
   return applyOutputDenormalMode(Known, Mode);
 }
 
-KnownFPClass KnownFPClass::canonicalize(const KnownFPClass &KnownSrc,
+KnownFPClass KnownFPClass::canonicalize(const KnownFPClass &KnownSrc_,
                                         const fltSemantics &Flt,
                                         DenormalMode Mode, bool MayBeNSZ) {
   // TODO: implement for x86_fp80
   if (!APFloat::isIEEELikeFP(Flt))
     return KnownFPClass();
 
-  KnownFPClass Known = applyInputDenormalMode(KnownSrc, Mode);
+  KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
   if (Mode.inputsAreZero())
-    Known.knownNot(fcSubnormal);
+    KnownSrc.knownNot(fcSubnormal);
 
-  // nsz can flip the sign of an input zero, but not of a zero produced by
-  // flushing the output.
-  if (MayBeNSZ && !Known.isKnownNever(fcZero))
-    Known |= fcZero;
+  // nsz may flip the sign of any logical zero input.
+  if (MayBeNSZ && !KnownSrc.isKnownNever(fcZero))
+    KnownSrc |= fcZero;
 
-  Known = applyOutputDenormalMode(Known, Mode);
+  KnownFPClass Known = applyOutputDenormalMode(KnownSrc, Mode);
   if (Mode.outputsAreZero())
     Known.knownNot(fcSubnormal);
 
