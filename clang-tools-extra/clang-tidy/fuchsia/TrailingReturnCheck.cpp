@@ -19,10 +19,11 @@ void TrailingReturnCheck::registerMatchers(MatchFinder *Finder) {
   // using decltype specifiers and lambda with otherwise unutterable
   // return types.
   Finder->addMatcher(
-      functionDecl(hasTrailingReturn(),
-                   unless(anyOf(returns(decltypeType()),
-                                hasParent(cxxRecordDecl(isLambda())),
-                                cxxDeductionGuideDecl())))
+      functionDecl(
+          hasTrailingReturn(),
+          unless(anyOf(returns(decltypeType()),
+                       cxxMethodDecl(ofClass(cxxRecordDecl(isLambda()))),
+                       cxxDeductionGuideDecl())))
           .bind("decl"),
       this);
 }

@@ -14,6 +14,18 @@ auto lambda = [](double x, double y) {return x + y;};
 
 auto lambda2 = [](double x, double y) -> double {return x + y;};
 
+auto generic_lambda = [](auto x, auto y) -> double { return x + y; };
+
+int (*generic_lambda_ptr)(int) = [](auto x) -> int { return x; };
+
+#if __cplusplus >= 202002L
+auto template_lambda = []<typename T>(T x) -> T { return x; };
+#endif
+
+int call_generic_lambdas() {
+  return generic_lambda(1, 2) + generic_lambda_ptr(3);
+}
+
 int main() {
   get_add_one()(5);
   return 0;
