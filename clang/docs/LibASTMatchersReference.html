@@ -3128,6 +3128,17 @@ initListExpr(isImplicit())
 </pre></td></tr>
 
 
+<tr><td>Matcher&lt;<a href="https://clang.llvm.org/doxygen/classclang_1_1AutoType.html">AutoType</a>&gt;</td><td class="name" onclick="toggle('isDecltypeAuto0')"><a name="isDecltypeAuto0Anchor">isDecltypeAuto</a></td><td></td></tr>
+<tr><td colspan="4" class="doc" id="isDecltypeAuto0"><pre>Matches AutoType nodes that are spelled as decltype(auto).
+
+Given
+  auto a = 1;
+  decltype(auto) b = a;
+autoType(isDecltypeAuto())
+  matches "decltype(auto) b", but not "auto a".
+</pre></td></tr>
+
+
 <tr><td>Matcher&lt;<a href="https://clang.llvm.org/doxygen/classclang_1_1BinaryOperator.html">BinaryOperator</a>&gt;</td><td class="name" onclick="toggle('hasAnyOperatorName0')"><a name="hasAnyOperatorName0Anchor">hasAnyOperatorName</a></td><td>StringRef, ..., StringRef</td></tr>
 <tr><td colspan="4" class="doc" id="hasAnyOperatorName0"><pre>Matches operator expressions (binary or unary) that have any of the
 specified names.
@@ -3946,6 +3957,18 @@ Example 2: matches s1 &lt; s2
 </pre></td></tr>
 
 
+<tr><td>Matcher&lt;<a href="https://clang.llvm.org/doxygen/classclang_1_1CXXRecordDecl.html">CXXRecordDecl</a>&gt;</td><td class="name" onclick="toggle('hasAnyDependentBases0')"><a name="hasAnyDependentBases0Anchor">hasAnyDependentBases</a></td><td></td></tr>
+<tr><td colspan="4" class="doc" id="hasAnyDependentBases0"><pre>Matches class declarations that have a base class of a dependent type.
+
+Given
+  struct B {};
+  template &lt;typename T&gt; struct S1 : T {};
+  template &lt;typename T&gt; struct S2 : B {};
+cxxRecordDecl(hasAnyDependentBases())
+  matches S1, but not S2.
+</pre></td></tr>
+
+
 <tr><td>Matcher&lt;<a href="https://clang.llvm.org/doxygen/classclang_1_1CXXRecordDecl.html">CXXRecordDecl</a>&gt;</td><td class="name" onclick="toggle('hasDefinition0')"><a name="hasDefinition0Anchor">hasDefinition</a></td><td></td></tr>
 <tr><td colspan="4" class="doc" id="hasDefinition0"><pre>Matches a class declaration that is defined.
 
@@ -4268,6 +4291,36 @@ stringLiteral(hasSize(4))
 </pre></td></tr>
 
 
+<tr><td>Matcher&lt;<a href="https://clang.llvm.org/doxygen/classclang_1_1DeclRefExpr.html">DeclRefExpr</a>&gt;</td><td class="name" onclick="toggle('hasExplicitTemplateArgs0')"><a name="hasExplicitTemplateArgs0Anchor">hasExplicitTemplateArgs</a></td><td></td></tr>
+<tr><td colspan="4" class="doc" id="hasExplicitTemplateArgs0"><pre>Matches declaration reference and member expressions that are written
+with an explicit template argument list.
+
+Given
+  template &lt;typename T&gt; void f(T);
+  void g() {
+    f&lt;int&gt;(1);
+    f(2);
+  }
+declRefExpr(hasExplicitTemplateArgs())
+  matches f&lt;int&gt;, but not f.
+</pre></td></tr>
+
+
+<tr><td>Matcher&lt;<a href="https://clang.llvm.org/doxygen/classclang_1_1DeclRefExpr.html">DeclRefExpr</a>&gt;</td><td class="name" onclick="toggle('refersToEnclosingVariableOrCapture0')"><a name="refersToEnclosingVariableOrCapture0Anchor">refersToEnclosingVariableOrCapture</a></td><td></td></tr>
+<tr><td colspan="4" class="doc" id="refersToEnclosingVariableOrCapture0"><pre>Matches a DeclRefExpr that refers to a variable of an enclosing
+function from a lambda, block or captured statement.
+
+Given
+  void f() {
+    int x = 0;
+    (void)x;
+    [&amp;] { return x; }();
+  }
+declRefExpr(refersToEnclosingVariableOrCapture())
+  matches the x in the lambda, but not the x in (void)x.
+</pre></td></tr>
+
+
 <tr><td>Matcher&lt;<a href="https://clang.llvm.org/doxygen/classclang_1_1DeclRefExpr.html">DeclRefExpr</a>&gt;</td><td class="name" onclick="toggle('templateArgumentLocCountIs3')"><a name="templateArgumentLocCountIs3Anchor">templateArgumentLocCountIs</a></td><td>unsigned MatchCount</td></tr>
 <tr><td colspan="4" class="doc" id="templateArgumentLocCountIs3"><pre>Matches template specialization `TypeLoc`s, class template specializations,
 variable template specializations, unresolved overloads, and function
@@ -4524,6 +4577,19 @@ Examples:
 </pre></td></tr>
 
 
+<tr><td>Matcher&lt;<a href="https://clang.llvm.org/doxygen/classclang_1_1Decl.html">Decl</a>&gt;</td><td class="name" onclick="toggle('isUsed0')"><a name="isUsed0Anchor">isUsed</a></td><td></td></tr>
+<tr><td colspan="4" class="doc" id="isUsed0"><pre>Matches declarations that are used in a way that requires a definition,
+or that have the used attribute.
+
+Given
+  void f();
+  void g();
+  void h() { f(); }
+functionDecl(isUsed())
+  matches the declaration of f, but not g or h.
+</pre></td></tr>
+
+
 <tr><td>Matcher&lt;<a href="https://clang.llvm.org/doxygen/classclang_1_1DependentNameType.html">DependentNameType</a>&gt;</td><td class="name" onclick="toggle('hasDependentName1')"><a name="hasDependentName1Anchor">hasDependentName</a></td><td>std::string N</td></tr>
 <tr><td colspan="4" class="doc" id="hasDependentName1"><pre>Matches the dependent name of a DependentScopeDeclRefExpr or
 DependentNameType
@@ -4749,6 +4815,20 @@ Usable as: Matcher&lt;<a href="https://clang.llvm.org/doxygen/classclang_1_1CXXO
 Example matches Y (matcher = functionDecl(hasTrailingReturn()))
 int X() {}
 auto Y() -&gt; int {}
+</pre></td></tr>
+
+
+<tr><td>Matcher&lt;<a href="https://clang.llvm.org/doxygen/classclang_1_1FunctionDecl.html">FunctionDecl</a>&gt;</td><td class="name" onclick="toggle('hasTrivialBody0')"><a name="hasTrivialBody0Anchor">hasTrivialBody</a></td><td></td></tr>
+<tr><td colspan="4" class="doc" id="hasTrivialBody0"><pre>Matches function declarations whose body is an empty compound statement.
+
+The body may belong to another declaration of the same function.
+
+Given:
+  void f() {}
+  void g() { int x = 0; }
+  void h();
+functionDecl(hasTrivialBody())
+  matches the declaration of f, but not g or h.
 </pre></td></tr>
 
 
@@ -5106,6 +5186,20 @@ ifStmt(isConstexpr())
 </pre></td></tr>
 
 
+<tr><td>Matcher&lt;<a href="https://clang.llvm.org/doxygen/classclang_1_1InitListExpr.html">InitListExpr</a>&gt;</td><td class="name" onclick="toggle('initCountIs0')"><a name="initCountIs0Anchor">initCountIs</a></td><td>unsigned N</td></tr>
+<tr><td colspan="4" class="doc" id="initCountIs0"><pre>Matches initializer list expressions that have exactly N initializers.
+
+For a class, the list also has an implicit initializer for every member
+that is not initialized explicitly.
+
+Given
+  int a[] = {1, 2};
+  int b[] = {1, 2, 3};
+initListExpr(initCountIs(2))
+  matches "{1, 2}", but not "{1, 2, 3}".
+</pre></td></tr>
+
+
 <tr><td>Matcher&lt;<a href="https://clang.llvm.org/doxygen/classclang_1_1InitListExpr.html">InitListExpr</a>&gt;</td><td class="name" onclick="toggle('isImplicit3')"><a name="isImplicit3Anchor">isImplicit</a></td><td></td></tr>
 <tr><td colspan="4" class="doc" id="isImplicit3"><pre>Matches an entity that has been implicitly added by the compiler (e.g.
 implicit default/copy constructors).
@@ -5195,6 +5289,21 @@ Given:
 initListExpr(isImplicit())
   matches the implicitly added Inner initializer inside InitListExpr node
   for the explicit initializer of Outer.
+</pre></td></tr>
+
+
+<tr><td>Matcher&lt;<a href="https://clang.llvm.org/doxygen/classclang_1_1MemberExpr.html">MemberExpr</a>&gt;</td><td class="name" onclick="toggle('hasExplicitTemplateArgs1')"><a name="hasExplicitTemplateArgs1Anchor">hasExplicitTemplateArgs</a></td><td></td></tr>
+<tr><td colspan="4" class="doc" id="hasExplicitTemplateArgs1"><pre>Matches declaration reference and member expressions that are written
+with an explicit template argument list.
+
+Given
+  template &lt;typename T&gt; void f(T);
+  void g() {
+    f&lt;int&gt;(1);
+    f(2);
+  }
+declRefExpr(hasExplicitTemplateArgs())
+  matches f&lt;int&gt;, but not f.
 </pre></td></tr>
 
 
@@ -5640,6 +5749,18 @@ is equivalent to parmVarDecl(hasDefaultArgument()).
 </pre></td></tr>
 
 
+<tr><td>Matcher&lt;<a href="https://clang.llvm.org/doxygen/classclang_1_1ParmVarDecl.html">ParmVarDecl</a>&gt;</td><td class="name" onclick="toggle('hasInheritedDefaultArg0')"><a name="hasInheritedDefaultArg0Anchor">hasInheritedDefaultArg</a></td><td></td></tr>
+<tr><td colspan="4" class="doc" id="hasInheritedDefaultArg0"><pre>Matches a declaration of a parameter that inherits its default argument
+from a previous declaration of the function.
+
+Given
+  void x(int val = 0);
+  void x(int val);
+parmVarDecl(hasInheritedDefaultArg())
+  matches the parameter of the second declaration of x, but not the first.
+</pre></td></tr>
+
+
 <tr><td>Matcher&lt;<a href="https://clang.llvm.org/doxygen/classclang_1_1ParmVarDecl.html">ParmVarDecl</a>&gt;</td><td class="name" onclick="toggle('isAtPosition0')"><a name="isAtPosition0Anchor">isAtPosition</a></td><td>unsigned N</td></tr>
 <tr><td colspan="4" class="doc" id="isAtPosition0"><pre>Matches the ParmVarDecl nodes that are at the N'th position in the parameter
 list. The parameter list could be that of either a block, function, or
@@ -5921,6 +6042,17 @@ constantArrayType(hasSize(42))
   matches "int a[42]" and "int b[2 * 21]"
 stringLiteral(hasSize(4))
   matches "abcd", L"abcd"
+</pre></td></tr>
+
+
+<tr><td>Matcher&lt;<a href="https://clang.llvm.org/doxygen/classclang_1_1StringLiteral.html">StringLiteral</a>&gt;</td><td class="name" onclick="toggle('isOrdinary0')"><a name="isOrdinary0Anchor">isOrdinary</a></td><td></td></tr>
+<tr><td colspan="4" class="doc" id="isOrdinary0"><pre>Matches string literals that have no encoding prefix.
+
+Given
+  const char *s = "abc";
+  const wchar_t *ws = L"abc";
+stringLiteral(isOrdinary())
+  matches "abc", but not L"abc".
 </pre></td></tr>
 
 

@@ -4120,6 +4120,107 @@ TEST_P(ASTMatchersTest, HasDefaultArgument) {
       notMatches("void x(int val) {}", parmVarDecl(hasDefaultArgument())));
 }
 
+TEST_P(ASTMatchersTest, HasInheritedDefaultArg) {
+  if (!GetParam().isCXX()) {
+    return;
+  }
+
+  EXPECT_TRUE(matches("void x(int val = 0); void x(int val);",
+                      parmVarDecl(hasInheritedDefaultArg())));
+  EXPECT_TRUE(notMatches("void x(int val = 0);",
+                         parmVarDecl(hasInheritedDefaultArg())));
+}
+
+TEST_P(ASTMatchersTest, RefersToEnclosingVariableOrCapture) {
+  if (!GetParam().isCXX11OrLater()) {
+    return;
+  }
+
+  auto Matcher = declRefExpr(to(varDecl(hasName("x"))),
+                             refersToEnclosingVariableOrCapture());
+  EXPECT_TRUE(matches("void f() { int x = 0; [&] { return x; }(); }", Matcher));
+  EXPECT_TRUE(notMatches("void f() { int x = 0; (void)x; }", Matcher));
+}
+
+TEST_P(ASTMatchersTest, HasExplicitTemplateArgs_DeclRefExpr) {
+  if (!GetParam().isCXX()) {
+    return;
+  }
+
+  EXPECT_TRUE(matches("template <typename T> void f(T) {}"
+                      "void g() { f<int>(1); }",
+                      declRefExpr(hasExplicitTemplateArgs())));
+  EXPECT_TRUE(notMatches("template <typename T> void f(T) {}"
+                         "void g() { f(1); }",
+                         declRefExpr(hasExplicitTemplateArgs())));
+}
+
+TEST_P(ASTMatchersTest, HasExplicitTemplateArgs_MemberExpr) {
+  if (!GetParam().isCXX()) {
+    return;
+  }
+
+  EXPECT_TRUE(matches("struct S { template <typename T> void m(T) {} };"
+                      "void g(S s) { s.m<int>(1); }",
+                      memberExpr(hasExplicitTemplateArgs())));
+  EXPECT_TRUE(notMatches("struct S { template <typename T> void m(T) {} };"
+                         "void g(S s) { s.m(1); }",
+                         memberExpr(hasExplicitTemplateArgs())));
+}
+
+TEST_P(ASTMatchersTest, IsDecltypeAuto) {
+  if (!GetParam().isCXX14OrLater()) {
+    return;
+  }
+
+  EXPECT_TRUE(matches("decltype(auto) x = 1;", autoType(isDecltypeAuto())));
+  EXPECT_TRUE(notMatches("auto x = 1;", autoType(isDecltypeAuto())));
+}
+
+TEST_P(ASTMatchersTest, HasTrivialBody) {
+  EXPECT_TRUE(
+      matches("void f(void) {}", functionDecl(hasName("f"), hasTrivialBody())));
+  EXPECT_TRUE(notMatches("void f(void) { int x = 0; }",
+                         functionDecl(hasName("f"), hasTrivialBody())));
+  EXPECT_TRUE(notMatches("void f(void);",
+                         functionDecl(hasName("f"), hasTrivialBody())));
+}
+
+TEST_P(ASTMatchersTest, HasAnyDependentBases) {
+  if (!GetParam().isCXX()) {
+    return;
+  }
+
+  EXPECT_TRUE(matches("template <typename T> struct S : T {};",
+                      cxxRecordDecl(hasName("S"), hasAnyDependentBases())));
+  EXPECT_TRUE(notMatches("struct B {}; template <typename T> struct S : B {};",
+                         cxxRecordDecl(hasName("S"), hasAnyDependentBases())));
+  EXPECT_TRUE(notMatches("template <typename T> struct S;",
+                         cxxRecordDecl(hasName("S"), hasAnyDependentBases())));
+}
+
+TEST_P(ASTMatchersTest, IsUsed) {
+  EXPECT_TRUE(matches("void f(void); void g(void) { f(); }",
+                      functionDecl(hasName("f"), isUsed())));
+  EXPECT_TRUE(notMatches("void f(void); void g(void) {}",
+                         functionDecl(hasName("f"), isUsed())));
+}
+
+TEST_P(ASTMatchersTest, IsOrdinary) {
+  EXPECT_TRUE(
+      matches("void f(void) { (void)\"abc\"; }", stringLiteral(isOrdinary())));
+  EXPECT_TRUE(notMatches("void f(void) { (void)L\"abc\"; }",
+                         stringLiteral(isOrdinary())));
+}
+
+TEST_P(ASTMatchersTest, InitCountIs) {
+  EXPECT_TRUE(matches("int a[] = {1, 2};", initListExpr(initCountIs(2))));
+  EXPECT_TRUE(notMatches("int a[] = {1, 2};", initListExpr(initCountIs(1))));
+  // The semantic form of the list has an initializer for every member.
+  EXPECT_TRUE(
+      matches("struct S { int x, y; } s = {0};", initListExpr(initCountIs(2))));
+}
+
 TEST_P(ASTMatchersTest, IsAtPosition) {
   EXPECT_TRUE(matches("void x(int a, int b) {}", parmVarDecl(isAtPosition(1))));
   EXPECT_TRUE(matches("void x(int a, int b) {}", parmVarDecl(isAtPosition(0))));
