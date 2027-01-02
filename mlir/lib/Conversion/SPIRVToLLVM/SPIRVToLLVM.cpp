@@ -16,12 +16,14 @@
 #include "mlir/Dialect/LLVMIR/LLVMDialect.h"
 #include "mlir/Dialect/SPIRV/IR/SPIRVEnums.h"
 #include "mlir/Dialect/SPIRV/IR/SPIRVOps.h"
+#include "mlir/Dialect/SPIRV/IR/TargetAndABI.h"
 #include "mlir/Dialect/SPIRV/Utils/LayoutUtils.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
 #include "mlir/Transforms/DialectConversion.h"
 #include "llvm/ADT/FloatingPointMode.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/FormatVariadic.h"
 
@@ -2893,6 +2895,119 @@ public:
 // FuncOp conversion
 //===----------------------------------------------------------------------===//
 
+/// Set by `markKernelFunctions`.
+constexpr StringLiteral kKernelFunctionAttrName = "SPIRVToLLVM_kernel_function";
+
+/// Returns the OpenCL C name of `type`, or an empty string if it has none.
+static std::string getOpenCLTypeName(Type type) {
+  return llvm::TypeSwitch<Type, std::string>(type)
+      .Case([](IntegerType intType) -> std::string {
+        std::string prefix = intType.isUnsigned() ? "u" : "";
+        switch (intType.getWidth()) {
+        case 1:
+          return "bool";
+        case 8:
+          return prefix + "char";
+        case 16:
+          return prefix + "short";
+        case 32:
+          return prefix + "int";
+        case 64:
+          return prefix + "long";
+        default:
+          return "";
+        }
+      })
+      .Case([](Float16Type) { return "half"; })
+      .Case([](Float32Type) { return "float"; })
+      .Case([](Float64Type) { return "double"; })
+      .Case([](VectorType vecType) -> std::string {
+        // OpenCL C has no vectors of pointers.
+        if (isa<spirv::PointerType>(vecType.getElementType()))
+          return "";
+        std::string name = getOpenCLTypeName(vecType.getElementType());
+        return name.empty() ? name
+                            : name + std::to_string(vecType.getNumElements());
+      })
+      .Case([](spirv::PointerType ptrType) {
+        std::string name = getOpenCLTypeName(ptrType.getPointeeType());
+        return name.empty() ? name : name + "*";
+      })
+      .Case([](spirv::StructType structType) {
+        // Producers use LLVM type names, e.g. `struct.foo`.
+        std::string name = structType.getIdentifier().str();
+        for (StringRef prefix : {"struct.", "union."})
+          if (StringRef(name).starts_with(prefix))
+            name[prefix.size() - 1] = ' ';
+        return name;
+      })
+      .Default([](Type) { return ""; });
+}
+
+/// Follows CodeGenModule::GenKernelArgMetadata in clang.
+static ArrayAttr getKernelArgMetadata(spirv::FuncOp funcOp) {
+  MLIRContext *context = funcOp.getContext();
+  Builder builder(context);
+  auto getString = [&](const Twine &value) {
+    return LLVM::MDStringAttr::get(context, builder.getStringAttr(value));
+  };
+
+  // Only images and pipes have an access qualifier, they do not convert yet.
+  SmallVector<Attribute> accessQuals(funcOp.getNumArguments(),
+                                     getString("none"));
+  SmallVector<Attribute> addrSpaces, typeNames, typeQuals;
+  for (unsigned i = 0, e = funcOp.getNumArguments(); i != e; ++i) {
+    auto paramAttrs =
+        funcOp.getArgAttrOfType<ArrayAttr>(i, spirv::getFuncParamAttrName());
+    auto hasParamAttr = [&](spirv::FunctionParameterAttribute attr) {
+      return paramAttrs &&
+             llvm::is_contained(
+                 paramAttrs,
+                 spirv::FunctionParameterAttributeAttr::get(context, attr));
+    };
+
+    Type type = funcOp.getArgumentTypes()[i];
+    unsigned addrSpace = 0;
+    SmallVector<StringRef> quals;
+    if (hasParamAttr(spirv::FunctionParameterAttribute::ByVal)) {
+      type = cast<spirv::PointerType>(type).getPointeeType();
+    } else if (auto ptrType = dyn_cast<spirv::PointerType>(type)) {
+      // The metadata uses OpenCL numbering regardless of the client API.
+      spirv::StorageClass storageClass = ptrType.getStorageClass();
+      addrSpace =
+          storageClassToAddressSpace(spirv::ClientAPI::OpenCL, storageClass);
+      if (hasParamAttr(spirv::FunctionParameterAttribute::NoAlias))
+        quals.push_back("restrict");
+      if (storageClass == spirv::StorageClass::UniformConstant)
+        quals.push_back("const");
+      if (funcOp.getArgAttr(i, spirv::DecorationAttr::name) ==
+          spirv::DecorationAttr::get(context, spirv::Decoration::Volatile))
+        quals.push_back("volatile");
+    } else if (hasParamAttr(spirv::FunctionParameterAttribute::Zext)) {
+      // Signless integers are only known to be unsigned if marked with Zext.
+      type = builder.getIntegerType(type.getIntOrFloatBitWidth(),
+                                    /*isSigned=*/false);
+    }
+
+    addrSpaces.push_back(LLVM::MDConstantAttr::get(
+        context, builder.getI32IntegerAttr(addrSpace)));
+    typeNames.push_back(getString(getOpenCLTypeName(type)));
+    typeQuals.push_back(getString(llvm::join(quals, " ")));
+  }
+
+  auto getMetadata = [&](StringRef name, ArrayRef<Attribute> operands) {
+    return LLVM::FunctionMetadataAttr::get(
+        context, builder.getStringAttr(name),
+        LLVM::MDNodeAttr::get(context, operands));
+  };
+  return builder.getArrayAttr(
+      {getMetadata("kernel_arg_addr_space", addrSpaces),
+       getMetadata("kernel_arg_access_qual", accessQuals),
+       getMetadata("kernel_arg_type", typeNames),
+       getMetadata("kernel_arg_base_type", typeNames),
+       getMetadata("kernel_arg_type_qual", typeQuals)});
+}
+
 class FuncConversionPattern : public SPIRVToLLVMConversion<spirv::FuncOp> {
 public:
   using SPIRVToLLVMConversion<spirv::FuncOp>::SPIRVToLLVMConversion;
@@ -2937,6 +3052,9 @@ public:
       setMemoryEffects(LLVM::ModRefInfo::NoModRef);
     else if (spirv::bitEnumContainsAny(control, spirv::FunctionControl::Pure))
       setMemoryEffects(LLVM::ModRefInfo::Ref);
+
+    if (funcOp->hasDiscardableAttr(kKernelFunctionAttrName))
+      newFuncOp.setFunctionMetadataAttr(getKernelArgMetadata(funcOp));
 
     rewriter.inlineRegionBefore(funcOp.getBody(), newFuncOp.getBody(),
                                 newFuncOp.end());
@@ -3450,4 +3568,16 @@ void mlir::encodeBindAttribute(ModuleOp moduleOp) {
       }
     });
   }
+}
+
+void mlir::markKernelFunctions(ModuleOp moduleOp) {
+  SymbolTableCollection symbolTables;
+  moduleOp.walk([&](spirv::EntryPointOp op) {
+    if (op.getExecutionModel() != spirv::ExecutionModel::Kernel)
+      return;
+    if (auto funcOp = symbolTables.lookupNearestSymbolFrom<spirv::FuncOp>(
+            op, op.getFnAttr()))
+      funcOp->setDiscardableAttr(kKernelFunctionAttrName,
+                                 UnitAttr::get(op.getContext()));
+  });
 }
