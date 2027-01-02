@@ -2886,6 +2886,7 @@ def ROCDL_PermOp : ROCDL_IntrPure1Op<"perm">,
 def ROCDL_CvtF32Bf8Op :
     ROCDL_ConcreteNonMemIntrOp<"cvt.f32.bf8", [Pure], 1, [1], ["byteSel"]>,
     Arguments<(ins I32:$srcA, I32Attr:$byteSel)> {
+  let results = (outs F32:$res);
   let summary = "Convert bf8 to f32";
   let description = [{
     Convert 8-bit bf8 value from the `byteSel`th bit of `srcA` to fp32.
@@ -2904,6 +2905,7 @@ def ROCDL_CvtF32Bf8Op :
 def ROCDL_CvtF32Fp8Op :
     ROCDL_ConcreteNonMemIntrOp<"cvt.f32.fp8", [Pure], 1, [1], ["byteSel"]>,
     Arguments<(ins I32:$srcA, I32Attr:$byteSel)> {
+  let results = (outs F32:$res);
   let summary = "Convert fp8 to f32";
   let description = [{
     Convert 8-bit fp8 value from the `byteSel`th bit of `srcA` to fp32.
@@ -2958,6 +2960,7 @@ def ROCDL_CvtPkF32Bf8Op :
 def ROCDL_CvtPkBf8F32Op :
     ROCDL_ConcreteNonMemIntrOp<"cvt.pk.bf8.f32", [Pure], 1, [3], ["wordSel"]>,
     Arguments<(ins F32:$srcA, F32:$srcB, I32:$old, I1Attr:$wordSel)> {
+  let results = (outs I32:$res);
   let summary = "Convert two f32's to bf8";
   let description = [{
     Convert `srcA` and `srcB` to bf8 and store into the low/high word of
@@ -2977,6 +2980,7 @@ def ROCDL_CvtPkBf8F32Op :
 def ROCDL_CvtPkFp8F32Op :
     ROCDL_ConcreteNonMemIntrOp<"cvt.pk.fp8.f32", [Pure], 1, [3], ["wordSel"]>,
     Arguments<(ins F32:$srcA, F32:$srcB, I32:$old, I1Attr:$wordSel)> {
+  let results = (outs I32:$res);
   let summary = "Convert two f32's to fp8";
   let description = [{
     Convert `srcA` and `srcB` to fp8 and store into the low/high word of
@@ -2996,6 +3000,7 @@ def ROCDL_CvtPkFp8F32Op :
 def ROCDL_CvtSrBf8F32Op :
     ROCDL_ConcreteNonMemIntrOp<"cvt.sr.bf8.f32", [Pure], 1, [3], ["byteSel"]>,
     Arguments<(ins F32:$srcA, I32:$srcB, I32:$old, I32Attr:$byteSel)> {
+  let results = (outs I32:$res);
   let summary = "Convert f32 to bf8, stochiastic rounding";
   let description = [{
     Convert `srcA` to bf8, adding the rounding factor from `srcB`,
@@ -3015,6 +3020,7 @@ def ROCDL_CvtSrBf8F32Op :
 def ROCDL_CvtSrFp8F32Op :
     ROCDL_ConcreteNonMemIntrOp<"cvt.sr.fp8.f32", [Pure], 1, [3], ["byteSel"]>,
     Arguments<(ins F32:$srcA, I32:$srcB, I32:$old, I32Attr:$byteSel)> {
+  let results = (outs I32:$res);
   let summary = "Convert f32 to fp8, stochiastic rounding";
   let description = [{
     Convert `srcA` to fp8, adding the rounding factor from `srcB`,

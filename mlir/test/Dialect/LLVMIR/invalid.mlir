@@ -3198,3 +3198,51 @@ module {
   // expected-error@below {{integer module flag value for key '"index"' must have a signless integer type}}
   llvm.module_flags [#llvm.mlir.module_flag<error, "index", 4 : index>]
 }
+
+// -----
+
+llvm.func @invalid_cvt_f32_bf8(%a0: i32) -> f64 {
+  // expected-error@+1 {{'rocdl.cvt.f32.bf8' op result #0 must be 32-bit float}}
+  %0 = "rocdl.cvt.f32.bf8"(%a0) <{byteSel = 0 : i32}> : (i32) -> f64
+  llvm.return %0 : f64
+}
+
+// -----
+
+llvm.func @invalid_cvt_pk_bf8_f32(%a0: f32, %a1: f32, %a2: i32) -> i64 {
+  // expected-error@+1 {{'rocdl.cvt.pk.bf8.f32' op result #0 must be 32-bit signless integer}}
+  %0 = "rocdl.cvt.pk.bf8.f32"(%a0, %a1, %a2) <{wordSel = false}> : (f32, f32, i32) -> i64
+  llvm.return %0 : i64
+}
+
+// -----
+
+llvm.func @invalid_cvt_sr_bf8_f32(%a0: f32, %a1: i32, %a2: i32) -> i64 {
+  // expected-error@+1 {{'rocdl.cvt.sr.bf8.f32' op result #0 must be 32-bit signless integer}}
+  %0 = "rocdl.cvt.sr.bf8.f32"(%a0, %a1, %a2) <{byteSel = 0 : i32}> : (f32, i32, i32) -> i64
+  llvm.return %0 : i64
+}
+
+// -----
+
+llvm.func @invalid_cvt_f32_fp8(%a0: i32) -> f64 {
+  // expected-error@+1 {{'rocdl.cvt.f32.fp8' op result #0 must be 32-bit float}}
+  %0 = "rocdl.cvt.f32.fp8"(%a0) <{byteSel = 0 : i32}> : (i32) -> f64
+  llvm.return %0 : f64
+}
+
+// -----
+
+llvm.func @invalid_cvt_pk_fp8_f32(%a0: f32, %a1: f32, %a2: i32) -> i64 {
+  // expected-error@+1 {{'rocdl.cvt.pk.fp8.f32' op result #0 must be 32-bit signless integer}}
+  %0 = "rocdl.cvt.pk.fp8.f32"(%a0, %a1, %a2) <{wordSel = false}> : (f32, f32, i32) -> i64
+  llvm.return %0 : i64
+}
+
+// -----
+
+llvm.func @invalid_cvt_sr_fp8_f32(%a0: f32, %a1: i32, %a2: i32) -> i64 {
+  // expected-error@+1 {{'rocdl.cvt.sr.fp8.f32' op result #0 must be 32-bit signless integer}}
+  %0 = "rocdl.cvt.sr.fp8.f32"(%a0, %a1, %a2) <{byteSel = 0 : i32}> : (f32, i32, i32) -> i64
+  llvm.return %0 : i64
+}
