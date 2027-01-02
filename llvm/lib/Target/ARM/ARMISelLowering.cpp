@@ -723,8 +723,9 @@ ARMTargetLowering::ARMTargetLowering(const TargetMachine &TM_,
     setOperationAction(ISD::FNEARBYINT, MVT::v2f32, Expand);
     setOperationAction(ISD::FFLOOR, MVT::v2f32, Expand);
 
-    for (ISD::NodeType Op : {ISD::FFLOOR, ISD::FNEARBYINT, ISD::FCEIL,
-                              ISD::FRINT, ISD::FTRUNC, ISD::FROUNDEVEN}) {
+    for (ISD::NodeType Op : {ISD::FSQRT, ISD::FSIN, ISD::FCOS, ISD::FPOW,
+                             ISD::FFLOOR, ISD::FNEARBYINT, ISD::FCEIL,
+                             ISD::FRINT, ISD::FTRUNC, ISD::FROUNDEVEN}) {
       setOperationAction(Op, MVT::v4f16, Expand);
       setOperationAction(Op, MVT::v8f16, Expand);
     }

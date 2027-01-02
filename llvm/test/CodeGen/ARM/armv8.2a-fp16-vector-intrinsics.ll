@@ -574,6 +574,160 @@ entry:
   ret <8 x half> %vrsqrteq_v1.i
 }
 
+define dso_local <4 x half> @test_sqrt_f16(<4 x half> %a) {
+; CHECK-LABEL: test_sqrt_f16:
+; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    vmovx.f16 s2, s0
+; CHECK-NEXT:    vsqrt.f16 s2, s2
+; CHECK-NEXT:    vmov r0, s2
+; CHECK-NEXT:    vsqrt.f16 s2, s0
+; CHECK-NEXT:    vmov r1, s2
+; CHECK-NEXT:    vsqrt.f16 s2, s1
+; CHECK-NEXT:    vmovx.f16 s0, s1
+; CHECK-NEXT:    vsqrt.f16 s0, s0
+; CHECK-NEXT:    vmov.16 d16[0], r1
+; CHECK-NEXT:    vmov.16 d16[1], r0
+; CHECK-NEXT:    vmov r0, s2
+; CHECK-NEXT:    vmov.16 d16[2], r0
+; CHECK-NEXT:    vmov r0, s0
+; CHECK-NEXT:    vmov.16 d16[3], r0
+; CHECK-NEXT:    vorr d0, d16, d16
+; CHECK-NEXT:    bx lr
+entry:
+  %0 = tail call <4 x half> @llvm.sqrt.v4f16(<4 x half> %a)
+  ret <4 x half> %0
+}
+
+define dso_local <8 x half> @test_sqrtq_f16(<8 x half> %a) {
+; CHECK-LABEL: test_sqrtq_f16:
+; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    vmovx.f16 s4, s0
+; CHECK-NEXT:    vsqrt.f16 s4, s4
+; CHECK-NEXT:    vmov r0, s4
+; CHECK-NEXT:    vsqrt.f16 s4, s0
+; CHECK-NEXT:    vmov r1, s4
+; CHECK-NEXT:    vsqrt.f16 s4, s1
+; CHECK-NEXT:    vmovx.f16 s0, s3
+; CHECK-NEXT:    vsqrt.f16 s0, s0
+; CHECK-NEXT:    vmov.16 d16[0], r1
+; CHECK-NEXT:    vmov.16 d16[1], r0
+; CHECK-NEXT:    vmov r0, s4
+; CHECK-NEXT:    vmovx.f16 s4, s1
+; CHECK-NEXT:    vsqrt.f16 s4, s4
+; CHECK-NEXT:    vmov.16 d16[2], r0
+; CHECK-NEXT:    vmov r0, s4
+; CHECK-NEXT:    vmovx.f16 s4, s2
+; CHECK-NEXT:    vsqrt.f16 s4, s4
+; CHECK-NEXT:    vmov.16 d16[3], r0
+; CHECK-NEXT:    vmov r0, s4
+; CHECK-NEXT:    vsqrt.f16 s4, s2
+; CHECK-NEXT:    vmov r1, s4
+; CHECK-NEXT:    vsqrt.f16 s4, s3
+; CHECK-NEXT:    vmov.16 d17[0], r1
+; CHECK-NEXT:    vmov.16 d17[1], r0
+; CHECK-NEXT:    vmov r0, s4
+; CHECK-NEXT:    vmov.16 d17[2], r0
+; CHECK-NEXT:    vmov r0, s0
+; CHECK-NEXT:    vmov.16 d17[3], r0
+; CHECK-NEXT:    vorr q0, q8, q8
+; CHECK-NEXT:    bx lr
+entry:
+  %0 = tail call <8 x half> @llvm.sqrt.v8f16(<8 x half> %a)
+  ret <8 x half> %0
+}
+
+define dso_local <4 x half> @test_sin_f16(<4 x half> %a) {
+; CHECK-LABEL: test_sin_f16:
+; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    .save {r11, lr}
+; CHECK-NEXT:    push {r11, lr}
+; CHECK-NEXT:    .vsave {d8, d9}
+; CHECK-NEXT:    vpush {d8, d9}
+; CHECK-NEXT:    vmov.f64 d8, d0
+; CHECK-NEXT:    vcvtb.f32.f16 s0, s16
+; CHECK-NEXT:    bl sinf
+; CHECK-NEXT:    vcvtt.f32.f16 s2, s16
+; CHECK-NEXT:    vcvtb.f16.f32 s18, s0
+; CHECK-NEXT:    vmov.f32 s0, s2
+; CHECK-NEXT:    bl sinf
+; CHECK-NEXT:    vcvtt.f16.f32 s18, s0
+; CHECK-NEXT:    vcvtb.f32.f16 s0, s17
+; CHECK-NEXT:    bl sinf
+; CHECK-NEXT:    vcvtb.f16.f32 s19, s0
+; CHECK-NEXT:    vcvtt.f32.f16 s0, s17
+; CHECK-NEXT:    bl sinf
+; CHECK-NEXT:    vcvtt.f16.f32 s19, s0
+; CHECK-NEXT:    vmov.f64 d0, d9
+; CHECK-NEXT:    vpop {d8, d9}
+; CHECK-NEXT:    pop {r11, pc}
+entry:
+  %0 = tail call <4 x half> @llvm.sin.v4f16(<4 x half> %a)
+  ret <4 x half> %0
+}
+
+define dso_local <4 x half> @test_cos_f16(<4 x half> %a) {
+; CHECK-LABEL: test_cos_f16:
+; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    .save {r11, lr}
+; CHECK-NEXT:    push {r11, lr}
+; CHECK-NEXT:    .vsave {d8, d9}
+; CHECK-NEXT:    vpush {d8, d9}
+; CHECK-NEXT:    vmov.f64 d8, d0
+; CHECK-NEXT:    vcvtb.f32.f16 s0, s16
+; CHECK-NEXT:    bl cosf
+; CHECK-NEXT:    vcvtt.f32.f16 s2, s16
+; CHECK-NEXT:    vcvtb.f16.f32 s18, s0
+; CHECK-NEXT:    vmov.f32 s0, s2
+; CHECK-NEXT:    bl cosf
+; CHECK-NEXT:    vcvtt.f16.f32 s18, s0
+; CHECK-NEXT:    vcvtb.f32.f16 s0, s17
+; CHECK-NEXT:    bl cosf
+; CHECK-NEXT:    vcvtb.f16.f32 s19, s0
+; CHECK-NEXT:    vcvtt.f32.f16 s0, s17
+; CHECK-NEXT:    bl cosf
+; CHECK-NEXT:    vcvtt.f16.f32 s19, s0
+; CHECK-NEXT:    vmov.f64 d0, d9
+; CHECK-NEXT:    vpop {d8, d9}
+; CHECK-NEXT:    pop {r11, pc}
+entry:
+  %0 = tail call <4 x half> @llvm.cos.v4f16(<4 x half> %a)
+  ret <4 x half> %0
+}
+
+define dso_local <4 x half> @test_pow_f16(<4 x half> %a, <4 x half> %b) {
+; CHECK-LABEL: test_pow_f16:
+; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    .save {r11, lr}
+; CHECK-NEXT:    push {r11, lr}
+; CHECK-NEXT:    .vsave {d8, d9, d10, d11}
+; CHECK-NEXT:    vpush {d8, d9, d10, d11}
+; CHECK-NEXT:    vmov.f64 d9, d0
+; CHECK-NEXT:    vmov.f64 d8, d1
+; CHECK-NEXT:    vcvtt.f32.f16 s0, s18
+; CHECK-NEXT:    vcvtt.f32.f16 s1, s16
+; CHECK-NEXT:    bl powf
+; CHECK-NEXT:    vmov.f32 s20, s0
+; CHECK-NEXT:    vcvtb.f32.f16 s0, s18
+; CHECK-NEXT:    vcvtb.f32.f16 s1, s16
+; CHECK-NEXT:    bl powf
+; CHECK-NEXT:    vcvtb.f16.f32 s22, s0
+; CHECK-NEXT:    vcvtb.f32.f16 s0, s19
+; CHECK-NEXT:    vcvtb.f32.f16 s1, s17
+; CHECK-NEXT:    vcvtt.f16.f32 s22, s20
+; CHECK-NEXT:    bl powf
+; CHECK-NEXT:    vcvtb.f16.f32 s23, s0
+; CHECK-NEXT:    vcvtt.f32.f16 s0, s19
+; CHECK-NEXT:    vcvtt.f32.f16 s1, s17
+; CHECK-NEXT:    bl powf
+; CHECK-NEXT:    vcvtt.f16.f32 s23, s0
+; CHECK-NEXT:    vmov.f64 d0, d11
+; CHECK-NEXT:    vpop {d8, d9, d10, d11}
+; CHECK-NEXT:    pop {r11, pc}
+entry:
+  %0 = tail call <4 x half> @llvm.pow.v4f16(<4 x half> %a, <4 x half> %b)
+  ret <4 x half> %0
+}
+
 define dso_local <4 x half> @test_vadd_f16(<4 x half> %a, <4 x half> %b) {
 ; CHECKLABEL: test_vadd_f16:
 ; CHECK-LABEL: test_vadd_f16:
