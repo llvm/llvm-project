@@ -364,6 +364,9 @@ public:
   }
 };
 
+class ErrorList;
+extern template class LLVM_TEMPLATE_ABI ErrorInfo<ErrorList>;
+
 /// Special ErrorInfo subclass representing a list of ErrorInfos.
 /// Instances of this class are constructed by joinError.
 class LLVM_ABI ErrorList final : public ErrorInfo<ErrorList> {

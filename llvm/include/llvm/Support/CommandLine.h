@@ -638,6 +638,10 @@ struct OptionValue final
 
 // Other safe-to-copy-by-value common option types.
 enum class boolOrDefault { BOU_UNSET, BOU_TRUE, BOU_FALSE };
+
+extern template class LLVM_TEMPLATE_ABI OptionValueCopy<cl::boolOrDefault>;
+extern template class LLVM_TEMPLATE_ABI OptionValueCopy<std::string>;
+
 template <>
 struct LLVM_ABI OptionValue<cl::boolOrDefault> final
     : OptionValueCopy<cl::boolOrDefault> {

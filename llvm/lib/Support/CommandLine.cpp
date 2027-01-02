@@ -71,6 +71,9 @@ template class LLVM_EXPORT_TEMPLATE basic_parser<std::string>;
 template class LLVM_EXPORT_TEMPLATE basic_parser<char>;
 template class LLVM_EXPORT_TEMPLATE basic_parser<ElementCount>;
 
+template class LLVM_EXPORT_TEMPLATE OptionValueCopy<boolOrDefault>;
+template class LLVM_EXPORT_TEMPLATE OptionValueCopy<std::string>;
+
 #if !(defined(LLVM_ENABLE_LLVM_EXPORT_ANNOTATIONS) && defined(_MSC_VER))
 // Only instantiate opt<std::string> when not building a Windows DLL. When
 // exporting opt<std::string>, MSVC implicitly exports symbols for
