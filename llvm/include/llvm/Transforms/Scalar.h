@@ -160,6 +160,13 @@ LLVM_ABI extern char &InferAddressSpacesID;
 
 //===----------------------------------------------------------------------===//
 //
+// InferAlignment - Infer alignment for memory operations from known bits and
+// assumptions.
+//
+LLVM_ABI FunctionPass *createInferAlignmentPass();
+
+//===----------------------------------------------------------------------===//
+//
 // PartiallyInlineLibCalls - Tries to inline the fast path of library
 // calls such as sqrt.
 //

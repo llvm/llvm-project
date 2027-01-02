@@ -109,7 +109,7 @@ define dso_local i32 @foo() {
 ; CHECK-PTX-EMPTY:
 ; CHECK-PTX-NEXT:  // %bb.0: // %entry
 ; CHECK-PTX-NEXT:    mov.b64 %SPL, __local_depot1;
-; CHECK-PTX-NEXT:    st.local.b64 [%SPL], 4294967297;
+; CHECK-PTX-NEXT:    st.local.v2.b32 [%SPL], {1, 1};
 ; CHECK-PTX-NEXT:    st.local.b32 [%SPL+8], 1;
 ; CHECK-PTX-NEXT:    st.local.b64 [%SPL+16], 1;
 ; CHECK-PTX-NEXT:    st.local.b64 [%SPL+24], 4607182418800017408;

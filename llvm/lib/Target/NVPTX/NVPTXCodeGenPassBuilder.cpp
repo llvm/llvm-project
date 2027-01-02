@@ -37,6 +37,7 @@
 #include "llvm/Transforms/Scalar/EarlyCSE.h"
 #include "llvm/Transforms/Scalar/GVN.h"
 #include "llvm/Transforms/Scalar/InferAddressSpaces.h"
+#include "llvm/Transforms/Scalar/InferAlignment.h"
 #include "llvm/Transforms/Scalar/NaryReassociate.h"
 #include "llvm/Transforms/Scalar/SROA.h"
 #include "llvm/Transforms/Scalar/SeparateConstOffsetFromGEP.h"
@@ -114,6 +115,10 @@ void NVPTXCodeGenPassBuilder::addAddressSpaceInferencePasses(
   // compilation flow.
   addFunctionPass(InferAddressSpacesPass(), PMW);
   addFunctionPass(NVPTXAtomicLowerPass(), PMW);
+  // Recover alignment of global/shared/const/local memory accesses (including
+  // local atomics lowered above) whose base alignment was previously hidden
+  // from middle-end passes by addrspacecast.
+  addFunctionPass(InferAlignmentPass(), PMW);
 }
 
 void NVPTXCodeGenPassBuilder::addStraightLineScalarOptimizationPasses(
