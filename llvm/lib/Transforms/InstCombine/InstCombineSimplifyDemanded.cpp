@@ -1037,8 +1037,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseBits(Instruction *I,
                 RHSKnown, Q, Depth + 1))
           return I;
 
-        // TODO: Should be 1-extend
-        RHSKnown = RHSKnown.anyextOrTrunc(BitWidth);
+        RHSKnown = RHSKnown.oneextOrTrunc(BitWidth);
 
         Known = LHSKnown & RHSKnown;
         KnownBitsComputed = true;

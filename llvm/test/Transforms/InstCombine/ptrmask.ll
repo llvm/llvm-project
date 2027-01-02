@@ -617,3 +617,28 @@ entry:
   %aligned_result = call ptr @llvm.ptrmask.p0.i64(ptr getelementptr inbounds (i8, ptr @GC_arrays, i64 1), i64 -8)
   ret ptr %aligned_result
 }
+
+
+define ptr addrspace(1) @ptrmask_narrow_index_demanded_upper_bits(ptr addrspace(1) %p, i32 %mask) {
+; CHECK-LABEL: define ptr addrspace(1) @ptrmask_narrow_index_demanded_upper_bits(
+; CHECK-SAME: ptr addrspace(1) [[P:%.*]], i32 [[MASK:%.*]]) {
+; CHECK-NEXT:    [[M2:%.*]] = call align 4294967296 ptr addrspace(1) @llvm.ptrmask.p1.i32(ptr addrspace(1) [[P]], i32 0)
+; CHECK-NEXT:    ret ptr addrspace(1) [[M2]]
+;
+  %m1 = call ptr addrspace(1) @llvm.ptrmask.p1.i32(ptr addrspace(1) %p, i32 %mask)
+  %m2 = call ptr addrspace(1) @llvm.ptrmask.p1.i32(ptr addrspace(1) %m1, i32 0)
+  ret ptr addrspace(1) %m2
+}
+
+define i1 @ptrmask_narrow_index_known_upper_bits(i64 %x, i32 %mask) {
+; CHECK-LABEL: define i1 @ptrmask_narrow_index_known_upper_bits(
+; CHECK-SAME: i64 [[X:%.*]], i32 [[MASK:%.*]]) {
+; CHECK-NEXT:    ret i1 false
+;
+  %hi = or i64 %x, -4294967296
+  %p = inttoptr i64 %hi to ptr addrspace(1)
+  %masked = call ptr addrspace(1) @llvm.ptrmask.p1.i32(ptr addrspace(1) %p, i32 %mask)
+  %i = ptrtoint ptr addrspace(1) %masked to i64
+  %cmp = icmp ult i64 %i, 4294967296
+  ret i1 %cmp
+}
