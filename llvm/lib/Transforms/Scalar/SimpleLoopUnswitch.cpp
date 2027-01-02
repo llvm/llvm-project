@@ -2246,9 +2246,9 @@ static void unswitchNontrivialInvariants(
       buildPartialInvariantUnswitchConditionalBranch(
           *SplitBB, Invariants, Direction, *ClonedPH, *LoopPH, L, MSSAU, *BI);
     else {
-      buildPartialUnswitchConditionalBranch(Opts, *SplitBB, Invariants,
-                                            Direction, *ClonedPH, *LoopPH, BI,
-                                            &AC, DT, *BI);
+      buildPartialUnswitchConditionalBranch(
+          Opts, *SplitBB, Invariants, Direction, *ClonedPH, *LoopPH,
+          LoopPH->getTerminator(), &AC, DT, *BI);
     }
     DTUpdates.push_back({DominatorTree::Insert, SplitBB, ClonedPH});
 
