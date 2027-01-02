@@ -29,10 +29,13 @@ public:
     return MachineFunctionProperties().setNoVRegs();
   }
 
-  StringRef getPassName() const override { return "optimise barriers pass"; }
+  StringRef getPassName() const override { return "ARM optimize barriers"; }
 };
 char ARMOptimizeBarriersPass::ID = 0;
 }
+
+INITIALIZE_PASS(ARMOptimizeBarriersPass, "arm-optimize-barriers",
+                "ARM optimize barriers", false, false)
 
 // Returns whether the instruction can safely move past a DMB instruction
 // The current implementation allows this iif MI does not have any possible

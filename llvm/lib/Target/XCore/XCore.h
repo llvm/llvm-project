@@ -30,6 +30,7 @@ class PassRegistry;
 class TargetMachine;
 class XCoreTargetMachine;
 
+void initializeXCoreFrameToArgsOffsetEliminationLegacyPass(PassRegistry &);
 void initializeXCoreLowerThreadLocalLegacyPass(PassRegistry &p);
 
 class XCoreFrameToArgsOffsetEliminationPass

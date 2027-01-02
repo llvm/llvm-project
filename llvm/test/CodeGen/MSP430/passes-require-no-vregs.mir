@@ -1,4 +1,5 @@
 # REQUIRES: asserts
+# RUN: not llc -mtriple=msp430 -run-pass=msp430-branch-select -filetype=null %s 2>&1 | FileCheck %s
 # RUN: not llc -mtriple=msp430 -passes=msp430-branch-select -filetype=null %s 2>&1 | FileCheck %s
 
 # CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function has_vregs.
