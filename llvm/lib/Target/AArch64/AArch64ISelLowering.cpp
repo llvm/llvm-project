@@ -31859,8 +31859,31 @@ performInsertVectorEltCombine(SDNode *N, TargetLowering::DAGCombinerInfo &DCI) {
   SDValue Elt = N->getOperand(1);
   SDValue Idx = N->getOperand(2);
   EVT VecVT = Vec.getValueType();
+  SelectionDAG &DAG = DCI.DAG;
   if (VecVT.isScalableVector() && Vec->isUndef() && !isNullConstant(Idx))
-    return DCI.DAG.getNode(ISD::SPLAT_VECTOR, DL, VecVT, Elt);
+    return DAG.getNode(ISD::SPLAT_VECTOR, DL, VecVT, Elt);
+
+  // Avoid spilling the vector during type legalization. Leave room for the
+  // lane numbers, which can take as many Z registers as the input vector.
+  unsigned MaxBits =
+      AArch64::SVEBitsPerBlock * (AArch64::ZPRRegClass.getNumRegs() / 2);
+  uint64_t MinBits = VecVT.getSizeInBits().getKnownMinValue();
+  uint64_t EltBits = VecVT.getScalarSizeInBits();
+  if (DCI.isBeforeLegalize() && VecVT.isScalableVector() &&
+      !isa<ConstantSDNode>(Idx) && (EltBits == 32 || EltBits == 64) &&
+      MinBits > AArch64::SVEBitsPerBlock && MinBits <= MaxBits &&
+      DAG.getSubtarget<AArch64Subtarget>().isSVEorStreamingSVEAvailable()) {
+    EVT IdxVT = VecVT.changeTypeToInteger();
+    // An undef index must choose the same lane throughout the splat.
+    Idx = DAG.getZExtOrTrunc(DAG.getFreeze(Idx), DL,
+                             IdxVT.getVectorElementType());
+    SDValue SplatIdx = DAG.getSplatVector(IdxVT, DL, Idx);
+    EVT MaskVT = VecVT.changeVectorElementType(*DAG.getContext(), MVT::i1);
+    SDValue Mask = DAG.getSetCC(DL, MaskVT, DAG.getStepVector(DL, IdxVT),
+                                SplatIdx, ISD::SETEQ);
+    return DAG.getNode(ISD::VSELECT, DL, VecVT, Mask,
+                       DAG.getSplatVector(VecVT, DL, Elt), Vec);
+  }
 
   return performPostLD1Combine(N, DCI, true);
 }
