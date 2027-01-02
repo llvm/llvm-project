@@ -51,36 +51,21 @@ class AMDGPUExponentOnlyScale<int scalearg> {
   int ScaleArg = scalearg;
 }
 
-let TargetPrefix = "r600" in {
-
-  multiclass AMDGPUReadPreloadRegisterIntrinsic_xyz<
-      list<IntrinsicProperty> ExtraAttrs = []> {
-    def _x : AMDGPUReadPreloadRegisterIntrinsic<ExtraAttrs>;
-    def _y : AMDGPUReadPreloadRegisterIntrinsic<ExtraAttrs>;
-    def _z : AMDGPUReadPreloadRegisterIntrinsic<ExtraAttrs>;
-  }
-
-  multiclass AMDGPUReadPreloadRegisterIntrinsic_xyz_named<
-      string prefix, list<IntrinsicProperty> ExtraAttrs = []> {
-    def _x : AMDGPUReadPreloadRegisterIntrinsicNamed<!strconcat(prefix, "_x"),
-                                                     ExtraAttrs>;
-    def _y : AMDGPUReadPreloadRegisterIntrinsicNamed<!strconcat(prefix, "_y"),
-                                                     ExtraAttrs>;
-    def _z : AMDGPUReadPreloadRegisterIntrinsicNamed<!strconcat(prefix, "_z"),
-                                                     ExtraAttrs>;
-  }
-
-defm int_r600_read_ngroups : AMDGPUReadPreloadRegisterIntrinsic_xyz_named
-                             <"__builtin_r600_read_ngroups">;
-
-defm int_r600_read_local_size : AMDGPUReadPreloadRegisterIntrinsic_xyz;
-} // End TargetPrefix = "r600"
-
 let TargetPrefix = "amdgcn" in {
 
 //===----------------------------------------------------------------------===//
 // ABI Special Intrinsics
 //===----------------------------------------------------------------------===//
+
+multiclass AMDGPUReadPreloadRegisterIntrinsic_xyz_named<
+    string prefix, list<IntrinsicProperty> ExtraAttrs = []> {
+  def _x : AMDGPUReadPreloadRegisterIntrinsicNamed<!strconcat(prefix, "_x"),
+                                                   ExtraAttrs>;
+  def _y : AMDGPUReadPreloadRegisterIntrinsicNamed<!strconcat(prefix, "_y"),
+                                                   ExtraAttrs>;
+  def _z : AMDGPUReadPreloadRegisterIntrinsicNamed<!strconcat(prefix, "_z"),
+                                                   ExtraAttrs>;
+}
 
 defm int_amdgcn_workitem_id
     : AMDGPUReadPreloadRegisterIntrinsic_xyz_named<

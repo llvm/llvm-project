@@ -87,10 +87,6 @@ gen_arch_intrinsics("IntrinsicsPowerPC") {
   intrinsic_prefix = "ppc"
 }
 
-gen_arch_intrinsics("IntrinsicsR600") {
-  intrinsic_prefix = "r600"
-}
-
 gen_arch_intrinsics("IntrinsicsRISCV") {
   intrinsic_prefix = "riscv"
 }
@@ -148,7 +144,6 @@ group("public_tablegen") {
     ":IntrinsicsNVPTX",
     ":IntrinsicsPISA",
     ":IntrinsicsPowerPC",
-    ":IntrinsicsR600",
     ":IntrinsicsRISCV",
     ":IntrinsicsS390",
     ":IntrinsicsSPIRV",

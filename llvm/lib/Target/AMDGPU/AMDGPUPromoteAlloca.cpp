@@ -40,7 +40,6 @@
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/IntrinsicsAMDGPU.h"
-#include "llvm/IR/IntrinsicsR600.h"
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Pass.h"
@@ -109,7 +108,7 @@ private:
   unsigned VGPRBudgetRatio;
   unsigned MaxVectorRegs;
 
-  bool IsAMDHSA = false;
+  bool HasDispatchPtr = false;
 
   std::pair<Value *, Value *> getLocalSizeYZ(IRBuilder<> &Builder);
   Value *getWorkitemID(IRBuilder<> &Builder, unsigned N);
@@ -145,7 +144,8 @@ public:
       : CLOpts(static_cast<const AMDGPUTargetMachine &>(TM).getCLOpts()),
         TM(TM), LI(LI), Mod(M), DL(M.getDataLayout()) {
     const Triple &TT = M.getTargetTriple();
-    IsAMDHSA = TT.getOS() == Triple::AMDHSA;
+    HasDispatchPtr =
+        TT.getOS() == Triple::AMDHSA || TT.getOS() == Triple::Mesa3D;
   }
 
   bool run(Function &F, bool PromoteToLDS);
@@ -1199,18 +1199,6 @@ AMDGPUPromoteAllocaImpl::getLocalSizeYZ(IRBuilder<> &Builder) {
   Function &F = *Builder.GetInsertBlock()->getParent();
   const AMDGPUSubtarget &ST = AMDGPUSubtarget::get(TM, F);
 
-  if (!IsAMDHSA) {
-    CallInst *LocalSizeY = Builder.CreateIntrinsicWithoutFolding(
-        Intrinsic::r600_read_local_size_y, {});
-    CallInst *LocalSizeZ = Builder.CreateIntrinsicWithoutFolding(
-        Intrinsic::r600_read_local_size_z, {});
-
-    ST.makeLIDRangeMetadata(LocalSizeY);
-    ST.makeLIDRangeMetadata(LocalSizeZ);
-
-    return std::pair(LocalSizeY, LocalSizeZ);
-  }
-
   // We must read the size out of the dispatch pointer.
   // We are indexing into this struct, and want to extract the workgroup_size_*
   // fields.
@@ -1379,6 +1367,12 @@ void AMDGPUPromoteAllocaImpl::analyzePromoteToLDS(AllocaAnalysis &AA) const {
     LLVM_DEBUG(
         dbgs()
         << "  promote alloca to LDS not supported with calling convention.\n");
+    return;
+  }
+
+  // The dispatch packet is needed to get the workgroup sizes.
+  if (!HasDispatchPtr) {
+    LLVM_DEBUG(dbgs() << "  promote alloca to LDS not supported for OS.\n");
     return;
   }
 

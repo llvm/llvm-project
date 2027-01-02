@@ -2111,25 +2111,6 @@ enum AsmComments : MachineInstr::AsmPrinterFlagTy {
 };
 } // namespace AMDGPU
 
-namespace SI {
-namespace KernelInputOffsets {
-
-/// Offsets in bytes from the start of the input buffer
-enum Offsets {
-  NGROUPS_X = 0,
-  NGROUPS_Y = 4,
-  NGROUPS_Z = 8,
-  GLOBAL_SIZE_X = 12,
-  GLOBAL_SIZE_Y = 16,
-  GLOBAL_SIZE_Z = 20,
-  LOCAL_SIZE_X = 24,
-  LOCAL_SIZE_Y = 28,
-  LOCAL_SIZE_Z = 32
-};
-
-} // end namespace KernelInputOffsets
-} // end namespace SI
-
 } // end namespace llvm
 
 #endif // LLVM_LIB_TARGET_AMDGPU_SIINSTRINFO_H
