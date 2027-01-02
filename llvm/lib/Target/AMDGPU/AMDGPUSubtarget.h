@@ -42,6 +42,7 @@ enum class AntiHintRule {
 enum class CarriedLatency { Off, Fence, All };
 
 enum class LDSLoweringKind { module, table, kernel, hybrid };
+enum class WaitcntLoopHoist { Off, On, Stress };
 } // namespace AMDGPU
 } // namespace llvm
 

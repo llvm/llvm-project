@@ -15,13 +15,13 @@ body:             |
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
   ; CHECK-NEXT:   $vgpr0_lo16 = GLOBAL_LOAD_SHORT_D16_t16 $vgpr10_vgpr11, 0, 0, implicit $exec
+  ; CHECK-NEXT:   S_WAITCNT .Vmcnt_0
   ; CHECK-NEXT:   S_BRANCH %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
   ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
   ; CHECK-NEXT:   liveins: $sgpr3, $sgpr4, $vgpr0, $vgpr4, $vgpr5, $vgpr12_vgpr13
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   S_WAITCNT .Vmcnt_0
   ; CHECK-NEXT:   $vgpr3_lo16 = V_ADD_NC_U16_t16_e64 0, $vgpr0_lo16, 0, $vgpr5_lo16, 0, 0, implicit $exec
   ; CHECK-NEXT:   $vgpr20 = V_MOV_B32_e32 0, implicit $exec
   ; CHECK-NEXT:   $vgpr21 = V_MOV_B32_e32 1, implicit $exec
@@ -31,6 +31,7 @@ body:             |
   ; CHECK-NEXT:   $vgpr25 = V_MOV_B32_e32 5, implicit $exec
   ; CHECK-NEXT:   $vgpr26 = V_MOV_B32_e32 6, implicit $exec
   ; CHECK-NEXT:   $vgpr27 = V_MOV_B32_e32 7, implicit $exec
+  ; CHECK-NEXT:   S_WAITCNT .Vmcnt_0
   ; CHECK-NEXT:   $vgpr6 = V_ADD_U32_e32 $vgpr4, $vgpr5, implicit $exec
   ; CHECK-NEXT:   $vgpr4 = GLOBAL_LOAD_DWORD $vgpr12_vgpr13, 0, 0, implicit $exec
   ; CHECK-NEXT:   S_CMP_LG_U32 $sgpr3, $sgpr4, implicit-def $scc
@@ -78,13 +79,13 @@ body:             |
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   S_WAITCNT .Vmcnt_0_Expcnt_0_Lgkmcnt_0
   ; CHECK-NEXT:   $vgpr0_lo16 = GLOBAL_LOAD_SHORT_D16_t16 $vgpr10_vgpr11, 0, 0, implicit $exec
+  ; CHECK-NEXT:   S_WAITCNT .Vmcnt_0
   ; CHECK-NEXT:   S_BRANCH %bb.1
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT: bb.1:
   ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
   ; CHECK-NEXT:   liveins: $sgpr3, $sgpr4, $vgpr0, $vgpr4, $vgpr5, $vgpr12_vgpr13
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   S_WAITCNT .Vmcnt_0
   ; CHECK-NEXT:   $vgpr3_lo16 = V_ADD_NC_U16_t16_e64 0, $vgpr0_hi16, 0, $vgpr5_lo16, 0, 0, implicit $exec
   ; CHECK-NEXT:   $vgpr20 = V_MOV_B32_e32 0, implicit $exec
   ; CHECK-NEXT:   $vgpr21 = V_MOV_B32_e32 1, implicit $exec
@@ -94,6 +95,7 @@ body:             |
   ; CHECK-NEXT:   $vgpr25 = V_MOV_B32_e32 5, implicit $exec
   ; CHECK-NEXT:   $vgpr26 = V_MOV_B32_e32 6, implicit $exec
   ; CHECK-NEXT:   $vgpr27 = V_MOV_B32_e32 7, implicit $exec
+  ; CHECK-NEXT:   S_WAITCNT .Vmcnt_0
   ; CHECK-NEXT:   $vgpr6 = V_ADD_U32_e32 $vgpr4, $vgpr5, implicit $exec
   ; CHECK-NEXT:   $vgpr4 = GLOBAL_LOAD_DWORD $vgpr12_vgpr13, 0, 0, implicit $exec
   ; CHECK-NEXT:   S_CMP_LG_U32 $sgpr3, $sgpr4, implicit-def $scc
