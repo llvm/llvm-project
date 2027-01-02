@@ -705,9 +705,9 @@ define amdgpu_kernel void @fceil_v16f64(ptr addrspace(1) %out, <16 x double> %x)
 ; SI-NEXT:    s_cselect_b32 s1, s7, s1
 ; SI-NEXT:    s_cselect_b32 s0, 0, s0
 ; SI-NEXT:    s_cmp_gt_i32 s6, 51
-; SI-NEXT:    v_mov_b32_e32 v9, s34
 ; SI-NEXT:    s_cselect_b32 s1, s21, s1
 ; SI-NEXT:    s_cselect_b32 s0, s20, s0
+; SI-NEXT:    v_mov_b32_e32 v9, s34
 ; SI-NEXT:    v_mov_b32_e32 v19, s1
 ; SI-NEXT:    v_mov_b32_e32 v18, s0
 ; SI-NEXT:    v_add_f64 v[20:21], s[26:27], v[8:9]

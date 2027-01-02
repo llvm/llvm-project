@@ -334,11 +334,9 @@ void GCNSchedStrategy::initCandidate(SchedCandidate &Cand, SUnit *SU,
     NewAGPRPressure = Pressure[AMDGPU::RegisterPressureSets::AGPR_32];
   }
 
-  // If two instructions increase the pressure of different register sets
-  // by the same amount, the generic scheduler will prefer to schedule the
-  // instruction that increases the set with the least amount of registers,
-  // which in our case would be SGPRs.  This is rarely what we want, so
-  // when we report excess/critical register pressure, we do it either
+  // SIRegisterInfo::getRegPressureSetScore ranks all register sets equally, so
+  // the generic scheduler compares pressure changes in different sets by their
+  // size. When we report excess/critical register pressure, we do it either
   // only for VGPRs, AGPRs or SGPRs. Priority: VGPR > AGPR > SGPR.
 
   // FIXME: Better heuristics to determine whether to prefer SGPRs or VGPRs.
