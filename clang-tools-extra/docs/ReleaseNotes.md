@@ -363,6 +363,11 @@ infrastructure are described first, followed by tool-specific sections.
   diagnostics are still emitted at the class name for implicitly declared
   destructors.
 
+- Improved {doc}`fuchsia-trailing-return
+  <clang-tidy/checks/fuchsia/trailing-return>` check by no longer warning on
+  out-of-line definitions of class template members that are written with a
+  leading return type.
+
 - Improved {doc}`google-build-explicit-make-pair
   <clang-tidy/checks/google/build-explicit-make-pair>` check by fixing a
   fix-it that changed the type of the pair when an argument is implicitly
