@@ -74,13 +74,10 @@ define float @loop_carried_min_live_out(ptr %xxtrt, ptr %n_ptr) {
 ; CHECK:       loop:
 ; CHECK-NEXT:    [[VM:%.*]] = phi float [ [[VM_PRE]], [[PH]] ], [ [[MINVAL:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[W]], [[PH]] ], [ [[IV_NEXT:%.*]], [[LOOP]] ]
-; CHECK-NEXT:    [[MINIDX:%.*]] = phi i32 [ [[N]], [[PH]] ], [ [[MINSEL:%.*]], [[LOOP]] ]
 ; CHECK-NEXT:    [[IV_NEXT]] = add nsw i64 [[IV]], -1
 ; CHECK-NEXT:    [[PI:%.*]] = getelementptr [4 x i8], ptr [[XXTRT]], i64 [[IV_NEXT]]
 ; CHECK-NEXT:    [[VI:%.*]] = load float, ptr [[PI]], align 4
 ; CHECK-NEXT:    [[C:%.*]] = fcmp nnan olt float [[VI]], [[VM]]
-; CHECK-NEXT:    [[T:%.*]] = trunc i64 [[IV_NEXT]] to i32
-; CHECK-NEXT:    [[MINSEL]] = select i1 [[C]], i32 [[T]], i32 [[MINIDX]]
 ; CHECK-NEXT:    [[MINVAL]] = select i1 [[C]], float [[VI]], float [[VM]]
 ; CHECK-NEXT:    [[EC:%.*]] = icmp ugt i64 [[IV]], 2
 ; CHECK-NEXT:    br i1 [[EC]], label [[LOOP]], label [[EXIT]]
