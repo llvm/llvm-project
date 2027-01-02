@@ -3053,6 +3053,19 @@ TEST_P(UncheckedOptionalAccessTest, AssertFalseGtestMacroWithNullableValue) {
   )cc");
 }
 
+TEST_P(UncheckedOptionalAccessTest, ClassDerivedFromAssertionResult) {
+  ExpectDiagnosticsFor(R"cc(
+    #include "unchecked_optional_access_test.h"
+
+    struct Derived : testing::AssertionResult {};
+
+    void target($ns::$optional<int> opt, const Derived &r) {
+      if (r)
+        *opt; // [[unsafe]]
+    }
+  )cc");
+}
+
 // The optional class is recognized by name, so its template parameters need
 // not start with the value type. Here the first parameter is the derived class
 // (CRTP); the value type must come from `value_type`, not template argument 0.
