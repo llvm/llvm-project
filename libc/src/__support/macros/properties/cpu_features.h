@@ -233,6 +233,10 @@
 #endif // LIBC_TARGET_CPU_HAS_RISCV_FPU_DOUBLE
 #endif // __riscv_flen
 
+#if defined(__riscv_vector)
+#define LIBC_TARGET_CPU_HAS_RISCV_V
+#endif // __riscv_vector
+
 #if defined(__riscv_v_min_vlen)
 #define LIBC_TARGET_CPU_GENERIC_VECTOR_SIZE_MAX __riscv_v_min_vlen
 #endif // __riscv_v_min_vlen

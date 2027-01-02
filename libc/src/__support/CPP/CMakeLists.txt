@@ -332,6 +332,7 @@ add_header_library(
   HDRS
     scalable_simd.h
     scalable_simd/generic.h
+    scalable_simd/rvv.h
     scalable_simd/sve.h
   DEPENDS
     .algorithm

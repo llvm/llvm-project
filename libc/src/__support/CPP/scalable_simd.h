@@ -47,6 +47,8 @@
 // Each header in scalable_simd/ defines internal::ScalableSIMDImpl.
 #if defined(LIBC_TARGET_CPU_HAS_SVE)
 #include "src/__support/CPP/scalable_simd/sve.h"
+#elif defined(LIBC_TARGET_CPU_HAS_RISCV_V)
+#include "src/__support/CPP/scalable_simd/rvv.h"
 #elif LIBC_HAS_VECTOR_TYPE
 #include "src/__support/CPP/scalable_simd/generic.h"
 #endif // LIBC_HAS_VECTOR_TYPE
