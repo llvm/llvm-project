@@ -4672,6 +4672,75 @@ static TemplateDeductionResult DeduceTemplateArgumentsFromCallArgument(
       /*HasDeducedAnyParam=*/nullptr);
 }
 
+/// Whether deducing from an argument of type \p ArgType may complete a type.
+static bool mayCompleteTypeDuringDeduction(QualType ArgType) {
+  if (ArgType->isIncompleteArrayType())
+    return true;
+  if (const auto *Pointer = ArgType->getAs<PointerType>())
+    ArgType = Pointer->getPointeeType();
+  return ArgType->isRecordType() && ArgType->isIncompleteType();
+}
+
+/// Deduces from the leading function parameters whose types use none of the
+/// explicitly-specified template parameters.
+///
+/// Substituting the explicit template arguments leaves such a parameter type
+/// unchanged, so a failure here is a failure of the whole deduction. Finding it
+/// first avoids substituting into the rest of the function type, which is
+/// costly for large overload sets such as the one of `std::get<0>(x)`.
+static TemplateDeductionResult DeduceFromParamsUnaffectedByExplicitArgs(
+    Sema &S, FunctionTemplateDecl *FunctionTemplate,
+    const TemplateArgumentListInfo &ExplicitTemplateArgs, ArrayRef<Expr *> Args,
+    TemplateDeductionInfo &Info) {
+  FunctionDecl *Function = FunctionTemplate->getTemplatedDecl();
+  if (ExplicitTemplateArgs.size() == 0)
+    return TemplateDeductionResult::Success;
+  // The rest assumes that arguments match up with parameters by position.
+  if (Function->hasCXXExplicitFunctionObjectParameter() ||
+      llvm::any_of(ExplicitTemplateArgs.arguments(),
+                   [](const TemplateArgumentLoc &Arg) {
+                     return Arg.getArgument().isPackExpansion();
+                   }))
+    return TemplateDeductionResult::Success;
+
+  TemplateParameterList *TemplateParams =
+      FunctionTemplate->getTemplateParameters();
+  SmallVector<DeducedTemplateArgument, 4> Deduced(TemplateParams->size());
+  SmallVector<Sema::OriginalCallArg, 4> OriginalCallArgs;
+  for (unsigned I = 0,
+                N = std::min<unsigned>(Function->getNumParams(), Args.size());
+       I != N; ++I) {
+    QualType ParamType = Function->getParamDecl(I)->getType();
+    if (!ParamType->isDependentType())
+      continue;
+    // A function parameter pack shifts the positions of later parameters.
+    if (isa<PackExpansionType>(ParamType))
+      break;
+    llvm::SmallBitVector Used(TemplateParams->size());
+    ::MarkUsedTemplateParameters(S.Context, ParamType, /*OnlyDeduced=*/false,
+                                 TemplateParams->getDepth(), Used);
+    if (int First = Used.find_first();
+        First >= 0 &&
+        static_cast<unsigned>(First) < ExplicitTemplateArgs.size())
+      break;
+    if (!hasDeducibleTemplateParameters(S, FunctionTemplate, ParamType))
+      continue;
+    Expr *Arg = Args[I];
+    // If the substitution fails, the caller neither resolves overloads nor
+    // completes types, so do not risk doing that here.
+    if (isa<InitListExpr>(Arg) || Arg->getType()->isPlaceholderType() ||
+        mayCompleteTypeDuringDeduction(Arg->getType()))
+      break;
+    if (auto Result = DeduceTemplateArgumentsFromCallArgument(
+            S, TemplateParams, getFirstInnerIndex(FunctionTemplate), ParamType,
+            Arg->getType(), Arg->Classify(S.Context), Arg, Info, Deduced,
+            OriginalCallArgs, /*Decomposed=*/false, I, /*TDF=*/0);
+        Result != TemplateDeductionResult::Success)
+      return Result;
+  }
+  return TemplateDeductionResult::Success;
+}
+
 TemplateDeductionResult Sema::DeduceTemplateArguments(
     FunctionTemplateDecl *FunctionTemplate,
     TemplateArgumentListInfo *ExplicitTemplateArgs, ArrayRef<Expr *> Args,
@@ -4732,6 +4801,11 @@ TemplateDeductionResult Sema::DeduceTemplateArguments(
   SmallVector<QualType, 8> ParamTypes;
   unsigned NumExplicitlySpecified = 0;
   if (ExplicitTemplateArgs) {
+    if (auto Result = DeduceFromParamsUnaffectedByExplicitArgs(
+            *this, FunctionTemplate, *ExplicitTemplateArgs, Args, Info);
+        Result != TemplateDeductionResult::Success)
+      return Result;
+
     TemplateDeductionResult Result;
     runWithSufficientStackSpace(Info.getLocation(), [&] {
       Result = SubstituteExplicitTemplateArguments(
