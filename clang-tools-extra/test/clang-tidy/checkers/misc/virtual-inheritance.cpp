@@ -1,4 +1,4 @@
-// RUN: %check_clang_tidy %s fuchsia-virtual-inheritance %t
+// RUN: %check_clang_tidy %s misc-virtual-inheritance %t
 
 class A {
 public:
@@ -11,7 +11,7 @@ private:
 };
 
 class B : public virtual A {
-  // CHECK-MESSAGES: [[@LINE-1]]:1: warning: direct virtual inheritance is disallowed [fuchsia-virtual-inheritance]
+  // CHECK-MESSAGES: [[@LINE-1]]:1: warning: direct virtual inheritance is disallowed [misc-virtual-inheritance]
   // CHECK-NEXT: class B : public virtual A {
 public:
   B() : A(0) {}
@@ -19,7 +19,7 @@ public:
 };
 
 class C : public virtual A {
-  // CHECK-MESSAGES: [[@LINE-1]]:1: warning: direct virtual inheritance is disallowed [fuchsia-virtual-inheritance]
+  // CHECK-MESSAGES: [[@LINE-1]]:1: warning: direct virtual inheritance is disallowed [misc-virtual-inheritance]
   // CHECK-NEXT: class C : public virtual A {
 public:
   C() : A(0) {}

@@ -67,6 +67,7 @@ FunctionPass *createLanaiMemAluCombinerLegacyPass();
 
 void initializeLanaiAsmPrinterPass(PassRegistry &);
 void initializeLanaiDAGToDAGISelLegacyPass(PassRegistry &);
+void initializeLanaiDelaySlotFillerLegacyPass(PassRegistry &);
 void initializeLanaiMemAluCombinerLegacyPass(PassRegistry &);
 
 } // namespace llvm

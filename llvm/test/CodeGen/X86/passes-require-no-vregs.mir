@@ -20,8 +20,10 @@
 # RUN: not llc -mtriple=x86_64 -run-pass=x86-fp-stackifier -filetype=null %s 2>&1 | FileCheck %s
 # RUN: not llc -mtriple=x86_64 -passes=x86-fp-stackifier -filetype=null %s 2>&1 | FileCheck %s
 
+# RUN: not llc -mtriple=x86_64 -run-pass=x86-insert-vzeroupper -filetype=null %s 2>&1 | FileCheck %s
 # RUN: not llc -mtriple=x86_64 -passes=x86-insert-vzeroupper -filetype=null %s 2>&1 | FileCheck %s
 
+# RUN: not llc -mtriple=x86_64 -run-pass=x86-pad-short-functions -filetype=null %s 2>&1 | FileCheck %s
 # RUN: not llc -mtriple=x86_64 -passes=x86-pad-short-functions -filetype=null %s 2>&1 | FileCheck %s
 
 # RUN: not llc -mtriple=x86_64 -run-pass=x86-lower-tile-copy -filetype=null %s 2>&1 | FileCheck %s

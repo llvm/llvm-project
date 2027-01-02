@@ -1,5 +1,6 @@
 // RUN: %check_clang_tidy %s google-build-explicit-make-pair %t
 
+#include <string>
 #include <utility>
 
 template <typename T>
@@ -25,6 +26,20 @@ void test(int i) {
   std::make_pair<int, unsigned>(i, i);
 // CHECK-MESSAGES: :[[@LINE-1]]:3: warning: for C++11-compatibility, use pair directly
 // CHECK-FIXES: std::pair<int, unsigned>(i, i);
+
+  // 'std::make_pair("a", i)' would deduce 'std::pair<const char *, int>'.
+  std::make_pair<std::string, int>("a", i);
+// CHECK-MESSAGES: :[[@LINE-1]]:3: warning: for C++11-compatibility, use pair directly
+// CHECK-FIXES: std::pair<std::string, int>("a", i);
+
+  // No fix: 'std::pair' needs both template arguments.
+  std::make_pair<std::string>("a", i);
+// CHECK-MESSAGES: :[[@LINE-1]]:3: warning: for C++11-compatibility, use pair directly
+// CHECK-FIXES: std::make_pair<std::string>("a", i);
+
+  std::make_pair<std::string, int>(std::string("a"), i);
+// CHECK-MESSAGES: :[[@LINE-1]]:3: warning: for C++11-compatibility, omit template arguments from make_pair
+// CHECK-FIXES: std::make_pair(std::string("a"), i);
 
 #define M std::make_pair<int, unsigned>(i, i);
 M

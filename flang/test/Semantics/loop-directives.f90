@@ -2,25 +2,25 @@
 ! RUN: %python %S/test_errors.py %s %flang_fc1 -fopenacc -Werror
 
 subroutine empty
-  ! WARNING: A DO loop must follow the VECTOR ALWAYS directive
+  ! WARNING: A DO loop must follow the VECTOR ALWAYS directive [-Werror]
   !dir$ vector always
-  ! WARNING: A DO loop must follow the UNROLL directive
+  ! WARNING: A DO loop must follow the UNROLL directive [-Werror]
   !dir$ unroll
 end subroutine empty
 
 subroutine non_do
-  ! WARNING: A DO loop must follow the VECTOR ALWAYS directive
+  ! WARNING: A DO loop must follow the VECTOR ALWAYS directive [-Werror]
   !dir$ vector always
-  ! WARNING: A DO loop must follow the UNROLL directive
+  ! WARNING: A DO loop must follow the UNROLL directive [-Werror]
   !dir$ unroll
   a = 1
 end subroutine non_do
 
 subroutine execution_part
   do i=1,10
-  ! WARNING: A DO loop must follow the VECTOR ALWAYS directive
+  ! WARNING: A DO loop must follow the VECTOR ALWAYS directive [-Werror]
   !dir$ vector always
-  ! WARNING: A DO loop must follow the UNROLL directive
+  ! WARNING: A DO loop must follow the UNROLL directive [-Werror]
   !dir$ unroll
   end do
 end subroutine execution_part

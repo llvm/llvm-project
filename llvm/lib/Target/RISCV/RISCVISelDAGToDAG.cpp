@@ -4808,6 +4808,14 @@ bool RISCVDAGToDAGISel::hasAllNBitUsers(SDNode *Node, unsigned Bits,
       if (Use.getOperandNo() != 0 && Bits >= 32)
         break;
       return false;
+    case RISCV::MUL_W01:
+    case RISCV::MULU_W01:
+    case RISCV::PPAIREO_W:
+      if (Use.getOperandNo() == 0 && Bits >= 32)
+        break;
+      return false;
+    case RISCV::MACC_W01:
+    case RISCV::MACCU_W01:
     case RISCV::PADD_WS:
       if (Use.getOperandNo() == 1 && Bits >= 32)
         break;

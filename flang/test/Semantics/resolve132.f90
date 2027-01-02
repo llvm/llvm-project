@@ -9,7 +9,7 @@ module parent_mod_9
 
  submodule (parent_mod_9) sub_9
  contains
-   !PORTABILITY: Subprogram 'inside_one' in this submodule is missing the MODULE prefix to implement the module procedure interface from its parent; did you mean 'MODULE SUBROUTINE'? [-Wportability]
+   !PORTABILITY: Subprogram 'inside_one' in this submodule is missing the MODULE prefix to implement the module procedure interface from its parent; did you mean 'MODULE SUBROUTINE'? [-Werror,-Wportability]
    subroutine inside_one()
    end subroutine
  end submodule
@@ -24,7 +24,7 @@ module parent_mod_9f
 
  submodule (parent_mod_9f) sub_9f
  contains
-   !PORTABILITY: Subprogram 'inside_func' in this submodule is missing the MODULE prefix to implement the module procedure interface from its parent; did you mean 'MODULE FUNCTION'? [-Wportability]
+   !PORTABILITY: Subprogram 'inside_func' in this submodule is missing the MODULE prefix to implement the module procedure interface from its parent; did you mean 'MODULE FUNCTION'? [-Werror,-Wportability]
    integer function inside_func()
      inside_func = 0
    end function
@@ -39,7 +39,7 @@ end module
 
 submodule (m2) s2
 contains
-   !PORTABILITY: Subprogram 'sub' in this submodule is missing the MODULE prefix to implement the module procedure interface from its parent; did you mean 'MODULE SUBROUTINE'? [-Wportability]
+   !PORTABILITY: Subprogram 'sub' in this submodule is missing the MODULE prefix to implement the module procedure interface from its parent; did you mean 'MODULE SUBROUTINE'? [-Werror,-Wportability]
   integer function sub()
     sub = 2
   end function

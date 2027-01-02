@@ -6024,6 +6024,7 @@ cc_binary(
     name = "llubi",
     srcs = glob([
         "tools/llubi/*.cpp",
+        "tools/llubi/*.h",
     ]),
     copts = llvm_copts,
     stamp = 0,

@@ -112,38 +112,38 @@ module m
     type(z) :: ozz
     type(hasext) :: oe
     integer, target :: n
-    !WARNING: Default initialization of omitted component 'c' leaves pointer 'c%q' undefined, NULL() assumed [-Wdefault-init-null-pointer]
+    !WARNING: Default initialization of omitted component 'c' leaves pointer 'c%q' undefined, NULL() assumed [-Werror,-Wdefault-init-null-pointer]
     ou = u()
-    !WARNING: Default initialization of omitted component 'd' leaves pointer 'd%c%q' undefined, NULL() assumed [-Wdefault-init-null-pointer]
+    !WARNING: Default initialization of omitted component 'd' leaves pointer 'd%c%q' undefined, NULL() assumed [-Werror,-Wdefault-init-null-pointer]
     ov = v()
-    !WARNING: Default initialization of omitted component 'e' leaves pointer 'e%pp' undefined, NULL() assumed [-Wdefault-init-null-pointer]
+    !WARNING: Default initialization of omitted component 'e' leaves pointer 'e%pp' undefined, NULL() assumed [-Werror,-Wdefault-init-null-pointer]
     ow = w()
     ox = x() ! ok; p is initialized and a is unallocated
-    !WARNING: Default initialization of omitted component 'g' leaves pointer 'g%q' undefined, NULL() assumed [-Wdefault-init-null-pointer]
-    !WARNING: Default initialization of omitted component 'h' leaves pointer 'q' in each element of 'h' undefined, NULL() assumed [-Wdefault-init-null-pointer]
+    !WARNING: Default initialization of omitted component 'g' leaves pointer 'g%q' undefined, NULL() assumed [-Werror,-Wdefault-init-null-pointer]
+    !WARNING: Default initialization of omitted component 'h' leaves pointer 'q' in each element of 'h' undefined, NULL() assumed [-Werror,-Wdefault-init-null-pointer]
     oy = y2()
-    !WARNING: Default initialization of omitted component 'list' leaves pointer 'c%q' in each element of 'list' undefined, NULL() assumed [-Wdefault-init-null-pointer]
+    !WARNING: Default initialization of omitted component 'list' leaves pointer 'c%q' in each element of 'list' undefined, NULL() assumed [-Werror,-Wdefault-init-null-pointer]
     oa = hasarray()
-    !WARNING: Default initialization of omitted component 's' leaves pointer 's%g%q' undefined, NULL() assumed [-Wdefault-init-null-pointer]
-    !WARNING: Default initialization of omitted component 's' leaves pointer 'q' in each element of 's%h' undefined, NULL() assumed [-Wdefault-init-null-pointer]
+    !WARNING: Default initialization of omitted component 's' leaves pointer 's%g%q' undefined, NULL() assumed [-Werror,-Wdefault-init-null-pointer]
+    !WARNING: Default initialization of omitted component 's' leaves pointer 'q' in each element of 's%h' undefined, NULL() assumed [-Werror,-Wdefault-init-null-pointer]
     od = deeparray()
-    !WARNING: Default initialization of omitted component 'arr' leaves pointer 'g%q' in each element of 'arr' undefined, NULL() assumed [-Wdefault-init-null-pointer]
-    !WARNING: Default initialization of omitted component 'arr' leaves pointer 'q' in each element of 'h' in each element of 'arr' undefined, NULL() assumed [-Wdefault-init-null-pointer]
+    !WARNING: Default initialization of omitted component 'arr' leaves pointer 'g%q' in each element of 'arr' undefined, NULL() assumed [-Werror,-Wdefault-init-null-pointer]
+    !WARNING: Default initialization of omitted component 'arr' leaves pointer 'q' in each element of 'h' in each element of 'arr' undefined, NULL() assumed [-Werror,-Wdefault-init-null-pointer]
     ona = nestedarray()
-    !WARNING: Default initialization of omitted component 'k3' leaves pointer 'q' in each element of 'k1' in each element of 'k2' in each element of 'k3' undefined, NULL() assumed [-Wdefault-init-null-pointer]
+    !WARNING: Default initialization of omitted component 'k3' leaves pointer 'q' in each element of 'k1' in each element of 'k2' in each element of 'k3' undefined, NULL() assumed [-Werror,-Wdefault-init-null-pointer]
     ota = threearrays()
-    !WARNING: Default initialization of omitted component 'arr' leaves pointer 'x%g%q' in each element of 'arr' undefined, NULL() assumed [-Wdefault-init-null-pointer]
-    !WARNING: Default initialization of omitted component 'arr' leaves pointer 'q' in each element of 'x%h' in each element of 'arr' undefined, NULL() assumed [-Wdefault-init-null-pointer]
+    !WARNING: Default initialization of omitted component 'arr' leaves pointer 'x%g%q' in each element of 'arr' undefined, NULL() assumed [-Werror,-Wdefault-init-null-pointer]
+    !WARNING: Default initialization of omitted component 'arr' leaves pointer 'q' in each element of 'x%h' in each element of 'arr' undefined, NULL() assumed [-Werror,-Wdefault-init-null-pointer]
     osb = scalarbetween()
     owa = wrapallocptr() ! ok; al is unallocated, and pt is initialized
     odi = deepinit() ! ok; f2%f%p is initialized and f2%f%a is unallocated
     ozs = zerosizes() ! ok; all three arrays have zero size
     ! A zero-size array has no pointers to leave undefined.
-    !WARNING: Default initialization of omitted component 'full' leaves pointer 'full%c%q' undefined, NULL() assumed [-Wdefault-init-null-pointer]
+    !WARNING: Default initialization of omitted component 'full' leaves pointer 'full%c%q' undefined, NULL() assumed [-Werror,-Wdefault-init-null-pointer]
     oz = haszerosize()
     on = hasnullproc() ! ok; np is initialized
     ozz = z() ! ok; k%np is initialized
-    !WARNING: Default initialization of omitted component 'm' leaves pointer 'm%q' undefined, NULL() assumed [-Wdefault-init-null-pointer]
+    !WARNING: Default initialization of omitted component 'm' leaves pointer 'm%q' undefined, NULL() assumed [-Werror,-Wdefault-init-null-pointer]
     oe = hasext()
     ou = u(c=t(q=n)) ! ok; nothing is omitted
   end

@@ -1312,16 +1312,15 @@ private:
     // are considered unsplittable and the size is the maximum loaded or stored
     // size.
     SmallPtrSet<Instruction *, 4> Visited;
-    SmallVector<std::pair<Instruction *, Instruction *>, 4> Uses;
-    Visited.insert(Root);
-    Uses.push_back(std::make_pair(cast<Instruction>(*U), Root));
+    SmallVector<Use *, 4> Uses;
+    Uses.push_back(U);
     const DataLayout &DL = Root->getDataLayout();
     // If there are no loads or stores, the access is dead. We mark that as
     // a size zero access.
     Size = 0;
     do {
-      Instruction *I, *UsedI;
-      std::tie(UsedI, I) = Uses.pop_back_val();
+      Use *U = Uses.pop_back_val();
+      Instruction *I = cast<Instruction>(U->getUser());
 
       if (LoadInst *LI = dyn_cast<LoadInst>(I)) {
         TypeSize LoadSize = DL.getTypeStoreSize(LI->getType());
@@ -1334,7 +1333,7 @@ private:
       }
       if (StoreInst *SI = dyn_cast<StoreInst>(I)) {
         Value *Op = SI->getOperand(0);
-        if (Op == UsedI)
+        if (U->getOperandNo() != StoreInst::getPointerOperandIndex())
           return SI;
         TypeSize StoreSize = DL.getTypeStoreSize(Op->getType());
         if (StoreSize.isScalable()) {
@@ -1353,9 +1352,9 @@ private:
         return I;
       }
 
-      for (Instruction *U : I->users())
-        if (Visited.insert(U).second)
-          Uses.push_back(std::make_pair(I, U));
+      if (Visited.insert(I).second)
+        for (Use &U : I->uses())
+          Uses.push_back(&U);
     } while (!Uses.empty());
 
     return nullptr;

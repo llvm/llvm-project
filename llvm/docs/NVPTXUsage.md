@@ -3986,7 +3986,7 @@ For more information, refer
 ### Tensormap Replace Intrinsics
 
 These intrinsics modify the fields of the tensor-map object at `%addr` in
-`tile` mode.
+`tile` mode. `%addr` may be a generic, `.global` or `.shared::cta` address.
 
 For more information, refer to the
 [PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#data-movement-and-conversion-instructions-tensormap-replace).
@@ -3996,6 +3996,7 @@ For more information, refer to the
 ##### Syntax:
 
 ```llvm
+declare void @llvm.nvvm.tensormap.replace.global.address.p0(ptr %addr, i64 %new_value, i32 immarg %alloc_class)
 declare void @llvm.nvvm.tensormap.replace.global.address.p1(ptr addrspace(1) %addr, i64 %new_value, i32 immarg %alloc_class)
 declare void @llvm.nvvm.tensormap.replace.global.address.p3(ptr addrspace(3) %addr, i64 %new_value, i32 immarg %alloc_class)
 ```
@@ -4030,6 +4031,7 @@ object unchanged.
 ##### Syntax:
 
 ```llvm
+declare void @llvm.nvvm.tensormap.replace.rank.p0(ptr %addr, i32 %new_value)
 declare void @llvm.nvvm.tensormap.replace.rank.p1(ptr addrspace(1) %addr, i32 %new_value)
 declare void @llvm.nvvm.tensormap.replace.rank.p3(ptr addrspace(3) %addr, i32 %new_value)
 ```
@@ -4045,6 +4047,7 @@ the desired tensor rank as this field uses zero-based numbering.
 ##### Syntax:
 
 ```llvm
+declare void @llvm.nvvm.tensormap.replace.global.stride.p0(ptr %addr, i32 immarg %ord, i64 %new_value)
 declare void @llvm.nvvm.tensormap.replace.global.stride.p1(ptr addrspace(1) %addr, i32 immarg %ord, i64 %new_value)
 declare void @llvm.nvvm.tensormap.replace.global.stride.p3(ptr addrspace(3) %addr, i32 immarg %ord, i64 %new_value)
 ```
@@ -4060,6 +4063,7 @@ with `%new_value`. `%ord` must be in the range [0, 4].
 ##### Syntax:
 
 ```llvm
+declare void @llvm.nvvm.tensormap.replace.element.stride.p0(ptr %addr, i32 immarg %ord, i32 %new_value)
 declare void @llvm.nvvm.tensormap.replace.element.stride.p1(ptr addrspace(1) %addr, i32 immarg %ord, i32 %new_value)
 declare void @llvm.nvvm.tensormap.replace.element.stride.p3(ptr addrspace(3) %addr, i32 immarg %ord, i32 %new_value)
 ```
@@ -4075,6 +4079,7 @@ with `%new_value`. `%ord` must be in the range [0, 4].
 ##### Syntax:
 
 ```llvm
+declare void @llvm.nvvm.tensormap.replace.global.dim.p0(ptr %addr, i32 immarg %ord, i32 %new_value)
 declare void @llvm.nvvm.tensormap.replace.global.dim.p1(ptr addrspace(1) %addr, i32 immarg %ord, i32 %new_value)
 declare void @llvm.nvvm.tensormap.replace.global.dim.p3(ptr addrspace(3) %addr, i32 immarg %ord, i32 %new_value)
 ```
@@ -4090,6 +4095,7 @@ with `%new_value`. `%ord` must be in the range [0, 4].
 ##### Syntax:
 
 ```llvm
+declare void @llvm.nvvm.tensormap.replace.box.dim.p0(ptr %addr, i32 immarg %ord, i32 %new_value)
 declare void @llvm.nvvm.tensormap.replace.box.dim.p1(ptr addrspace(1) %addr, i32 immarg %ord, i32 %new_value)
 declare void @llvm.nvvm.tensormap.replace.box.dim.p3(ptr addrspace(3) %addr, i32 immarg %ord, i32 %new_value)
 ```
@@ -4105,6 +4111,7 @@ The '`@llvm.nvvm.tensormap.replace.box.dim.*`' intrinsics replace the
 ##### Syntax:
 
 ```llvm
+declare void @llvm.nvvm.tensormap.replace.elemtype.p0(ptr %addr, i32 immarg %new_value)
 declare void @llvm.nvvm.tensormap.replace.elemtype.p1(ptr addrspace(1) %addr, i32 immarg %new_value)
 declare void @llvm.nvvm.tensormap.replace.elemtype.p3(ptr addrspace(3) %addr, i32 immarg %new_value)
 ```
@@ -4144,6 +4151,7 @@ type:
 ##### Syntax:
 
 ```llvm
+declare void @llvm.nvvm.tensormap.replace.interleave.layout.p0(ptr %addr, i32 immarg %new_value)
 declare void @llvm.nvvm.tensormap.replace.interleave.layout.p1(ptr addrspace(1) %addr, i32 immarg %new_value)
 declare void @llvm.nvvm.tensormap.replace.interleave.layout.p3(ptr addrspace(3) %addr, i32 immarg %new_value)
 ```
@@ -4169,6 +4177,7 @@ The following table shows the mapping of `%new_value` to the actual layout:
 ##### Syntax:
 
 ```llvm
+declare void @llvm.nvvm.tensormap.replace.swizzle.mode.p0(ptr %addr, i32 immarg %new_value)
 declare void @llvm.nvvm.tensormap.replace.swizzle.mode.p1(ptr addrspace(1) %addr, i32 immarg %new_value)
 declare void @llvm.nvvm.tensormap.replace.swizzle.mode.p3(ptr addrspace(3) %addr, i32 immarg %new_value)
 ```
@@ -4197,6 +4206,7 @@ mode:
 ##### Syntax:
 
 ```llvm
+declare void @llvm.nvvm.tensormap.replace.swizzle.atomicity.p0(ptr %addr, i32 immarg %new_value)
 declare void @llvm.nvvm.tensormap.replace.swizzle.atomicity.p1(ptr addrspace(1) %addr, i32 immarg %new_value)
 declare void @llvm.nvvm.tensormap.replace.swizzle.atomicity.p3(ptr addrspace(3) %addr, i32 immarg %new_value)
 ```
@@ -4224,6 +4234,7 @@ atomicity:
 ##### Syntax:
 
 ```llvm
+declare void @llvm.nvvm.tensormap.replace.fill.mode.p0(ptr %addr, i32 immarg %new_value)
 declare void @llvm.nvvm.tensormap.replace.fill.mode.p1(ptr addrspace(1) %addr, i32 immarg %new_value)
 declare void @llvm.nvvm.tensormap.replace.fill.mode.p3(ptr addrspace(3) %addr, i32 immarg %new_value)
 ```
@@ -4248,6 +4259,7 @@ The following table shows the mapping of `%new_value` to the actual fill mode:
 ##### Syntax:
 
 ```llvm
+declare void @llvm.nvvm.tensormap.replace.alloc.class.p0(ptr %addr, i32 immarg %alloc_class)
 declare void @llvm.nvvm.tensormap.replace.alloc.class.p1(ptr addrspace(1) %addr, i32 immarg %alloc_class)
 declare void @llvm.nvvm.tensormap.replace.alloc.class.p3(ptr addrspace(3) %addr, i32 immarg %alloc_class)
 ```

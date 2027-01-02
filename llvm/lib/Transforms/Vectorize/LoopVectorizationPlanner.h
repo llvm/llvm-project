@@ -27,6 +27,7 @@
 #include "VPlanUtils.h"
 #include "llvm/ADT/SmallSet.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
+#include "llvm/IR/ProfDataUtils.h"
 #include "llvm/Support/InstructionCost.h"
 #include <optional>
 
@@ -316,6 +317,18 @@ public:
                           Flags.value_or(VPIRFlags::getDefaultFlags(
                               Instruction::Select, TrueVal->getScalarType())),
                           {}, DL, Name));
+  }
+
+  /// Create a select like createSelect, with its profile marked explicitly
+  /// unknown if the function has an entry count.
+  VPInstruction *createSelectWithUnknownProfile(
+      VPValue *Cond, VPValue *TrueVal, VPValue *FalseVal, StringRef PassName,
+      DebugLoc DL = DebugLoc::getUnknown(), const Twine &Name = "") {
+    VPInstruction *Sel = createSelect(Cond, TrueVal, FalseVal, DL, Name);
+    if (MDNode *MD = getExplicitlyUnknownBranchWeightsIfProfiled(
+            *getPlan().getIRFunction(), PassName))
+      Sel->setMetadata(LLVMContext::MD_prof, MD);
+    return Sel;
   }
 
   /// Create a new ICmp VPInstruction with predicate \p Pred and operands \p A

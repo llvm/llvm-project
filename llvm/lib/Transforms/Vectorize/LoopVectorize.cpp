@@ -3081,8 +3081,15 @@ std::unique_ptr<VPlan> LoopVectorizationPlanner::selectBestEpiloguePlan(
   }
 
   if (hasForcedEpilogueVF(Opts)) {
-    if (estimateElementCount(Opts.epilogue_vectorization_force_VF,
-                             Config.getVScaleForTuning()) >=
+    ElementCount EpilogueVF = Opts.epilogue_vectorization_force_VF;
+    if (!hasPlanWithVF(EpilogueVF)) {
+      LLVM_DEBUG(dbgs() << "LEV: Epilogue vectorization forced factor is not "
+                           "viable.\n");
+      return nullptr;
+    }
+
+    VPlan &EpiloguePlan = getPlanFor(EpilogueVF);
+    if (estimateElementCount(EpilogueVF, Config.getVScaleForTuning()) >=
         IC * estimateElementCount(MainLoopVF, Config.getVScaleForTuning())) {
       // Note that the main loop leaves IC * MainLoopVF iterations iff a scalar
       // epilogue is required, but then the epilogue loop also requires a scalar
@@ -3095,9 +3102,8 @@ std::unique_ptr<VPlan> LoopVectorizationPlanner::selectBestEpiloguePlan(
     // The epilogue loop resumes at a multiple of the main loop's step, which
     // must also be a multiple of the forced VF. This may not hold if IC is not
     // a power of 2.
-    if (!isPowerOf2_32(IC) &&
-        !(MainPlan.getEffectiveVF(MainLoopVF) * IC)
-             .isKnownMultipleOf(Opts.epilogue_vectorization_force_VF)) {
+    if (!isPowerOf2_32(IC) && !(MainPlan.getEffectiveVF(MainLoopVF) * IC)
+                                   .isKnownMultipleOf(EpilogueVF)) {
       LLVM_DEBUG(
           dbgs() << "LEV: Step of the main loop is not a multiple of the "
                     "forced epilogue VF, skipping vectorizing epilogue.\n");
@@ -3105,16 +3111,9 @@ std::unique_ptr<VPlan> LoopVectorizationPlanner::selectBestEpiloguePlan(
     }
 
     LLVM_DEBUG(dbgs() << "LEV: Epilogue vectorization factor is forced.\n");
-    if (hasPlanWithVF(Opts.epilogue_vectorization_force_VF)) {
-      std::unique_ptr<VPlan> Clone(
-          getPlanFor(Opts.epilogue_vectorization_force_VF).duplicate());
-      Clone->setVF(Opts.epilogue_vectorization_force_VF);
-      return Clone;
-    }
-
-    LLVM_DEBUG(dbgs() << "LEV: Epilogue vectorization forced factor is not "
-                         "viable.\n");
-    return nullptr;
+    std::unique_ptr<VPlan> Clone(EpiloguePlan.duplicate());
+    Clone->setVF(EpilogueVF);
+    return Clone;
   }
 
   if (OrigLoop->getHeader()->getParent()->hasOptSize()) {

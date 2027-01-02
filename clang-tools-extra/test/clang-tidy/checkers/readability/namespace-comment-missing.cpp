@@ -1,7 +1,7 @@
-// RUN: %check_clang_tidy %s google-readability-namespace-comments %t \
+// RUN: %check_clang_tidy %s readability-namespace-comment %t \
 // RUN:   -config='{CheckOptions: { \
-// RUN:     google-readability-namespace-comments.AllowOmittingNamespaceComments: true, \
-// RUN:     google-readability-namespace-comments.ShortNamespaceLines: 0, \
+// RUN:     readability-namespace-comment.AllowOmittingNamespaceComments: true, \
+// RUN:     readability-namespace-comment.ShortNamespaceLines: 0, \
 // RUN:   }}'
 
 // accept if namespace comments are fully omitted
@@ -36,5 +36,5 @@ void f();
 namespace n1 {
 void f();
 } // namespace n2
-// CHECK-MESSAGES: :[[@LINE-1]]:2: warning: namespace 'n1' ends with a comment that refers to a wrong namespace 'n2' [google-readability-namespace-comments]
+// CHECK-MESSAGES: :[[@LINE-1]]:2: warning: namespace 'n1' ends with a comment that refers to a wrong namespace 'n2' [readability-namespace-comment]
 
