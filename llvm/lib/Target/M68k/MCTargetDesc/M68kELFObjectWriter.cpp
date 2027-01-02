@@ -35,6 +35,7 @@ public:
 protected:
   unsigned getRelocType(const MCFixup &, const MCValue &,
                         bool IsPCRel) const override;
+  bool needsRelocateWithSymbol(const MCValue &, unsigned Type) const override;
 };
 } // namespace
 
@@ -42,6 +43,24 @@ M68kELFObjectWriter::M68kELFObjectWriter(uint8_t OSABI)
     : MCELFObjectTargetWriter(false, OSABI, ELF::EM_68K, /* RELA */ true) {}
 
 M68kELFObjectWriter::~M68kELFObjectWriter() {}
+
+// A GOT relocation names the GOT entry of its symbol. GNU ld ignores the addend
+// when it looks for the entry, so "section + offset" would select the entry for
+// the start of the section.
+bool M68kELFObjectWriter::needsRelocateWithSymbol(const MCValue &,
+                                                  unsigned Type) const {
+  switch (Type) {
+  default:
+    return false;
+  case ELF::R_68K_GOTPCREL32:
+  case ELF::R_68K_GOTPCREL16:
+  case ELF::R_68K_GOTPCREL8:
+  case ELF::R_68K_GOTOFF32:
+  case ELF::R_68K_GOTOFF16:
+  case ELF::R_68K_GOTOFF8:
+    return true;
+  }
+}
 
 enum M68kRelType { RT_32, RT_16, RT_8 };
 
