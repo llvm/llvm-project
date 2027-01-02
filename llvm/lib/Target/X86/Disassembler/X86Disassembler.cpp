@@ -1292,7 +1292,10 @@ static int getInstructionID(struct InternalInstruction *insn,
           insn->repeatPrefix || wFromREX2(insn->rex2ExtensionPrefix[1]))
         return -1;
       attrMask |= ATTR_REX2;
-    } else if ((insn->opcode & 0xf0) == 0x50) {
+    } else if ((insn->opcode & 0xf0) == 0x50 &&
+               wFromREX2(insn->rex2ExtensionPrefix[1])) {
+      // Only PUSHP/POPP (W=1) need the REX2 context. With W=0 these are plain
+      // PUSH/POP, which must still honor the 66 prefix.
       attrMask |= ATTR_REX2;
     }
   }

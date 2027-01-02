@@ -1,0 +1,38 @@
+# RUN: llvm-mc -triple x86_64 -disassemble %s | FileCheck %s --check-prefix=ATT
+# RUN: llvm-mc -triple x86_64 -disassemble -output-asm-variant=1 %s | FileCheck %s --check-prefix=INTEL
+
+## With REX2.W=0 the 66 prefix selects the 16-bit form of PUSH/POP.
+
+# ATT:   pushw	%ax
+# INTEL: push	ax
+0x66,0xd5,0x00,0x50
+
+# ATT:   pushw	%r16w
+# INTEL: push	r16w
+0x66,0xd5,0x10,0x50
+
+# ATT:   pushw	%r31w
+# INTEL: push	r31w
+0x66,0xd5,0x11,0x57
+
+# ATT:   popw	%ax
+# INTEL: pop	ax
+0x66,0xd5,0x00,0x58
+
+# ATT:   popw	%r16w
+# INTEL: pop	r16w
+0x66,0xd5,0x10,0x58
+
+# ATT:   popw	%r31w
+# INTEL: pop	r31w
+0x66,0xd5,0x11,0x5f
+
+## REX2.W=1 takes precedence over 66: these stay PUSHP/POPP.
+
+# ATT:   pushp	%rax
+# INTEL: pushp	rax
+0x66,0xd5,0x08,0x50
+
+# ATT:   popp	%rax
+# INTEL: popp	rax
+0x66,0xd5,0x08,0x58
