@@ -61,10 +61,10 @@ _CLC_DEF _CLC_OVERLOAD _CLC_CONST __CLC_GENTYPE __clc_acos(__CLC_GENTYPE x) {
 
   __CLC_GENTYPE s = __clc_sqrt_fast(r);
   __CLC_GENTYPE ztp = 2.0f * __clc_mad(s, u, s);
-  __CLC_GENTYPE ztn = __clc_mad(0x1.ddcb02p+0f, 0x1.aee9d6p+0f, -ztp);
+  __CLC_GENTYPE ztn = __clc_fma(0x1.ddcb02p+0f, 0x1.aee9d6p+0f, -ztp);
   __CLC_GENTYPE zt = x < 0.0f ? ztn : ztp;
   __CLC_GENTYPE z =
-      __clc_mad(0x1.ddcb02p-1f, 0x1.aee9d6p+0f, -__clc_mad(x, u, x));
+      __clc_fma(0x1.ddcb02p-1f, 0x1.aee9d6p+0f, -__clc_mad(x, u, x));
   z = ax > 0.5f ? zt : z;
 
   return z;
@@ -146,22 +146,25 @@ _CLC_DEF _CLC_OVERLOAD _CLC_CONST __CLC_GENTYPE __clc_acos(__CLC_GENTYPE x) {
   // together with the above rational approximation, and
   // reconstruct the terms carefully.
 
-  __CLC_GENTYPE ax = __clc_fabs(x);
+  // Evaluate in float so that only the final conversion rounds to half
+  __CLC_FLOATN fx = __CLC_CONVERT_FLOATN(x);
+  __CLC_FLOATN ax = __clc_fabs(fx);
 
-  __CLC_GENTYPE rt = __clc_mad(-0.5h, ax, 0.5h);
-  __CLC_GENTYPE x2 = ax * ax;
-  __CLC_GENTYPE r = ax > 0.5h ? rt : x2;
+  __CLC_FLOATN rt = __clc_mad(-0.5f, ax, 0.5f);
+  __CLC_FLOATN x2 = ax * ax;
+  __CLC_FLOATN r = ax > 0.5f ? rt : x2;
 
-  __CLC_GENTYPE u = r * __clc_mad(r, 0x1.828p-4h, 0x1.52p-3h);
+  __CLC_FLOATN u = r * __clc_mad(r, 0x1.823f5p-4f, 0x1.5209cep-3f);
 
-  __CLC_GENTYPE s = __clc_sqrt_fast(r);
-  __CLC_GENTYPE ztp = 2.0h * __clc_mad(s, u, s);
-  __CLC_GENTYPE ztn = __clc_fma(0x1.ea8p+0h, 0x1.a3cp+0h, -ztp);
-  __CLC_GENTYPE zt = x < 0.0h ? ztn : ztp;
-  __CLC_GENTYPE z = __clc_fma(0x1.ea8p-1h, 0x1.a3cp+0h, -__clc_mad(x, u, x));
-  z = ax > 0.5h ? zt : z;
+  __CLC_FLOATN s = __clc_sqrt_fast(r);
+  __CLC_FLOATN ztp = 2.0f * __clc_mad(s, u, s);
+  __CLC_FLOATN ztn = __clc_fma(0x1.ddcb02p+0f, 0x1.aee9d6p+0f, -ztp);
+  __CLC_FLOATN zt = fx < 0.0f ? ztn : ztp;
+  __CLC_FLOATN z =
+      __clc_fma(0x1.ddcb02p-1f, 0x1.aee9d6p+0f, -__clc_mad(fx, u, fx));
+  z = ax > 0.5f ? zt : z;
 
-  return z;
+  return __CLC_CONVERT_HALFN(z);
 }
 
 #endif
