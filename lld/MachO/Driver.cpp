@@ -2022,6 +2022,16 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
   if (errorCount())
     return false;
 
+  config->segmentAlignment = target->getPageSize();
+  if (const Arg *arg = args.getLastArg(OPT_segalign)) {
+    uint64_t align = args::getHex(args, OPT_segalign, 0);
+    if (!isPowerOf2_64(align) || align < target->getPageSize())
+      error("-segalign: " + StringRef(arg->getValue()) +
+            " is not a power of 2 of at least the page size");
+    else
+      config->segmentAlignment = align;
+  }
+
   if (args.hasArg(OPT_pagezero_size)) {
     uint64_t pagezeroSize = args::getHex(args, OPT_pagezero_size, 0);
 
@@ -2034,8 +2044,9 @@ bool link(ArrayRef<const char *> argsArr, llvm::raw_ostream &stdoutOS,
 
     // So we are not copying this weird behavior and doing the it in a logical
     // way, by always rounding down to page size.
-    if (!isAligned(Align(target->getPageSize()), pagezeroSize)) {
-      pagezeroSize -= pagezeroSize % target->getPageSize();
+    // With -segalign, round down to the segment alignment.
+    if (!isAligned(Align(config->segmentAlignment), pagezeroSize)) {
+      pagezeroSize -= pagezeroSize % config->segmentAlignment;
       warn("__PAGEZERO size is not page aligned, rounding down to 0x" +
            Twine::utohexstr(pagezeroSize));
     }

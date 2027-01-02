@@ -1101,13 +1101,17 @@ public:
   /// type of file will be consulted to decide whether it should be cached
   /// or not.
   ///
+  /// Each cache directory has one DataFileCache, which is never destroyed,
+  /// so a caller may keep the pointer.  After the path setting changes,
+  /// calls return the new directory's cache.
+  ///
   /// \param[in] type
   ///     The type of file this code will read/write into the DataFileCache.
   ///
-  /// \returns
-  ///   If lldb settings have caching enabled for this type of file, return
-  ///   a pointer to the data file cache. If caching is not enabled,
-  ///   return nullptr.
+  /// \return
+  ///     The cache for the current path setting, if the settings enable
+  ///     caching this type of file; nullptr if they don't, or if the path
+  ///     setting is empty.
   static DataFileCache *GetIndexCache(LLDBIndexType type);
 
 protected:

@@ -1,9 +1,14 @@
-//===-- Square root of IEEE 754 floating point numbers ----------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Square root of IEEE 754 floating-point numbers.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_FPUTIL_SQRT_H
@@ -16,15 +21,16 @@
 #include "src/__support/FPUtil/generic/sqrt.h"
 
 // Generic instruction specializations with __builtin_elementwise_sqrt.
-#if !defined(LIBC_USE_CONSTEXPR) && (defined(LIBC_TARGET_CPU_HAS_FPU_FLOAT) || \
-                                     defined(LIBC_TARGET_CPU_HAS_FPU_DOUBLE))
+#if !defined(LIBC_USE_CONSTEXPR) &&                                            \
+    (defined(LIBC_TARGET_CPU_HAS_SQRT_FLOAT) ||                                \
+     defined(LIBC_TARGET_CPU_HAS_SQRT_DOUBLE))
 
 #if __has_builtin(__builtin_elementwise_sqrt)
 
 namespace LIBC_NAMESPACE_DECL {
 namespace fputil {
 
-#ifdef LIBC_TARGET_CPU_HAS_FPU_FLOAT
+#ifdef LIBC_TARGET_CPU_HAS_SQRT_FLOAT
 template <> LIBC_INLINE LIBC_CONSTEXPR_DEFAULT float sqrt<float>(float x) {
   if (cpp::is_constant_evaluated()) {
     return generic::sqrt<float>(x);
@@ -32,9 +38,9 @@ template <> LIBC_INLINE LIBC_CONSTEXPR_DEFAULT float sqrt<float>(float x) {
     return __builtin_elementwise_sqrt(x);
   }
 }
-#endif // LIBC_TARGET_CPU_HAS_FPU_FLOAT
+#endif // LIBC_TARGET_CPU_HAS_SQRT_FLOAT
 
-#ifdef LIBC_TARGET_CPU_HAS_FPU_DOUBLE
+#ifdef LIBC_TARGET_CPU_HAS_SQRT_DOUBLE
 template <> LIBC_INLINE LIBC_CONSTEXPR_DEFAULT double sqrt<double>(double x) {
   if (cpp::is_constant_evaluated()) {
     return generic::sqrt<double>(x);
@@ -42,7 +48,7 @@ template <> LIBC_INLINE LIBC_CONSTEXPR_DEFAULT double sqrt<double>(double x) {
     return __builtin_elementwise_sqrt(x);
   }
 }
-#endif // LIBC_TARGET_CPU_HAS_FPU_DOUBLE
+#endif // LIBC_TARGET_CPU_HAS_SQRT_DOUBLE
 
 // Use 80-bit long double instruction on x86.
 // https://godbolt.org/z/oWEaj6hxK
@@ -64,17 +70,17 @@ sqrt<long double>(long double x) {
 #else // __builtin_elementwise_sqrt
 // Use inline assembly when __builtin_elementwise_sqrt is not available.
 #if defined(LIBC_TARGET_CPU_HAS_SSE2) && defined(LIBC_TARGET_ARCH_IS_X86_64)
-#include "x86_64/sqrt.h"
+#include "src/__support/FPUtil/x86_64/sqrt.h"
 #elif defined(LIBC_TARGET_ARCH_IS_AARCH64)
-#include "aarch64/sqrt.h"
+#include "src/__support/FPUtil/aarch64/sqrt.h"
 #elif defined(LIBC_TARGET_ARCH_IS_ARM)
-#include "arm/sqrt.h"
+#include "src/__support/FPUtil/arm/sqrt.h"
 #elif defined(LIBC_TARGET_ARCH_IS_ANY_RISCV)
-#include "riscv/sqrt.h"
+#include "src/__support/FPUtil/riscv/sqrt.h"
 #endif // Target specific header of inline asm.
 
 #endif // __builtin_elementwise_sqrt
 
-#endif // LIBC_TARGET_CPU_HAS_FPU_FLOAT or DOUBLE
+#endif // LIBC_TARGET_CPU_HAS_SQRT_FLOAT or DOUBLE
 
 #endif // LLVM_LIBC_SRC___SUPPORT_FPUTIL_SQRT_H

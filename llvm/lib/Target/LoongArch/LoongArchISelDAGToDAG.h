@@ -58,6 +58,8 @@ public:
   bool selectSExti32(SDValue N, SDValue &Val);
   bool selectZExti32(SDValue N, SDValue &Val);
 
+  bool isMulImmSelectedAsAlsl(SDValue N) const;
+
   bool selectVSplat(SDNode *N, APInt &Imm, unsigned MinSizeInBits) const;
 
   template <unsigned ImmSize, unsigned EltSize = 0, bool IsSigned = false>

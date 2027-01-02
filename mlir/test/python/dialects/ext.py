@@ -1573,3 +1573,40 @@ def testExtDialectFieldSpecifiers():
         # CHECK: %0:4 = "ext_field_specifiers.result_specifier"() {resultSegmentSizes = array<i32: 1, 1, 1, 0, 1>} : () -> (i32, i16, i8, i32)
         # CHECK: "ext_field_specifiers.attribute_specifier"() {a = 43 : i32, b = 42 : i32, c = "a", d = 100 : i32} : () -> ()
         print(module)
+
+
+# CHECK: TEST: testExtDialectVerifiersViaPassManager
+@run
+def testExtDialectVerifiersViaPassManager():
+    """Verifiers have to acquire the GIL, which `PassManager.run` releases."""
+
+    class TestVerifiers(Dialect, name="ext_verifiers"):
+        pass
+
+    class VerifiedOp(TestVerifiers.Operation, name="verified"):
+        def verify_invariants(self) -> bool:
+            print("verify_invariants called")
+            return True
+
+        def verify_region_invariants(self) -> bool:
+            print("verify_region_invariants called")
+            return True
+
+    with Context(), Location.unknown():
+        TestVerifiers.load()
+        module = Module.create()
+        with InsertionPoint(module.body):
+            VerifiedOp()
+            # Erased by the canonicalizer. The verifier is skipped after a pass
+            # which leaves the IR unchanged.
+            arith.constant(IntegerType.get_signless(32), 0)
+
+        pm = PassManager.parse("builtin.module(canonicalize)")
+        # Only check the verification which follows the pass.
+        print("running the pass manager")
+        # CHECK: running the pass manager
+        # CHECK: verify_invariants called
+        # CHECK: verify_region_invariants called
+        # CHECK: pass pipeline succeeded
+        pm.run(module.operation)
+        print("pass pipeline succeeded")

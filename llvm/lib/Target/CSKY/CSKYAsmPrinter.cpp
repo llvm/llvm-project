@@ -10,16 +10,20 @@
 // of machine-dependent LLVM code to the CSKY assembly language.
 //
 //===----------------------------------------------------------------------===//
+
 #include "CSKYAsmPrinter.h"
 #include "CSKY.h"
 #include "CSKYConstantPoolValue.h"
+#include "CSKYMCInstLower.h"
 #include "CSKYTargetMachine.h"
 #include "MCTargetDesc/CSKYInstPrinter.h"
 #include "MCTargetDesc/CSKYMCAsmInfo.h"
+#include "MCTargetDesc/CSKYMCOptions.h"
 #include "MCTargetDesc/CSKYTargetStreamer.h"
 #include "TargetInfo/CSKYTargetInfo.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/CodeGen/AsmPrinter.h"
+#include "llvm/CodeGen/AsmPrinterAnalysis.h"
 #include "llvm/CodeGen/MachineConstantPool.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/IR/DataLayout.h"
@@ -36,6 +40,61 @@ using namespace llvm;
 
 STATISTIC(CSKYNumInstrsCompressed,
           "Number of C-SKY Compressed instructions emitted");
+
+namespace {
+
+class CSKYAsmPrinter : public AsmPrinter {
+  const CSKYMCOptions &CLOpts;
+  CSKYMCInstLower MCInstLowering;
+
+  const MCSubtargetInfo *Subtarget;
+  const TargetInstrInfo *TII;
+
+  bool InConstantPool = false;
+
+  /// Keep a pointer to constantpool entries of the current
+  /// MachineFunction.
+  MachineConstantPool *MCP;
+
+  void expandTLSLA(const MachineInstr *MI);
+  void emitCustomConstantPool(const MachineInstr *MI);
+  void emitAttributes(Module &M);
+
+public:
+  explicit CSKYAsmPrinter(TargetMachine &TM,
+                          std::unique_ptr<MCStreamer> Streamer);
+
+  StringRef getPassName() const override { return "CSKY Assembly Printer"; }
+
+  void EmitToStreamer(MCStreamer &S, const MCInst &Inst);
+
+  /// tblgen'erated driver function for lowering simple MI->MC
+  /// pseudo instructions.
+  bool lowerPseudoInstExpansion(const MachineInstr *MI, MCInst &Inst);
+
+  void emitMachineConstantPoolValue(MachineConstantPoolValue *MCPV) override;
+
+  void emitFunctionBodyEnd() override;
+
+  void emitStartOfAsmFile(Module &M) override;
+
+  void emitEndOfAsmFile(Module &M) override;
+
+  void emitInstruction(const MachineInstr *MI) override;
+
+  bool runOnMachineFunction(MachineFunction &MF) override;
+
+  // we emit constant pools customly!
+  void emitConstantPool() override {}
+
+  bool PrintAsmOperand(const MachineInstr *MI, unsigned OpNo,
+                       const char *ExtraCode, raw_ostream &OS) override;
+
+  bool PrintAsmMemoryOperand(const MachineInstr *MI, unsigned OpNo,
+                             const char *ExtraCode, raw_ostream &OS) override;
+};
+
+} // end anonymous namespace
 
 CSKYAsmPrinter::CSKYAsmPrinter(llvm::TargetMachine &TM,
                                std::unique_ptr<llvm::MCStreamer> Streamer)
@@ -322,4 +381,34 @@ bool CSKYAsmPrinter::PrintAsmMemoryOperand(const MachineInstr *MI,
 
 extern "C" LLVM_EXTERNAL_VISIBILITY void LLVMInitializeCSKYAsmPrinter() {
   RegisterAsmPrinter<CSKYAsmPrinter> X(getTheCSKYTarget());
+}
+
+PreservedAnalyses CSKYAsmPrinterBeginPass::run(Module &M,
+                                               ModuleAnalysisManager &MAM) {
+  CSKYAsmPrinter &AsmPrinter = static_cast<CSKYAsmPrinter &>(
+      MAM.getResult<AsmPrinterAnalysis>(M).getPrinter());
+  setupModuleAsmPrinter(M, MAM, AsmPrinter);
+  AsmPrinter.doInitialization(M);
+  return PreservedAnalyses::all();
+}
+
+PreservedAnalyses
+CSKYAsmPrinterPass::run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM) {
+  CSKYAsmPrinter &AsmPrinter = static_cast<CSKYAsmPrinter &>(
+      MFAM.getResult<ModuleAnalysisManagerMachineFunctionProxy>(MF)
+          .getCachedResult<AsmPrinterAnalysis>(*MF.getFunction().getParent())
+          ->getPrinter());
+  setupMachineFunctionAsmPrinter(MFAM, MF, AsmPrinter);
+  AsmPrinter.runOnMachineFunction(MF);
+  return PreservedAnalyses::all();
+}
+
+PreservedAnalyses CSKYAsmPrinterEndPass::run(Module &M,
+                                             ModuleAnalysisManager &MAM) {
+  CSKYAsmPrinter &AsmPrinter = static_cast<CSKYAsmPrinter &>(
+      MAM.getResult<AsmPrinterAnalysis>(M).getPrinter());
+  setupModuleAsmPrinter(M, MAM, AsmPrinter);
+  AsmPrinter.doFinalization(M);
+  return PreservedAnalyses::all();
 }

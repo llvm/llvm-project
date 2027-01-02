@@ -156,18 +156,16 @@ inline PredKey predKey(Register P, bool Pol) {
   return (static_cast<PredKey>(P.id()) << 1) | (Pol ? 1u : 0u);
 }
 
-class PISAInsertLifetimeStart : public MachineFunctionPass {
+class PISAInsertLifetimeStartImpl {
 public:
-  static char ID;
+  PISAInsertLifetimeStartImpl(MachineFunction &MF)
+      : MRI(&MF.getRegInfo()),
+        TII(MF.getSubtarget<PISASubtarget>().getInstrInfo()) {}
 
-  PISAInsertLifetimeStart();
-
-  StringRef getPassName() const override {
-    return "PISA Insert lifetime.start";
-  }
-
-  bool runOnMachineFunction(MachineFunction &MF) override;
-  void getAnalysisUsage(AnalysisUsage &AU) const override;
+  // Returns true iff any marker was inserted.
+  bool run(MachineFunction &MF, function_ref<MachineLoopInfo &()> GetMLI,
+           function_ref<MachineDominatorTree &()> GetMDT,
+           function_ref<MachinePostDominatorTree &()> GetMPDT);
 
 private:
   MachineRegisterInfo *MRI = nullptr;
@@ -205,9 +203,20 @@ private:
                               const MachineLoop *L) const;
 
   bool hasTransitiveControlDependence(Register R, const MachineLoop *L) const;
+};
 
-  // Returns true iff any marker was inserted.
-  bool run(MachineFunction &MF, MachineLoopInfo &MLI);
+class PISAInsertLifetimeStartLegacy : public MachineFunctionPass {
+public:
+  static char ID;
+
+  PISAInsertLifetimeStartLegacy();
+
+  StringRef getPassName() const override {
+    return "PISA Insert lifetime.start";
+  }
+
+  bool runOnMachineFunction(MachineFunction &MF) override;
+  void getAnalysisUsage(AnalysisUsage &AU) const override;
 };
 
 } // namespace
@@ -233,7 +242,7 @@ static bool isForwardingOpcode(const MachineInstr &MI,
          Name.starts_with("mov_");
 }
 
-void PISAInsertLifetimeStart::getAnalysisUsage(AnalysisUsage &AU) const {
+void PISAInsertLifetimeStartLegacy::getAnalysisUsage(AnalysisUsage &AU) const {
   // Both are pure-CFG / SSA-independent and valid at addPreEmitPass.
   // LiveVariables is deliberately NOT required: it rejects the non-SSA
   // MIR present at this slot (see file header) -- liveness is recomputed
@@ -246,17 +255,18 @@ void PISAInsertLifetimeStart::getAnalysisUsage(AnalysisUsage &AU) const {
   MachineFunctionPass::getAnalysisUsage(AU);
 }
 
-PISAInsertLifetimeStart::PISAInsertLifetimeStart() : MachineFunctionPass(ID) {
-  initializePISAInsertLifetimeStartPass(*PassRegistry::getPassRegistry());
+PISAInsertLifetimeStartLegacy::PISAInsertLifetimeStartLegacy()
+    : MachineFunctionPass(ID) {
+  initializePISAInsertLifetimeStartLegacyPass(*PassRegistry::getPassRegistry());
 }
 
 // Manual block-level liveness over virtual registers (NOT LiveVariables --
 // invalid at this slot, see file header). Fills LiveIn/LiveOut, each
 // BitVector sized to MRI.getNumVirtRegs() and indexed by
 // Register::virtReg2Index.
-void PISAInsertLifetimeStart::computeBlockLiveness(MachineFunction &MF,
-                                                   LiveMap &LiveIn,
-                                                   LiveMap &LiveOut) const {
+void PISAInsertLifetimeStartImpl::computeBlockLiveness(MachineFunction &MF,
+                                                       LiveMap &LiveIn,
+                                                       LiveMap &LiveOut) const {
   const MachineRegisterInfo &MRI = MF.getRegInfo();
   const unsigned NumV = MRI.getNumVirtRegs();
 
@@ -327,9 +337,10 @@ void PISAInsertLifetimeStart::computeBlockLiveness(MachineFunction &MF,
 
 // True iff R is live across L's back-edge: live-in to the header and live-out
 // of at least one latch.
-bool PISAInsertLifetimeStart::isBackEdgeLive(Register R, const MachineLoop *L,
-                                             const LiveMap &LiveIn,
-                                             const LiveMap &LiveOut) const {
+bool PISAInsertLifetimeStartImpl::isBackEdgeLive(Register R,
+                                                 const MachineLoop *L,
+                                                 const LiveMap &LiveIn,
+                                                 const LiveMap &LiveOut) const {
   const unsigned I = R.virtRegIndex();
   const MachineBasicBlock *H = L->getHeader();
   LiveMap::const_iterator HIt = LiveIn.find(H);
@@ -349,8 +360,9 @@ bool PISAInsertLifetimeStart::isBackEdgeLive(Register R, const MachineLoop *L,
 // True if R's value is observed after the loop (R live-in to a loop-exit
 // block); such a register must not be marked because its carried value
 // escapes.
-bool PISAInsertLifetimeStart::isLiveOutOfLoop(Register R, const MachineLoop *L,
-                                              const LiveMap &LiveIn) const {
+bool PISAInsertLifetimeStartImpl::isLiveOutOfLoop(Register R,
+                                                  const MachineLoop *L,
+                                                  const LiveMap &LiveIn) const {
   const unsigned I = R.virtRegIndex();
   SmallVector<MachineBasicBlock *, 4> ExitBlocks;
   L->getExitBlocks(ExitBlocks);
@@ -383,7 +395,7 @@ bool PISAInsertLifetimeStart::isLiveOutOfLoop(Register R, const MachineLoop *L,
 //
 // Defs INSIDE the loop body (the loop-carried redefinition the marker is
 // entitled to discard) do not dominate the header and are correctly ignored.
-bool PISAInsertLifetimeStart::implicitDefSeedReachesHeader(
+bool PISAInsertLifetimeStartImpl::implicitDefSeedReachesHeader(
     const MachineRegisterInfo &MRI, Register R, const MachineLoop *L,
     const MachineDominatorTree &MDT) const {
   const MachineBasicBlock *H = L->getHeader();
@@ -415,7 +427,7 @@ bool PISAInsertLifetimeStart::implicitDefSeedReachesHeader(
 // polarity that forces B to execute. B is control-dependent on edge (A -> C)
 // iff B post-dominates C and B does not (reflexively) post-dominate A.
 SmallVector<std::pair<const MachineBasicBlock *, PredKey>, 8>
-PISAInsertLifetimeStart::directCtrlDeps(const MachineBasicBlock *B) const {
+PISAInsertLifetimeStartImpl::directCtrlDeps(const MachineBasicBlock *B) const {
   SmallVector<std::pair<const MachineBasicBlock *, PredKey>, 8> Deps;
   for (const PredCtrl &PC : PredCtrls) {
     if (MPDT->dominates(B, PC.Block))
@@ -437,8 +449,8 @@ PISAInsertLifetimeStart::directCtrlDeps(const MachineBasicBlock *B) const {
 // run, following the control-dependence chain. A block inherits the guards of
 // each branch site it is control-dependent on. The Seen set makes the closure
 // terminate even with cyclic control dependence (loops).
-DenseSet<PredKey>
-PISAInsertLifetimeStart::transitiveCtrlSet(const MachineBasicBlock *B) const {
+DenseSet<PredKey> PISAInsertLifetimeStartImpl::transitiveCtrlSet(
+    const MachineBasicBlock *B) const {
   DenseSet<PredKey> S;
   SmallVector<const MachineBasicBlock *, 8> Work{B};
   DenseSet<const MachineBasicBlock *> Seen{B};
@@ -457,8 +469,8 @@ PISAInsertLifetimeStart::transitiveCtrlSet(const MachineBasicBlock *B) const {
 // A real (non-undef, non-debug) full (subreg-0) def of R. A repack op that
 // fully defines R counts; what matters for soundness is ordering, not the
 // opcode.
-bool PISAInsertLifetimeStart::isRealFullDef(const MachineInstr &MI,
-                                            Register R) const {
+bool PISAInsertLifetimeStartImpl::isRealFullDef(const MachineInstr &MI,
+                                                Register R) const {
   if (MI.isImplicitDef() || MI.isDebugInstr())
     return false;
   for (const MachineOperand &MO : MI.operands())
@@ -472,8 +484,8 @@ bool PISAInsertLifetimeStart::isRealFullDef(const MachineInstr &MI,
 // U's block, or (same block) D is the earlier instruction. With a shared
 // guard (or on its own) this proves R holds a same-iteration value where U
 // observes it.
-bool PISAInsertLifetimeStart::defRunsBeforeUse(const MachineInstr &D,
-                                               const MachineInstr &U) const {
+bool PISAInsertLifetimeStartImpl::defRunsBeforeUse(
+    const MachineInstr &D, const MachineInstr &U) const {
   const MachineBasicBlock *DB = D.getParent(), *UB = U.getParent();
   if (DB != UB)
     return MDT->dominates(DB, UB);
@@ -492,7 +504,7 @@ bool PISAInsertLifetimeStart::defRunsBeforeUse(const MachineInstr &D,
 // every back-edge of L). Used by the cover below to reject a def that,
 // although it shares the observation's guard, runs after the observation (so
 // the observation still sees the back-edge value).
-bool PISAInsertLifetimeStart::reachesWithinIteration(
+bool PISAInsertLifetimeStartImpl::reachesWithinIteration(
     const MachineBasicBlock *From, const MachineBasicBlock *To,
     const MachineLoop *L) const {
   const MachineBasicBlock *H = L->getHeader();
@@ -529,7 +541,7 @@ bool PISAInsertLifetimeStart::reachesWithinIteration(
 // derived from R that is read after the loop is the carried value escaping.
 // This catches escapes through a different register than R itself, which the
 // isLiveOutOfLoop(R) gate -- keyed on R alone -- cannot see.
-bool PISAInsertLifetimeStart::hasTransitiveControlDependence(
+bool PISAInsertLifetimeStartImpl::hasTransitiveControlDependence(
     Register R, const MachineLoop *L) const {
   SmallVector<const MachineInstr *, 4> RDefs;
   for (const MachineInstr &MI : MRI->def_instructions(R))
@@ -619,9 +631,12 @@ bool PISAInsertLifetimeStart::hasTransitiveControlDependence(
   return SawObservation;
 }
 
-bool PISAInsertLifetimeStart::run(MachineFunction &MF, MachineLoopInfo &MLI) {
+bool PISAInsertLifetimeStartImpl::run(
+    MachineFunction &MF, function_ref<MachineLoopInfo &()> GetMLI,
+    function_ref<MachineDominatorTree &()> GetMDT,
+    function_ref<MachinePostDominatorTree &()> GetMPDT) {
   const unsigned NumV = MRI->getNumVirtRegs();
-  if (NumV == 0 || MLI.empty())
+  if (NumV == 0)
     return false;
 
   // Candidate signal: a vreg with an IMPLICIT_DEF def (undef-on-entry seed).
@@ -650,6 +665,13 @@ bool PISAInsertLifetimeStart::run(MachineFunction &MF, MachineLoopInfo &MLI) {
       }
   if (PredCtrls.empty())
     return false;
+
+  MachineLoopInfo &MLI = GetMLI();
+  if (MLI.empty())
+    return false;
+
+  MDT = &GetMDT();
+  MPDT = &GetMPDT();
 
   // Visit loops innermost-first, dedup globally.
   SmallVector<MachineLoop *, 8> Loops;
@@ -729,29 +751,60 @@ bool PISAInsertLifetimeStart::run(MachineFunction &MF, MachineLoopInfo &MLI) {
   return Changed;
 }
 
-bool PISAInsertLifetimeStart::runOnMachineFunction(MachineFunction &MF) {
-  if (!LifetimeStartOpt)
+bool PISAInsertLifetimeStartLegacy::runOnMachineFunction(MachineFunction &MF) {
+  if (!LifetimeStartOpt || skipFunction(MF.getFunction()))
     return false; // default: insert nothing
 
-  MRI = &MF.getRegInfo();
-  TII = MF.getSubtarget<PISASubtarget>().getInstrInfo();
-  MDT = &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
-  MPDT = &getAnalysis<MachinePostDominatorTreeWrapperPass>().getPostDomTree();
-  MachineLoopInfo &MLI = getAnalysis<MachineLoopInfoWrapperPass>().getLI();
-  return run(MF, MLI);
+  return PISAInsertLifetimeStartImpl(MF).run(
+      MF,
+      [&]() -> MachineLoopInfo & {
+        return getAnalysis<MachineLoopInfoWrapperPass>().getLI();
+      },
+      [&]() -> MachineDominatorTree & {
+        return getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
+      },
+      [&]() -> MachinePostDominatorTree & {
+        return getAnalysis<MachinePostDominatorTreeWrapperPass>()
+            .getPostDomTree();
+      });
 }
 
-char PISAInsertLifetimeStart::ID = 0;
-INITIALIZE_PASS_BEGIN(PISAInsertLifetimeStart, DEBUG_TYPE,
+char PISAInsertLifetimeStartLegacy::ID = 0;
+INITIALIZE_PASS_BEGIN(PISAInsertLifetimeStartLegacy, DEBUG_TYPE,
                       "PISA insert lifetime.start", false, false)
 INITIALIZE_PASS_DEPENDENCY(MachineLoopInfoWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(MachineDominatorTreeWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(MachinePostDominatorTreeWrapperPass)
-INITIALIZE_PASS_END(PISAInsertLifetimeStart, DEBUG_TYPE,
+INITIALIZE_PASS_END(PISAInsertLifetimeStartLegacy, DEBUG_TYPE,
                     "PISA insert lifetime.start", false, false)
 
 namespace llvm {
-FunctionPass *createPISAInsertLifetimeStart() {
-  return new PISAInsertLifetimeStart();
+FunctionPass *createPISAInsertLifetimeStartLegacyPass() {
+  return new PISAInsertLifetimeStartLegacy();
 }
 } // namespace llvm
+
+PreservedAnalyses
+PISAInsertLifetimeStartPass::run(MachineFunction &MF,
+                                 MachineFunctionAnalysisManager &MFAM) {
+  if (!LifetimeStartOpt)
+    return PreservedAnalyses::all();
+
+  bool Changed = PISAInsertLifetimeStartImpl(MF).run(
+      MF,
+      [&]() -> MachineLoopInfo & {
+        return MFAM.getResult<MachineLoopAnalysis>(MF);
+      },
+      [&]() -> MachineDominatorTree & {
+        return MFAM.getResult<MachineDominatorTreeAnalysis>(MF);
+      },
+      [&]() -> MachinePostDominatorTree & {
+        return MFAM.getResult<MachinePostDominatorTreeAnalysis>(MF);
+      });
+  if (!Changed)
+    return PreservedAnalyses::all();
+
+  PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
+}

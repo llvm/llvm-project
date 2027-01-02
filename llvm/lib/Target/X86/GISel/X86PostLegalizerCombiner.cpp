@@ -30,6 +30,7 @@
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
 #include "llvm/CodeGen/GlobalISel/Utils.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
@@ -122,8 +123,9 @@ public:
   bool runOnMachineFunction(MachineFunction &MF) override;
   void getAnalysisUsage(AnalysisUsage &AU) const override;
 
-private:
-  X86PostLegalizerCombinerImplRuleConfig RuleConfig;
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA().setLegalized();
+  }
 };
 } // end anonymous namespace
 
@@ -142,15 +144,11 @@ void X86PostLegalizerCombinerLegacy::getAnalysisUsage(AnalysisUsage &AU) const {
 }
 
 X86PostLegalizerCombinerLegacy::X86PostLegalizerCombinerLegacy()
-    : MachineFunctionPass(ID) {
-  if (!RuleConfig.parseCommandLineOption())
-    reportFatalInternalError("Invalid rule identifier");
-}
+    : MachineFunctionPass(ID) {}
 
 bool X86PostLegalizerCombinerLegacy::runOnMachineFunction(MachineFunction &MF) {
   if (MF.getProperties().hasFailedISel())
     return false;
-  assert(MF.getProperties().hasLegalized() && "Expected a legalized function?");
   auto *TPC = &getAnalysis<TargetPassConfig>();
   const Function &F = MF.getFunction();
 
@@ -163,6 +161,12 @@ bool X86PostLegalizerCombinerLegacy::runOnMachineFunction(MachineFunction &MF) {
   auto *CSEInfo = &Wrapper.get(TPC->getCSEConfig());
 
   CombinerInfo CInfo = createCombinerInfo(!skipFunction(F), F);
+
+  const X86Subtarget &ST = MF.getSubtarget<X86Subtarget>();
+  X86PostLegalizerCombinerImplRuleConfig RuleConfig;
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().x86postlegalizercombiner_only_enable_rule))
+    reportFatalUsageError("Invalid rule identifier");
 
   X86PostLegalizerCombinerImpl Impl(MF, CInfo, *VT, CSEInfo, RuleConfig, MDT);
   return Impl.combineMachineInstrs();
@@ -183,9 +187,9 @@ namespace llvm {
 PreservedAnalyses
 X86PostLegalizerCombinerPass::run(MachineFunction &MF,
                                   MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   if (MF.getProperties().hasFailedISel())
     return PreservedAnalyses::all();
-  assert(MF.getProperties().hasLegalized() && "Expected a legalized function.");
   const Function &F = MF.getFunction();
 
   GISelValueTracking VT = MFAM.getResult<GISelValueTrackingAnalysis>(MF);
@@ -194,9 +198,11 @@ X86PostLegalizerCombinerPass::run(MachineFunction &MF,
 
   CombinerInfo CInfo = createCombinerInfo(true, F);
 
+  const X86Subtarget &ST = MF.getSubtarget<X86Subtarget>();
   X86PostLegalizerCombinerImplRuleConfig RuleConfig;
-  if (!RuleConfig.parseCommandLineOption())
-    reportFatalInternalError("Invalid rule identifier");
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().x86postlegalizercombiner_only_enable_rule))
+    reportFatalUsageError("Invalid rule identifier");
 
   X86PostLegalizerCombinerImpl Impl(MF, CInfo, VT, CSEInfo.get(), RuleConfig,
                                     &MDT);

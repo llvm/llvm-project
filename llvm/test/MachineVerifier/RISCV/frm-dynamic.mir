@@ -1,0 +1,14 @@
+# RUN: not --crash llc -mtriple=riscv64 -mattr=+f -run-pass=none \
+# RUN:   -verify-machineinstrs %s -o /dev/null 2>&1 | FileCheck %s
+
+---
+name:            scalar_dynamic_frm
+body:             |
+  bb.0:
+    liveins: $f10_f, $f11_f
+
+    ; CHECK: *** Bad machine code: dynamic rounding mode should read FRM ***
+    ; CHECK: - instruction: $f10_f = FADD_S
+    $f10_f = FADD_S $f10_f, $f11_f, 7
+    PseudoRET implicit $f10_f
+...

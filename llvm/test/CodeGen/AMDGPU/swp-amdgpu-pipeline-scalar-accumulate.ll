@@ -4,7 +4,7 @@
 ; such a loop software-pipelines.
 ; CHECK: Schedule found with Initiation Interval
 
-define amdgpu_kernel void @swp_amdgpu_pipeline_scalar_accumulate(i1 %arg) {
+define amdgpu_kernel void @swp_amdgpu_pipeline_scalar_accumulate(i1 %arg, ptr addrspace(1) %out) {
 bb:
   %call = tail call i32 @llvm.amdgcn.workitem.id.x()
   br label %bb1
@@ -29,5 +29,6 @@ bb1:                                              ; preds = %bb1, %bb
   br i1 %icmp7, label %bb8, label %bb1
 
 bb8:                                              ; preds = %bb1
+  store float %select6, ptr addrspace(1) %out
   ret void
 }

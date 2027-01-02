@@ -1,5 +1,5 @@
 ; RUN: opt -mtriple=hexagon -mcpu=hexagonv79 -mattr=+hvxv79,+hvx-length128b \
-; RUN:   -hexagon-vc -hvc-ld-min-group-size-for-alignment=2 -S < %s \
+; RUN:   -hexagon-vc -hexagon-hvc-ld-min-group-size-for-alignment=2 -S < %s \
 ; RUN:   | FileCheck %s
 
 ; HexagonVectorCombine::calculatePointerDifference falls back to subtracting

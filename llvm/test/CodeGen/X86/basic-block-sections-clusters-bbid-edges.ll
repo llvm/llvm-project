@@ -9,7 +9,7 @@
 ; RUN: echo 'f foo' >> %t1
 ; RUN: echo 'g 0:100,1:100 1:100,3:100 2:0 3:100' >> %t1
 ; RUN: llc < %s -O0 -mtriple=x86_64-pc-linux -function-sections -basic-block-sections=%t1 -basic-block-section-match-infer -propeller-match-bbid \
-; RUN:   -debug-only=machine-block-match-infer 2>&1 | FileCheck %s --check-prefix=OMIT
+; RUN:   -debug-only=bb-matching-and-inference 2>&1 | FileCheck %s --check-prefix=OMIT
 ; OMIT-NOT:    has profile edges that are not in the CFG
 ; OMIT:        .section        .text.split.foo,"ax",@progbits
 ; OMIT-NEXT:   foo.cold:
@@ -21,7 +21,7 @@
 ; RUN: echo 'f foo' >> %t2
 ; RUN: echo 'g 0:100,1:100,2:0 1:100,2:100 2:0,3:0 3:100' >> %t2
 ; RUN: llc < %s -O0 -mtriple=x86_64-pc-linux -function-sections -basic-block-sections=%t2 -basic-block-section-match-infer -propeller-match-bbid \
-; RUN:   -debug-only=machine-block-match-infer 2>&1 | FileCheck %s --check-prefix=EXTRA
+; RUN:   -debug-only=bb-matching-and-inference 2>&1 | FileCheck %s --check-prefix=EXTRA
 ; EXTRA-NOT:   foo: bb.0 has profile edges that are not in the CFG
 ; EXTRA:       foo: bb.1 has profile edges that are not in the CFG
 ; EXTRA-NEXT:  foo: bb.2 has profile edges that are not in the CFG
@@ -35,7 +35,7 @@
 ; RUN: echo 'f foo' >> %t3
 ; RUN: echo 'g 0:100,1:0,2:100 1:0,3:0 2:100,3.1:100 3:0 3.1:100' >> %t3
 ; RUN: llc < %s -O0 -mtriple=x86_64-pc-linux -function-sections -basic-block-sections=%t3 -basic-block-section-match-infer -propeller-match-bbid \
-; RUN:   -debug-only=machine-block-match-infer 2>&1 | FileCheck %s --check-prefix=FALLBACK
+; RUN:   -debug-only=bb-matching-and-inference 2>&1 | FileCheck %s --check-prefix=FALLBACK
 ; FALLBACK-NOT: has profile edges that are not in the CFG
 ; FALLBACK:     .section        .text.split.foo,"ax",@progbits
 ; FALLBACK-NEXT: foo.cold:
@@ -50,7 +50,7 @@
 ; RUN: echo 'p 2 3' >> %t4
 ; RUN: echo 'g 0:100,1:0,2:100 1:0,3:0 2:100,3.1:100 3:0 3.1:100' >> %t4
 ; RUN: llc < %s -O0 -mtriple=x86_64-pc-linux -function-sections -basic-block-sections=%t4 -basic-block-section-match-infer -propeller-match-bbid \
-; RUN:   -debug-only=machine-block-match-infer 2>&1 | FileCheck %s --check-prefix=CLONE
+; RUN:   -debug-only=bb-matching-and-inference 2>&1 | FileCheck %s --check-prefix=CLONE
 ; CLONE-NOT:   has profile edges that are not in the CFG
 ; CLONE:       .section        .text.split.foo,"ax",@progbits
 ; CLONE-NEXT:  foo.cold:
@@ -67,7 +67,7 @@
 ; RUN: echo 'p 2 3' >> %t5
 ; RUN: echo 'g 0:100,1:0,2:100 1:0,3:0 2:100,3:100 3:100' >> %t5
 ; RUN: llc < %s -O0 -mtriple=x86_64-pc-linux -function-sections -basic-block-sections=%t5 -basic-block-section-match-infer -propeller-match-bbid \
-; RUN:   -debug-only=machine-block-match-infer 2>&1 | FileCheck %s --check-prefix=CLONE-MISMATCH
+; RUN:   -debug-only=bb-matching-and-inference 2>&1 | FileCheck %s --check-prefix=CLONE-MISMATCH
 ; CLONE-MISMATCH-NOT:  foo: bb.0 has profile edges that are not in the CFG
 ; CLONE-MISMATCH-NOT:  foo: bb.1 has profile edges that are not in the CFG
 ; CLONE-MISMATCH:      foo: bb.2 has profile edges that are not in the CFG

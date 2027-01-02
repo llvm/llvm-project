@@ -6,21 +6,19 @@
 //
 //===----------------------------------------------------------------------===//
 
-#undef LIBC_MATH_USE_SYSTEM_FENV
-
 #include "src/fenv/feholdexcept.h"
 #include "hdr/types/fenv_t.h"
-#include "src/__support/FPUtil/FEnvImpl.h"
+#include "src/__support/FPUtil/FEnvInternalImpl.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/config.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
 LLVM_LIBC_FUNCTION(int, feholdexcept, (fenv_t * envp)) {
-  if (fputil::get_env(envp) != 0)
+  if (fputil::internal::get_env(envp) != 0)
     return -1;
-  fputil::clear_except(FE_ALL_EXCEPT);
-  fputil::disable_except(FE_ALL_EXCEPT);
+  fputil::internal::clear_except(FE_ALL_EXCEPT);
+  fputil::internal::disable_except(FE_ALL_EXCEPT);
   return 0;
 }
 

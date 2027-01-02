@@ -1972,13 +1972,16 @@ private:
                 SmallVectorImpl<OpFoldResult> &results) {
         return foldHook<ConcreteType>(op, operands, results);
       };
-    // The operation does not define a `fold` method.
-    return [](Operation *op, ArrayRef<Attribute> operands,
-              SmallVectorImpl<OpFoldResult> &results) {
-      // In this case, we only need to fold the traits of the operation.
-      return op_definition_impl::foldTraits<Traits<ConcreteType>...>(
-          op, operands, results);
-    };
+    // The operation does not define a `fold` method, but a trait does.
+    if constexpr ((op_definition_impl::detect_has_any_fold_trait<
+                       Traits<ConcreteType>>::value ||
+                   ...))
+      return [](Operation *op, ArrayRef<Attribute> operands,
+                SmallVectorImpl<OpFoldResult> &results) {
+        return op_definition_impl::foldTraits<Traits<ConcreteType>...>(
+            op, operands, results);
+      };
+    return nullptr;
   }
   /// Return the result of folding a single result operation that defines a
   /// `fold` method.

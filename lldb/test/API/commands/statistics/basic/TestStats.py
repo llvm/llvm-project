@@ -444,11 +444,45 @@ class TestCase(TestBase):
         interp.HandleCommand("target list", result)
         interp.HandleCommand("target list", result)
 
+        # The test harness runs commands of its own, e.g., "settings set".
+        baseline = self.get_command_stats(self.get_stats())
+
+        def run(command):
+            result = lldb.SBCommandReturnObject()
+            interp.HandleCommand(command, result)
+            self.assertTrue(result.Succeeded(), command + ": " + result.GetError())
+
+        # Commands that take raw input.
+        run("expression 1")
+        run("p 1")
+        run("p 2")
+        run("settings set target.max-children-count 100")
+        # Scripted commands take raw input as well.
+        script = os.path.join(self.getSourceDir(), "raw_commands.py")
+        run("command script import " + script)
+        run("command script add -f raw_commands.function_command function-cmd")
+        run("command script add -c raw_commands.ClassCommand class-cmd")
+        run("function-cmd")
+        run("class-cmd")
+        # A regex command only counts as the command it expands into.
+        run("b main")
+
         debug_stats = self.get_stats()
 
         command_stats = self.get_command_stats(debug_stats)
         self.assertNotEqual(command_stats, None)
         self.assertEqual(command_stats["target list"], 2)
+
+        def count(command):
+            return command_stats.get(command, 0) - baseline.get(command, 0)
+
+        self.assertEqual(count("expression"), 1)
+        self.assertEqual(count("dwim-print"), 2)
+        self.assertEqual(count("settings set"), 1)
+        self.assertEqual(count("function-cmd"), 1)
+        self.assertEqual(count("class-cmd"), 1)
+        self.assertEqual(count("_regexp-break"), 0)
+        self.assertEqual(count("breakpoint set"), 1)
 
     def test_breakpoints(self):
         """Test "statistics dump"

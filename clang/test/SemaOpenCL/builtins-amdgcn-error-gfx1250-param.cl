@@ -23,10 +23,6 @@ typedef int    v4i   __attribute__((ext_vector_type(4)));
 typedef unsigned int v4u   __attribute__((ext_vector_type(4)));
 typedef unsigned int v8u   __attribute__((ext_vector_type(8)));
 
-void test_setprio_inc_wg(short a) {
-  __builtin_amdgcn_s_setprio_inc_wg(a); // expected-error {{'__builtin_amdgcn_s_setprio_inc_wg' must be a constant integer}}
-}
-
 void test_bitop3_args(global uint* out, uint a, uint b, uint c) {
   *out = __builtin_amdgcn_bitop3_b32(a, b, c, a); // expected-error {{argument to '__builtin_amdgcn_bitop3_b32' must be a constant integer}}
   *out = __builtin_amdgcn_bitop3_b16((ushort)a, (ushort)b, (ushort)c, a); // expected-error {{argument to '__builtin_amdgcn_bitop3_b16' must be a constant integer}}
@@ -198,8 +194,8 @@ void test_prefetch(generic void *fptr, global void *gptr, int cpol) {
   __builtin_amdgcn_global_prefetch(gptr, cpol); // expected-error {{'__builtin_amdgcn_global_prefetch' must be a constant integer}}
   __builtin_amdgcn_flat_prefetch(fptr, 64); // expected-error {{argument value 64 is outside the valid range [0, 63]}}
   __builtin_amdgcn_global_prefetch(gptr, 2048); // expected-error {{argument value 2048 is outside the valid range [0, 63]}}
-  __builtin_amdgcn_flat_prefetch(fptr, 15); // expected-error {{cache policy uses the reserved th value 7}}
-  __builtin_amdgcn_global_prefetch(gptr, 7); // expected-error {{cache policy uses the reserved th value 7}}
+  __builtin_amdgcn_flat_prefetch(fptr, 15); // expected-warning {{cache policy uses the reserved th value 7}}
+  __builtin_amdgcn_global_prefetch(gptr, 7); // expected-warning {{cache policy uses the reserved th value 7}}
   __builtin_amdgcn_global_prefetch(gptr, 62);
 }
 

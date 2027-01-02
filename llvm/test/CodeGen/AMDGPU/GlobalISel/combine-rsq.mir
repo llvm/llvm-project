@@ -4,6 +4,7 @@
 
 ---
 name:            rcp_sqrt_test_f32
+legalized:       true
 body:             |
   bb.0:
     liveins: $sgpr0
@@ -26,6 +27,7 @@ body:             |
 
 ---
 name:            contract_afn_rcp_contract_sqrt_test_f32
+legalized:       true
 body:             |
   bb.0:
     liveins: $sgpr0
@@ -47,6 +49,7 @@ body:             |
 
 ---
 name:            sqrt_rcp_test_f32
+legalized:       true
 body:             |
   bb.0:
     liveins: $sgpr0
@@ -69,6 +72,7 @@ body:             |
 
 ---
 name:            afn_rcp_afn_amdgcn_sqrt_test_f32
+legalized:       true
 body:             |
   bb.0:
     liveins: $sgpr0
@@ -91,6 +95,7 @@ body:             |
 
 ---
 name:            afn_contract_rcp_afn_contract_amdgcn_sqrt_test_f32
+legalized:       true
 body:             |
   bb.0:
     liveins: $sgpr0
@@ -112,6 +117,7 @@ body:             |
 
 ---
 name:            rsq_test_f16
+legalized:       true
 body:             |
   bb.0:
     liveins: $sgpr0
@@ -140,6 +146,7 @@ body:             |
 
 ---
 name:            neg_rsq_test_f16
+legalized:       true
 body:             |
   bb.0:
     liveins: $sgpr0

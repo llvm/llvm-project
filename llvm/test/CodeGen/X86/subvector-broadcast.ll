@@ -1842,3 +1842,123 @@ define void @PR51226() {
   store <8 x float> %i5, ptr undef, align 16
   ret void
 }
+
+; Negative Test: The lower half is an extending load of the same address, not a broadcast.
+define <4 x i64> @zextload_v4i16_v4i64_insert_load_v2i64(ptr %p) {
+; X86-AVX1-LABEL: zextload_v4i16_v4i64_insert_load_v2i64:
+; X86-AVX1:       # %bb.0:
+; X86-AVX1-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-AVX1-NEXT:    vpmovzxwq {{.*#+}} xmm0 = mem[0],zero,zero,zero,mem[1],zero,zero,zero
+; X86-AVX1-NEXT:    vinsertf128 $1, (%eax), %ymm0, %ymm0
+; X86-AVX1-NEXT:    retl
+;
+; X86-AVX2-LABEL: zextload_v4i16_v4i64_insert_load_v2i64:
+; X86-AVX2:       # %bb.0:
+; X86-AVX2-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-AVX2-NEXT:    vpmovzxwq {{.*#+}} ymm0 = mem[0],zero,zero,zero,mem[1],zero,zero,zero,mem[2],zero,zero,zero,mem[3],zero,zero,zero
+; X86-AVX2-NEXT:    vinserti128 $1, (%eax), %ymm0, %ymm0
+; X86-AVX2-NEXT:    retl
+;
+; X86-AVX512-LABEL: zextload_v4i16_v4i64_insert_load_v2i64:
+; X86-AVX512:       # %bb.0:
+; X86-AVX512-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-AVX512-NEXT:    vpmovzxwq {{.*#+}} ymm0 = mem[0],zero,zero,zero,mem[1],zero,zero,zero,mem[2],zero,zero,zero,mem[3],zero,zero,zero
+; X86-AVX512-NEXT:    vinserti128 $1, (%eax), %ymm0, %ymm0
+; X86-AVX512-NEXT:    retl
+;
+; X64-AVX1-LABEL: zextload_v4i16_v4i64_insert_load_v2i64:
+; X64-AVX1:       # %bb.0:
+; X64-AVX1-NEXT:    vpmovzxwq {{.*#+}} xmm0 = mem[0],zero,zero,zero,mem[1],zero,zero,zero
+; X64-AVX1-NEXT:    vinsertf128 $1, (%rdi), %ymm0, %ymm0
+; X64-AVX1-NEXT:    retq
+;
+; X64-AVX2-LABEL: zextload_v4i16_v4i64_insert_load_v2i64:
+; X64-AVX2:       # %bb.0:
+; X64-AVX2-NEXT:    vpmovzxwq {{.*#+}} ymm0 = mem[0],zero,zero,zero,mem[1],zero,zero,zero,mem[2],zero,zero,zero,mem[3],zero,zero,zero
+; X64-AVX2-NEXT:    vinserti128 $1, (%rdi), %ymm0, %ymm0
+; X64-AVX2-NEXT:    retq
+;
+; X64-AVX512-LABEL: zextload_v4i16_v4i64_insert_load_v2i64:
+; X64-AVX512:       # %bb.0:
+; X64-AVX512-NEXT:    vpmovzxwq {{.*#+}} ymm0 = mem[0],zero,zero,zero,mem[1],zero,zero,zero,mem[2],zero,zero,zero,mem[3],zero,zero,zero
+; X64-AVX512-NEXT:    vinserti128 $1, (%rdi), %ymm0, %ymm0
+; X64-AVX512-NEXT:    retq
+  %x = load <4 x i16>, ptr %p, align 1
+  %lo = zext <4 x i16> %x to <4 x i64>
+  %y = load <2 x i64>, ptr %p, align 1
+  %hi = shufflevector <2 x i64> %y, <2 x i64> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
+  %r = shufflevector <4 x i64> %lo, <4 x i64> %hi, <4 x i32> <i32 0, i32 1, i32 4, i32 5>
+  ret <4 x i64> %r
+}
+
+define <8 x i64> @sextload_v8i16_v8i64_insert_load_v4i64(ptr %p) {
+; X86-AVX1-LABEL: sextload_v8i16_v8i64_insert_load_v4i64:
+; X86-AVX1:       # %bb.0:
+; X86-AVX1-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-AVX1-NEXT:    vpmovsxwq 4(%eax), %xmm0
+; X86-AVX1-NEXT:    vpmovsxwq (%eax), %xmm1
+; X86-AVX1-NEXT:    vinsertf128 $1, %xmm0, %ymm1, %ymm0
+; X86-AVX1-NEXT:    vmovups (%eax), %ymm1
+; X86-AVX1-NEXT:    retl
+;
+; X86-AVX2-LABEL: sextload_v8i16_v8i64_insert_load_v4i64:
+; X86-AVX2:       # %bb.0:
+; X86-AVX2-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-AVX2-NEXT:    vpmovsxwq (%eax), %ymm0
+; X86-AVX2-NEXT:    vmovups (%eax), %ymm1
+; X86-AVX2-NEXT:    retl
+;
+; X86-AVX512-LABEL: sextload_v8i16_v8i64_insert_load_v4i64:
+; X86-AVX512:       # %bb.0:
+; X86-AVX512-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-AVX512-NEXT:    vpmovsxwq (%eax), %zmm0
+; X86-AVX512-NEXT:    vinserti64x4 $1, (%eax), %zmm0, %zmm0
+; X86-AVX512-NEXT:    retl
+;
+; X64-AVX1-LABEL: sextload_v8i16_v8i64_insert_load_v4i64:
+; X64-AVX1:       # %bb.0:
+; X64-AVX1-NEXT:    vpmovsxwq 4(%rdi), %xmm0
+; X64-AVX1-NEXT:    vpmovsxwq (%rdi), %xmm1
+; X64-AVX1-NEXT:    vinsertf128 $1, %xmm0, %ymm1, %ymm0
+; X64-AVX1-NEXT:    vmovups (%rdi), %ymm1
+; X64-AVX1-NEXT:    retq
+;
+; X64-AVX2-LABEL: sextload_v8i16_v8i64_insert_load_v4i64:
+; X64-AVX2:       # %bb.0:
+; X64-AVX2-NEXT:    vpmovsxwq (%rdi), %ymm0
+; X64-AVX2-NEXT:    vmovups (%rdi), %ymm1
+; X64-AVX2-NEXT:    retq
+;
+; X64-AVX512-LABEL: sextload_v8i16_v8i64_insert_load_v4i64:
+; X64-AVX512:       # %bb.0:
+; X64-AVX512-NEXT:    vpmovsxwq (%rdi), %zmm0
+; X64-AVX512-NEXT:    vinserti64x4 $1, (%rdi), %zmm0, %zmm0
+; X64-AVX512-NEXT:    retq
+  %x = load <8 x i16>, ptr %p, align 1
+  %lo = sext <8 x i16> %x to <8 x i64>
+  %y = load <4 x i64>, ptr %p, align 1
+  %hi = shufflevector <4 x i64> %y, <4 x i64> poison, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 poison, i32 poison, i32 poison, i32 poison>
+  %r = shufflevector <8 x i64> %lo, <8 x i64> %hi, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 8, i32 9, i32 10, i32 11>
+  ret <8 x i64> %r
+}
+
+define <4 x double> @fpextload_v4f32_v4f64_insert_load_v2f64(ptr %p) {
+; X86-LABEL: fpextload_v4f32_v4f64_insert_load_v2f64:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    vcvtps2pd (%eax), %ymm0
+; X86-NEXT:    vinsertf128 $1, (%eax), %ymm0, %ymm0
+; X86-NEXT:    retl
+;
+; X64-LABEL: fpextload_v4f32_v4f64_insert_load_v2f64:
+; X64:       # %bb.0:
+; X64-NEXT:    vcvtps2pd (%rdi), %ymm0
+; X64-NEXT:    vinsertf128 $1, (%rdi), %ymm0, %ymm0
+; X64-NEXT:    retq
+  %x = load <4 x float>, ptr %p, align 1
+  %lo = fpext <4 x float> %x to <4 x double>
+  %y = load <2 x double>, ptr %p, align 1
+  %hi = shufflevector <2 x double> %y, <2 x double> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
+  %r = shufflevector <4 x double> %lo, <4 x double> %hi, <4 x i32> <i32 0, i32 1, i32 4, i32 5>
+  ret <4 x double> %r
+}

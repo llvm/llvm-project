@@ -14,6 +14,7 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_POWF_FLOAT_EVAL_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_POWF_FLOAT_EVAL_H
 
+#include "hdr/errno_macros.h"
 #include "src/__support/CPP/bit.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
@@ -209,7 +210,7 @@ LIBC_INLINE float powf(float x, float y) {
   float rem_hi = total_hi - kf;
   float rem = rem_hi + total_lo;
 
-  if (LIBC_UNLIKELY(k > 128))
+  if (LIBC_UNLIKELY(k > 128 || (k == 128 && rem >= 0.0f)))
     return fputil::set_overflow<float>(out_sign);
 
   if (LIBC_UNLIKELY(k < -150))
@@ -219,9 +220,14 @@ LIBC_INLINE float powf(float x, float y) {
   if (LIBC_UNLIKELY(k == 128 && FPBits(result).is_inf()))
     return fputil::set_overflow<float>(out_sign);
 
-  if (LIBC_UNLIKELY(k <= -126 && !FPBits(result).is_normal())) {
-    fputil::set_errno_if_required(ERANGE);
-    fputil::raise_underflow_except_if_required<float>();
+  if (LIBC_UNLIKELY(k <= -126)) {
+    bool underflow = !FPBits(result).is_normal();
+    if constexpr (!fputil::UNDERFLOW_AFTER_ROUNDING)
+      underflow = underflow || (k < -126) || (rem < 0.0f);
+    if (underflow) {
+      fputil::set_errno_if_required(ERANGE);
+      fputil::raise_underflow_except_if_required<float>();
+    }
   }
 
   return cpp::bit_cast<float>(cpp::bit_cast<uint32_t>(result) | sign);

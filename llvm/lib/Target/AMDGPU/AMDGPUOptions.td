@@ -132,6 +132,14 @@ defm : ValueField<"amdgpu-limit-wave-threshold", "unsigned", "50",
 defm : ValueField<"amdgpu-membound-threshold", "unsigned", "50",
   "Function mem bound threshold in %">;
 
+// AMDGPUPostLegalizerCombiner.cpp
+defm : OptionalValueField<"amdgpupostlegalizercombiner-only-enable-rule", "StringRef",
+  "Only enable specified rules in AMDGPUPostLegalizerCombiner pass">;
+
+// AMDGPUPreLegalizerCombiner.cpp
+defm : OptionalValueField<"amdgpuprelegalizercombiner-only-enable-rule", "StringRef",
+  "Only enable specified rules in AMDGPUPreLegalizerCombiner pass">;
+
 // AMDGPUPreloadKernelArguments.cpp
 defm : BoolField<"amdgpu-kernarg-preload", "true",
   "Enable preload kernel arguments to SGPRs">;
@@ -153,6 +161,10 @@ defm : OptionalValueField<"amdgpu-promote-alloca-to-vector-vgpr-ratio", "unsigne
   "Ratio of VGPRs to budget for promoting alloca to vectors">;
 defm : ValueField<"amdgpu-promote-alloca-vector-loop-user-weight", "unsigned", "4",
   "The bonus weight of users of allocas within loop when sorting profitable allocas">;
+
+// AMDGPURegBankCombiner.cpp
+defm : OptionalValueField<"amdgpuregbankcombiner-only-enable-rule", "StringRef",
+  "Only enable specified rules in AMDGPURegBankCombiner pass">;
 
 // AMDGPUResourceUsageAnalysis.cpp
 defm : OptionalValueField<"amdgpu-assume-dynamic-stack-object-size", "uint32_t",
@@ -249,6 +261,8 @@ defm : BoolField<"amdgpu-enable-uniform-intrinsic-combine", "true",
 // Enable GFX11+ VOPD.
 defm : OptionalBoolField<"amdgpu-enable-vopd",
   "Enable VOPD, dual issue of VALU in wave32">;
+defm : BoolField<"amdgpu-function-calls", "true",
+  "Enable AMDGPU function call support">;
 // Option to run internalize pass.
 defm : BoolField<"amdgpu-internalize-symbols", "false",
   "Enable elimination of non-kernel functions and unused globals">;
@@ -396,12 +410,6 @@ defm : BoolField<"amdgpu-use-aa-in-codegen", "true",
 defm : BoolField<"amdgpu-vgpr-index-mode", "false",
   "Use GPR indexing mode instead of movrel for vector indexing">;
 
-// R600TargetMachine.cpp
-defm : BoolField<"r600-if-convert", "true",
-  "Use if conversion pass">;
-defm : BoolField<"r600-ir-structurize", "true",
-  "Use StructurizeCFG IR pass">;
-
 // SIFixSGPRCopies.cpp
 defm : BoolField<"amdgpu-enable-merge-m0", "true",
   "Merge and hoist M0 initializations">;
@@ -412,7 +420,7 @@ defm : BoolField<"amdgpu-enable-merge-m0", "true",
 defm : ValueField<"amdgpu-max-memory-clause", "unsigned", "15",
   "Maximum length of a memory clause, instructions">;
 
-// SIFrameLowering.cpp
+// AMDGPUFrameLowering.cpp
 defm : BoolField<"amdgpu-spill-vgpr-to-agpr", "true",
   "Enable spilling VGPRs to AGPRs">;
 

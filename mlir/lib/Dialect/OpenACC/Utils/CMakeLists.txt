@@ -16,6 +16,7 @@ add_mlir_dialect_library(MLIROpenACCUtils
   ${MLIR_MAIN_INCLUDE_DIR}/mlir/Dialect/OpenACC
 
   LINK_LIBS PUBLIC
+  MLIRAnalysis
   MLIRArithDialect
   MLIRArithUtils
   MLIRCallInterfaces

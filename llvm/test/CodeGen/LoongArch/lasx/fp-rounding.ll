@@ -122,6 +122,36 @@ entry:
   ret void
 }
 
+;; rintf
+define void @rint_v8f32(ptr %res, ptr %a0) nounwind {
+; CHECK-LABEL: rint_v8f32:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    xvld $xr0, $a1, 0
+; CHECK-NEXT:    xvfrint.s $xr0, $xr0
+; CHECK-NEXT:    xvst $xr0, $a0, 0
+; CHECK-NEXT:    ret
+entry:
+  %v0 = load <8 x float>, ptr %a0
+  %r = call <8 x float> @llvm.rint.v8f32(<8 x float> %v0)
+  store <8 x float> %r, ptr %res
+  ret void
+}
+
+;; rint
+define void @rint_v4f64(ptr %res, ptr %a0) nounwind {
+; CHECK-LABEL: rint_v4f64:
+; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    xvld $xr0, $a1, 0
+; CHECK-NEXT:    xvfrint.d $xr0, $xr0
+; CHECK-NEXT:    xvst $xr0, $a0, 0
+; CHECK-NEXT:    ret
+entry:
+  %v0 = load <4 x double>, ptr %a0
+  %r = call <4 x double> @llvm.rint.v4f64(<4 x double> %v0)
+  store <4 x double> %r, ptr %res
+  ret void
+}
+
 declare <8 x float> @llvm.ceil.v8f32(<8 x float>)
 declare <4 x double> @llvm.ceil.v4f64(<4 x double>)
 declare <8 x float> @llvm.floor.v8f32(<8 x float>)
@@ -130,3 +160,5 @@ declare <8 x float> @llvm.trunc.v8f32(<8 x float>)
 declare <4 x double> @llvm.trunc.v4f64(<4 x double>)
 declare <8 x float> @llvm.roundeven.v8f32(<8 x float>)
 declare <4 x double> @llvm.roundeven.v4f64(<4 x double>)
+declare <8 x float> @llvm.rint.v8f32(<8 x float>)
+declare <4 x double> @llvm.rint.v4f64(<4 x double>)

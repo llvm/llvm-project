@@ -37,10 +37,9 @@ bool AddrIsApp(void *p) {
     uintptr_t start;
     uintptr_t end;
   } mappings[] = {
-      {0x0000000000000ULL, 0x0100000000000ULL},
-      {0x0A00000000000ULL, 0x0B00000000000ULL},
-      {0x0E00000000000ULL, 0x0F00000000000ULL},
-      {0x0F00000000000ULL, 0x1000000000000ULL},
+      {0x000000000000ULL, 0x040000000000ULL},
+      {0xa00000000000ULL, 0xbc0000000000ULL},
+      {0xe00000000000ULL, 0x1000000000000ULL},
   };
   const size_t mappingsSize = sizeof (mappings) / sizeof (mappings[0]);
 

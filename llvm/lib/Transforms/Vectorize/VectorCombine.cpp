@@ -2586,6 +2586,10 @@ bool VectorCombine::foldFDivToUDiv(Instruction &I) {
   if (!isKnownNonZero(SrcY, S))
     return false;
 
+  // Integer divison by poison is UB.
+  if (!isGuaranteedNotToBePoison(SrcY, S.AC, S.CtxI, S.DT))
+    return false;
+
   InstructionCost OldCost =
       TTI.getInstructionCost(&I, CostKind) +
       TTI.getArithmeticInstrCost(Instruction::FDiv, FloatTy, CostKind);

@@ -640,7 +640,7 @@ def AArch64eor3 : PatFrags<(ops node:$op1, node:$op2, node:$op3),
                             (xor node:$op1, (xor node:$op2, node:$op3))]>;
 def AArch64bcax : PatFrags<(ops node:$op1, node:$op2, node:$op3),
                            [(int_aarch64_sve_bcax node:$op1, node:$op2, node:$op3),
-                            (xor node:$op1, (and node:$op2, (vnot node:$op3)))]>;
+                            (xor node:$op1, (and node:$op2, (not node:$op3)))]>;
 
 def AArch64fmla_m1 : PatFrags<(ops node:$pg, node:$za, node:$zn, node:$zm),
                               [(int_aarch64_sve_fmla node:$pg, node:$za, node:$zn, node:$zm),
@@ -748,17 +748,17 @@ def AArch64umlslt : AArch64MullAccumPatFrags<int_aarch64_sve_umlslt,
 
 def AArch64bsl  : PatFrags<(ops node:$Op1, node:$Op2, node:$Op3),
                            [(AArch64bsp node:$Op3, node:$Op1, node:$Op2),
-                            (or (and node:$Op1, node:$Op3), (and node:$Op2, (vnot node:$Op3)))]>;
+                            (or (and node:$Op1, node:$Op3), (and node:$Op2, (not node:$Op3)))]>;
 
 def AArch64bsl1n : PatFrag<(ops node:$Op1, node:$Op2, node:$Op3),
-                           (AArch64bsl (vnot node:$Op1), node:$Op2, node:$Op3)>;
+                           (AArch64bsl (not node:$Op1), node:$Op2, node:$Op3)>;
 
 def AArch64bsl2n : PatFrags<(ops node:$Op1, node:$Op2, node:$Op3),
-                            [(AArch64bsl node:$Op1, (vnot node:$Op2), node:$Op3),
-                             (or (and node:$Op1, node:$Op3), (vnot (or node:$Op2, node:$Op3)))]>;
+                            [(AArch64bsl node:$Op1, (not node:$Op2), node:$Op3),
+                             (or (and node:$Op1, node:$Op3), (not (or node:$Op2, node:$Op3)))]>;
 
 def AArch64nbsl : PatFrag<(ops node:$Op1, node:$Op2, node:$Op3),
-                          (vnot (AArch64bsl node:$Op1, node:$Op2, node:$Op3))>;
+                          (not (AArch64bsl node:$Op1, node:$Op2, node:$Op3))>;
 
 def partial_reduce_umls : PatFrag<(ops node:$Op1, node:$Op2, node:$Op3),
                                   (AArch64neg (partial_reduce_umla (AArch64neg node:$Op1), node:$Op2, node:$Op3))>;
@@ -815,7 +815,7 @@ let Predicates = [HasSVE_or_SME] in {
               (BIC_ZZZ $a, $b)>;
 
     // AND_U with ordinary LLVM NOT, which produces ~b in every lane.
-    def : Pat<(VT (SVEAndU (PT srcvalue), VT:$a, (vnot VT:$b))),
+    def : Pat<(VT (SVEAndU (PT srcvalue), VT:$a, (not VT:$b))),
               (BIC_ZZZ $a, $b)>;
 
     // Fall back to register AND when no BIC pattern matches.
@@ -880,7 +880,7 @@ let Predicates = [HasSVE_or_SME] in {
 
   // NOT (x) = SUBR (x, -1).
   foreach VT = [nxv16i8, nxv8i16, nxv4i32, nxv2i64] in
-    def : Pat<(VT (vnot VT:$op)), (SUBR_ZI_B_PSEUDO ZPR8:$op, (i32 255), (i32 0))>;
+    def : Pat<(VT (not VT:$op)), (SUBR_ZI_B_PSEUDO ZPR8:$op, (i32 255), (i32 0))>;
 
   // An all-active NOT intrinsic also produces ~op in every lane.
   multiclass SVEAllActiveNotPat<ValueType VT, ValueType PT> {
@@ -4642,17 +4642,17 @@ let Predicates = [HasSVE2_or_SME] in {
   }
 
   foreach VT = [nxv16i8, nxv8i16, nxv4i32, nxv2i64] in {
-    defm : binary_bitwise<VT, PatFrag<(ops node:$op1, node:$op2), (vnot (xor node:$op1, node:$op2))>,
+    defm : binary_bitwise<VT, PatFrag<(ops node:$op1, node:$op2), (not (xor node:$op1, node:$op2))>,
                               OutPatFrag<(ops node:$op1, node:$op2), (EON_ZZZ $op1, $op2)>>;
 
-    defm : binary_bitwise<VT, PatFrag<(ops node:$op1, node:$op2), (vnot (and node:$op1, node:$op2))>,
+    defm : binary_bitwise<VT, PatFrag<(ops node:$op1, node:$op2), (not (and node:$op1, node:$op2))>,
                               OutPatFrag<(ops node:$op1, node:$op2), (NAND_ZZZ $op1, $op2)>>;
 
-    defm : binary_bitwise<VT, PatFrag<(ops node:$op1, node:$op2), (vnot (or node:$op1, node:$op2))>,
+    defm : binary_bitwise<VT, PatFrag<(ops node:$op1, node:$op2), (not (or node:$op1, node:$op2))>,
                               OutPatFrag<(ops node:$op1, node:$op2), (NOR_ZZZ $op1, $op2)>>;
 
     // ORN (a, b) = BSL2N (a, b, a)
-    defm : binary_bitwise<VT, PatFrag<(ops node:$op1, node:$op2), (or node:$op1, (vnot node:$op2))>,
+    defm : binary_bitwise<VT, PatFrag<(ops node:$op1, node:$op2), (or node:$op1, (not node:$op2))>,
                               OutPatFrag<(ops node:$op1, node:$op2), (BSL2N_ZZZZ $op1, $op2, $op1)>>;
   }
 

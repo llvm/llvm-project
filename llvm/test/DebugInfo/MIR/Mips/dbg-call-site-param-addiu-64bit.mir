@@ -1,7 +1,7 @@
 ## Test mips64:
-# RUN: llc -mtriple mips64-linux-gnu -emit-call-site-info -start-after=machineverifier -filetype=obj %s -o -| llvm-dwarfdump -| FileCheck %s
+# RUN: llc -mtriple mips64-linux-gnu -emit-call-site-info -start-before=mips-asm-printer -filetype=obj %s -o -| llvm-dwarfdump -| FileCheck %s
 ## Test mips64el:
-# RUN: llc -mtriple mips64el-linux-gnu -emit-call-site-info -start-after=machineverifier -filetype=obj %s -o -| llvm-dwarfdump -| FileCheck %s
+# RUN: llc -mtriple mips64el-linux-gnu -emit-call-site-info -start-before=mips-asm-printer -filetype=obj %s -o -| llvm-dwarfdump -| FileCheck %s
 
 ## Following code is used for producing this test case.
 ##

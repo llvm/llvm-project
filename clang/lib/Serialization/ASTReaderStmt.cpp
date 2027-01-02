@@ -3198,9 +3198,11 @@ Stmt *ASTReader::ReadStmtFromStream(ModuleFile &F) {
 
     case STMT_REF_PTR:
       IsStmtReference = true;
-      assert(StmtEntries.contains(Record[0]) &&
+      assert(F.DeclsBlockStartOffset &&
+             "Invalid DeclsBlockStartOffset for module file!");
+      assert(StmtEntries.contains(F.DeclsBlockStartOffset + Record[0]) &&
              "No stmt was recorded for this offset reference!");
-      S = StmtEntries[Record.readInt()];
+      S = StmtEntries[F.DeclsBlockStartOffset + Record.readInt()];
       break;
 
     case STMT_NULL_PTR:

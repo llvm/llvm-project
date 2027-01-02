@@ -1,4 +1,4 @@
-// RUN: llvm-tblgen -gen-asm-writer  -I %S -I %p/../../include %s -o - | FileCheck %s
+// RUN: llvm-tblgen -gen-asm-writer  -I %S -I %llvm_include %s -o - | FileCheck %s
 
 include "Common/RegClassByHwModeCommon.td"
 

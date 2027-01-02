@@ -1208,6 +1208,7 @@ libc_math_function(
 libc_math_function(
     name = "fabsf16",
     additional_deps = [
+        "//libc/src/__support/FPUtil:float16",
         "//libc/src/__support/math:fabsf16",
     ],
 )

@@ -1604,7 +1604,7 @@ std::string VPSlotTracker::getOrCreateName(const VPValue *V) const {
 }
 
 bool LoopVectorizationPlanner::getDecisionAndClampRange(
-    const std::function<bool(ElementCount)> &Predicate, VFRange &Range) {
+    function_ref<bool(ElementCount)> Predicate, VFRange &Range) {
   assert(!Range.isEmpty() && "Trying to test an empty VF range.");
   bool PredicateAtRangeStart = Predicate(Range.Start);
 
@@ -1837,7 +1837,7 @@ InstructionCost VPCostContext::getScalarizationOverhead(
   for (auto *Op : Operands) {
     if (isa<VPIRValue>(Op) ||
         (!AlwaysIncludeReplicatingR &&
-         (isa<VPReplicateRecipe>(Op) ||
+         (isa<VPReplicateRecipe, VPScalarIVStepsRecipe>(Op) ||
           (isa<VPPredInstPHIRecipe>(Op) &&
            vputils::onlyScalarValuesOrLanesUsed(Op)))) ||
         (isa<VPReplicateRecipe>(Op) &&

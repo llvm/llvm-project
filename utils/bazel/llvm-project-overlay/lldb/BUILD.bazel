@@ -159,7 +159,11 @@ expand_template(
         "#cmakedefine01 LLDB_EMBED_PYTHON_HOME": "#define LLDB_EMBED_PYTHON_HOME 0",
         # Only used if LLDB_EMBED_PYTHON_HOME is true
         "#cmakedefine LLDB_PYTHON_HOME R\"(${LLDB_PYTHON_HOME})\"": "#define LLDB_PYTHON_HOME \"\"",
+        "#cmakedefine LLDB_PYTHON_RELATIVE_LIBDIR R\"(${LLDB_PYTHON_RELATIVE_LIBDIR})\"": "/* #undef LLDB_PYTHON_RELATIVE_LIBDIR */",
+        "#cmakedefine LLDB_PYTHON_EXE_RELATIVE_PATH R\"(${LLDB_PYTHON_EXE_RELATIVE_PATH})\"": "/* #undef LLDB_PYTHON_EXE_RELATIVE_PATH */",
         "#cmakedefine LLDB_PYTHON_RUNTIME_LIBRARY_BUILD_PATH R\"(${LLDB_PYTHON_RUNTIME_LIBRARY_BUILD_PATH})\"": "/* #undef LLDB_PYTHON_RUNTIME_LIBRARY_BUILD_PATH */",
+        "#cmakedefine LLDB_PYTHON_RUNTIME_LIBRARY_FILENAME R\"(${LLDB_PYTHON_RUNTIME_LIBRARY_FILENAME})\"": "/* #undef LLDB_PYTHON_RUNTIME_LIBRARY_FILENAME */",
+        "#cmakedefine LLDB_PYTHON_DLL_RELATIVE_PATH R\"(${LLDB_PYTHON_DLL_RELATIVE_PATH})\"": "/* #undef LLDB_PYTHON_DLL_RELATIVE_PATH */",
         "#cmakedefine01 LLDB_ENABLE_DYNAMIC_SCRIPTINTERPRETERS": "#define LLDB_ENABLE_DYNAMIC_SCRIPTINTERPRETERS 0",
 
         # Unsupported
@@ -235,7 +239,7 @@ expand_template(
 cc_library(
     name = "Config",
     hdrs = [":ConfigHeader"],
-    include_prefix = "lldb/Host",
+    includes = ["include"],
 )
 
 cc_binary(
@@ -720,8 +724,15 @@ cc_library(
 cc_library(
     name = "Register",
     srcs = glob(["source/Register/**/*.cpp"]),
-    hdrs = glob(["source/Register/**/*.h"]),
+    hdrs = glob(
+        ["source/Register/**/*.h"],
+        exclude = ["source/Register/Arch/RegisterInfos_*.h"],
+    ) + ["source/Register/Arch/RegisterInfos_x86_64_with_base_shared.h"],
     includes = ["source"],
+    textual_hdrs = glob(
+        ["source/Register/Arch/RegisterInfos_*.h"],
+        exclude = ["source/Register/Arch/RegisterInfos_x86_64_with_base_shared.h"],
+    ),
     deps = [
         ":Headers",
         ":Target",

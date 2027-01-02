@@ -3,6 +3,8 @@
 
 ---
 name: replaceRegWith_requires_copy
+legalized:       true
+regBankSelected: true
 body: |
   bb.0:
     liveins: $sgpr0, $vgpr0_vgpr1

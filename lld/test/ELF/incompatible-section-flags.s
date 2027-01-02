@@ -5,6 +5,9 @@
 // CHECK:      error: incompatible section flags for .foo
 // CHECK-NEXT: >>> {{.*}}.o:(.foo): 0x3
 // CHECK-NEXT: >>> output section .foo: 0x403
+// CHECK:      error: incompatible section flags for .foo
+// CHECK-NEXT: >>> {{.*}}.o:(.foo): 0x3
+// CHECK-NEXT: >>> output section .foo: 0x403
 
 // CHECK:      error: incompatible section flags for .bar
 // CHECK-NEXT: >>> {{.*}}.o:(.bar): 0x403
@@ -14,6 +17,9 @@
 .quad 0
 
 .section .foo, "aw", @progbits, unique, 2
+.quad 0
+
+.section .foo, "aw", @progbits, unique, 5
 .quad 0
 
 

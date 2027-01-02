@@ -628,8 +628,12 @@ IdentifierInfo *Preprocessor::ParsePragmaPushOrPopMacro(Token &Tok) {
   MacroTok.setKind(tok::raw_identifier);
   CreateString(StringRef(&StrVal[1], StrVal.size() - 2), MacroTok);
 
-  // Get the IdentifierInfo of MacroToPushTok.
-  return LookUpIdentifierInfo(MacroTok);
+  // Unlike a lexed identifier, the string literal bypasses HandleIdentifier.
+  // Refresh any imported macro definition before pushing or popping it.
+  IdentifierInfo *II = LookUpIdentifierInfo(MacroTok);
+  if (II->isOutOfDate())
+    updateOutOfDateIdentifier(*II);
+  return II;
 }
 
 /// Handle \#pragma push_macro.

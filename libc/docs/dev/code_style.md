@@ -57,7 +57,10 @@ We define two kinds of macros:
      and variables. e.g., `LIBC_UNUSED`
 
    - `src/__support/macros/optimization.h` - Portable macros for performance
-     optimization. e.g., `LIBC_LIKELY`, `LIBC_LOOP_NOUNROLL`
+     optimization and floating-point optimization barriers. e.g.,
+     `LIBC_LIKELY`, `LIBC_LOOP_NOUNROLL`, `LIBC_DO_NOT_OPTIMIZE`,
+     `LIBC_DO_NOT_OPTIMIZE_ROUNDING`, `LIBC_FORCE_EVAL` (see
+     {ref}`fp_optimization_barriers`).
 
 ## Inline functions and variables defined in header files
 

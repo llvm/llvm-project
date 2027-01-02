@@ -260,9 +260,9 @@ static uint64_t resolveSparc64(uint64_t Type, uint64_t Offset, uint64_t S,
 /// of e_machine.
 ///
 /// AMDGPU code objects with an e_machine of EF_AMDGPU_MACH_NONE do not
-/// identify their arch as either r600 or amdgcn, but we can still handle
-/// their relocations. When we identify an ELF object with an UnknownArch,
-/// we use isAMDGPU to check for this case.
+/// identify their arch, but we can still handle their relocations. When we
+/// identify an ELF object with an UnknownArch, we use isAMDGPU to check for
+/// this case.
 static bool isAMDGPU(const ObjectFile &Obj) {
   if (const auto *ELFObj = dyn_cast<ELFObjectFileBase>(&Obj))
     return ELFObj->getEMachine() == ELF::EM_AMDGPU;
@@ -882,8 +882,6 @@ getRelocationResolver(const ObjectFile &Obj) {
       return {supportsSparc32, resolveSparc32};
     case Triple::hexagon:
       return {supportsHexagon, resolveHexagon};
-    case Triple::r600:
-      return {supportsAmdgpu, resolveAmdgpu};
     case Triple::riscv32:
     case Triple::riscv32be:
       return {supportsRISCV, resolveRISCV};

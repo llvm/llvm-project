@@ -30,7 +30,7 @@ TEST(SampleContextTrackerTest, PromotionMovesContextSubtree) {
   SampleProfileMap Profiles;
   Profiles.create(SampleContext(CalleeContext)).addTotalSamples(1);
   Profiles.create(SampleContext(LeafContext)).addTotalSamples(1);
-  SampleContextTracker Tracker(Profiles, nullptr);
+  SampleContextTracker Tracker(Profiles);
 
   ContextTrieNode *CallerNode =
       Tracker.getRootContext().getChildContext(LineLocation(0, 0), Caller);

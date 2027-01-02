@@ -116,8 +116,17 @@ void Command::writeResponseFile(raw_ostream &OS) const {
   }
 
   // In regular response files, we send all arguments to the response file.
-  // Wrapping all arguments in double quotes ensures that both Unix tools and
-  // Windows tools understand the response file.
+  // MSVC-style tools read a backslash as it is, so they get Windows quoting.
+  if (ResponseSupport.WindowsQuoting) {
+    for (const auto *Arg : Arguments) {
+      llvm::sys::printWindowsArg(OS, Arg);
+      OS << ' ';
+    }
+    return;
+  }
+
+  // Other tools get GNU quoting: all arguments in double quotes, with
+  // backslashes and double quotes escaped.
   for (const auto *Arg : Arguments) {
     OS << '"';
 

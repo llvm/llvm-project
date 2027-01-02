@@ -84,6 +84,8 @@ struct FEnv {
   }
 };
 
+namespace internal {
+
 // Enables exceptions in |excepts| and returns the previously set exceptions.
 LIBC_INLINE int enable_except(int excepts) {
   uint32_t new_excepts = FEnv::exception_macro_to_enable_bits(excepts);
@@ -266,6 +268,7 @@ LIBC_INLINE int set_env(const fenv_t *envp) {
   return 0;
 }
 
+} // namespace internal
 } // namespace fputil
 } // namespace LIBC_NAMESPACE_DECL
 

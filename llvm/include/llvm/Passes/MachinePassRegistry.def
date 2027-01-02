@@ -30,6 +30,8 @@ MACHINE_FUNCTION_ANALYSIS("live-reg-matrix", LiveRegMatrixAnalysis())
 MACHINE_FUNCTION_ANALYSIS("live-stacks", LiveStacksAnalysis())
 MACHINE_FUNCTION_ANALYSIS("machine-block-freq", MachineBlockFrequencyAnalysis())
 MACHINE_FUNCTION_ANALYSIS("machine-block-hash", MachineBlockHashInfoAnalysis())
+MACHINE_FUNCTION_ANALYSIS("bb-matching-and-inference",
+                          BasicBlockMatchingAndInferenceAnalysis())
 MACHINE_FUNCTION_ANALYSIS("machine-branch-prob",
                           MachineBranchProbabilityAnalysis())
 MACHINE_FUNCTION_ANALYSIS("machine-cycles", MachineCycleAnalysis())
@@ -61,6 +63,7 @@ MACHINE_FUNCTION_ANALYSIS("virtregmap", VirtRegMapAnalysis())
 #endif
 MACHINE_FUNCTION_PASS("block-placement-stats", MachineBlockPlacementStatsPass())
 MACHINE_FUNCTION_PASS("branch-relaxation", BranchRelaxationPass())
+MACHINE_FUNCTION_PASS("bb-path-cloning", BasicBlockPathCloningPass())
 MACHINE_FUNCTION_PASS("break-false-deps", BreakFalseDepsPass())
 MACHINE_FUNCTION_PASS("cfguard-longjmp", CFGuardLongjmpPass())
 MACHINE_FUNCTION_PASS("cfi-fixup", CFIFixupPass())
@@ -80,6 +83,7 @@ MACHINE_FUNCTION_PASS("fixup-statepoint-caller-saved", FixupStatepointCallerSave
 MACHINE_FUNCTION_PASS("funclet-layout", FuncletLayoutPass())
 MACHINE_FUNCTION_PASS("if-converter", IfConverterPass())
 MACHINE_FUNCTION_PASS("init-undef", InitUndefPass())
+MACHINE_FUNCTION_PASS("insert-code-prefetch", InsertCodePrefetchPass())
 MACHINE_FUNCTION_PASS("implicit-null-checks", ImplicitNullChecksPass())
 MACHINE_FUNCTION_PASS("instruction-select", InstructionSelectPass())
 MACHINE_FUNCTION_PASS("ir-translator", IRTranslatorPass(TM->getOptLevel()))
@@ -181,6 +185,14 @@ MACHINE_FUNCTION_PASS("xray-instrumentation", XRayInstrumentationPass())
 #endif
 
 MACHINE_FUNCTION_PASS_WITH_PARAMS(
+    "bb-sections", "BBSectionsPass",
+    [](bool SplitWithPGO) { return BBSectionsPass(SplitWithPGO); },
+    [](StringRef Params) {
+      return parseSinglePassOption(Params, "split-with-pgo", "BBSectionsPass");
+    },
+    "split-with-pgo")
+
+MACHINE_FUNCTION_PASS_WITH_PARAMS(
     "block-placement", "MachineBlockPlacementPass",
     [](bool AllowTailMerge) {
       // Default is true.
@@ -237,16 +249,9 @@ MACHINE_FUNCTION_PASS_WITH_PARAMS(
 #endif
 #undef DUMMY_FUNCTION_PASS
 
-#ifndef DUMMY_MACHINE_MODULE_PASS
-#define DUMMY_MACHINE_MODULE_PASS(NAME, PASS_NAME)
-#endif
-DUMMY_MACHINE_MODULE_PASS("machine-outliner", MachineOutlinerPass)
-#undef DUMMY_MACHINE_MODULE_PASS
-
 #ifndef DUMMY_MACHINE_FUNCTION_PASS
 #define DUMMY_MACHINE_FUNCTION_PASS(NAME, PASS_NAME)
 #endif
-DUMMY_MACHINE_FUNCTION_PASS("bbsections-prepare", BasicBlockSectionsPass)
 DUMMY_MACHINE_FUNCTION_PASS("fs-profile-loader", MIRProfileLoaderNewPass)
 DUMMY_MACHINE_FUNCTION_PASS("ra-basic", RABasicPass)
 DUMMY_MACHINE_FUNCTION_PASS("ra-pbqp", RAPBQPPass)

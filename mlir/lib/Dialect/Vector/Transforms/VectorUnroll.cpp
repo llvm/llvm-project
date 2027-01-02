@@ -455,9 +455,11 @@ struct UnrollContractionPattern
     // TODO: This is shared between all Unroll patterns - merge.
     auto iface = dyn_cast<VectorUnrollOpInterface>(contractOp.getOperation());
     auto targetShape = getTargetShape(options, iface);
+    Type origResType = contractOp.getResultType();
+    bool scalarResult = !isa<VectorType>(origResType);
     if (!targetShape)
       return failure();
-    auto dstVecType = cast<VectorType>(contractOp.getResultType());
+    auto dstVecType = dyn_cast<VectorType>(origResType);
     SmallVector<int64_t> originalSize = *contractOp.getIterationShapeToUnroll();
 
     Location loc = contractOp.getLoc();
@@ -509,6 +511,11 @@ struct UnrollContractionPattern
       loopOrder = options.unrollOrderForContractOp;
     }
 
+    // The operands of a contraction can have different ranks, e.g. for matvec.
+    SmallVector<int64_t> lhsStrides(lhsNewShape.size(), 1);
+    SmallVector<int64_t> rhsStrides(rhsNewShape.size(), 1);
+    SmallVector<int64_t> accStrides(accNewShape.size(), 1);
+
     // 4. Unroll
     for (SmallVector<int64_t> offsets :
          StaticTileOffsetRange(originalSize, *targetShape, loopOrder)) {
@@ -518,41 +525,40 @@ struct UnrollContractionPattern
       // LHS
       SmallVector<int64_t> lhsOffets =
           applyPermutationMap(lhsPermutationMap, ArrayRef<int64_t>(offsets));
-      SmallVector<int64_t> strides(lhsOffets.size(), 1);
-
       slicesOperands[0] = rewriter.createOrFold<vector::ExtractStridedSliceOp>(
-          loc, lhs, lhsOffets, lhsNewShape, strides);
+          loc, lhs, lhsOffets, lhsNewShape, lhsStrides);
 
       // RHS
       SmallVector<int64_t> rhsOffets =
           applyPermutationMap(rhsPermutationMap, ArrayRef<int64_t>(offsets));
-
-      // Since all strides are 1 and (rank LHS)  == (rank RHS), `strides` ca be
-      // re-used.
       slicesOperands[1] = rewriter.createOrFold<vector::ExtractStridedSliceOp>(
-          loc, rhs, rhsOffets, rhsNewShape, strides);
+          loc, rhs, rhsOffets, rhsNewShape, rhsStrides);
 
       // ACC
       SmallVector<int64_t> accOffets =
           applyPermutationMap(accPermutationMap, ArrayRef<int64_t>(offsets));
-      strides = SmallVector<int64_t>(accOffets.size(), 1);
       auto *accIt = accCache.find(accOffets);
       // If a version of the accumulator has already been computed, use it
       // otherwise extract the first version from the original operand.
-      slicesOperands[2] =
-          accIt != accCache.end()
-              ? accIt->second
-              : rewriter.createOrFold<vector::ExtractStridedSliceOp>(
-                    loc, acc, accOffets, accNewShape, strides);
+      if (accIt != accCache.end())
+        slicesOperands[2] = accIt->second;
+      else if (scalarResult)
+        slicesOperands[2] = contractOp.getAcc();
+      else
+        slicesOperands[2] =
+            rewriter.createOrFold<vector::ExtractStridedSliceOp>(
+                loc, acc, accOffets, accNewShape, accStrides);
 
-      // 4.2. Createa new contraction Op
-      SmallVector<int64_t> dstShape = applyPermutationMap(
-          accPermutationMap, ArrayRef<int64_t>(*targetShape));
-      auto targetType = VectorType::get(dstShape, dstVecType.getElementType(),
-                                        dstVecType.getScalableDims());
+      // 4.2. Create a new contraction op.
+      Type targetType = origResType;
+      if (!scalarResult) {
+        SmallVector<int64_t> dstShape = applyPermutationMap(
+            accPermutationMap, ArrayRef<int64_t>(*targetShape));
+        targetType = VectorType::get(dstShape, dstVecType.getElementType(),
+                                     dstVecType.getScalableDims());
+      }
       Operation *newOp = cloneOpWithOperandsAndTypes(
           rewriter, loc, contractOp, slicesOperands, targetType);
-
       SmallVector<int64_t> dstOffets =
           applyPermutationMap(accPermutationMap, ArrayRef<int64_t>(offsets));
       // Save the accumulated value untill all the loops are unrolled since
@@ -561,6 +567,13 @@ struct UnrollContractionPattern
     }
 
     // 5. Assemble back the accumulator into a single vector.
+    if (scalarResult) {
+      // With a scalar result, the last tile's value replaces the op
+      // and we return since there is nothing to reassemble.
+      rewriter.replaceOp(contractOp, accCache.begin()->second);
+      return success();
+    }
+
     Value result = arith::ConstantOp::create(rewriter, loc, dstVecType,
                                              rewriter.getZeroAttr(dstVecType));
     for (const auto &it : accCache) {
@@ -969,6 +982,15 @@ struct UnrollLoadPattern : public OpRewritePattern<vector::LoadOp> {
     auto targetShape = getTargetShape(options, iface);
     if (!targetShape)
       return failure();
+    // A target shape with fewer dimensions than the vector applies to the
+    // vector's trailing dimensions. The scalable-dim check needs the full rank,
+    // so add leading unit dimensions.
+    SmallVector<int64_t> adjustedTargetShape(
+        vecType.getRank() - targetShape->size(), 1);
+    llvm::append_range(adjustedTargetShape, *targetShape);
+    if (failed(checkSupportedScalableUnrolling(loadOp, vecType,
+                                               adjustedTargetShape, rewriter)))
+      return failure();
 
     Location loc = loadOp.getLoc();
     ArrayRef<int64_t> originalShape = vecType.getShape();
@@ -980,8 +1002,11 @@ struct UnrollLoadPattern : public OpRewritePattern<vector::LoadOp> {
     SmallVector<int64_t> loopOrder =
         loadOp.getUnrollOrder(options.reverseDefaultTraversalOrder);
 
-    auto targetVecType =
-        VectorType::get(*targetShape, vecType.getElementType());
+    // If the vector has a scalable dim, it must be trailing and kept whole,
+    // so the tiles keep it scalable.
+    auto targetVecType = VectorType::get(
+        *targetShape, vecType.getElementType(),
+        vecType.getScalableDims().take_back(targetShape->size()));
 
     for (SmallVector<int64_t> offsets :
          StaticTileOffsetRange(originalShape, *targetShape, loopOrder)) {

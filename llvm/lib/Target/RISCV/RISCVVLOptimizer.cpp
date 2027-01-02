@@ -30,6 +30,7 @@
 #include "RISCVSubtarget.h"
 #include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/SetVector.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/RegisterClassInfo.h"
@@ -120,6 +121,10 @@ public:
     AU.addRequired<MachineDominatorTreeWrapperPass>();
     AU.addPreserved<MachineRegisterClassInfoWrapperPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
   }
 
   StringRef getPassName() const override { return PASS_NAME; }
@@ -1464,6 +1469,7 @@ bool RISCVVLOptimizerLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 RISCVVLOptimizerPass::run(MachineFunction &MF,
                           MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   auto GetMDT = [&]() -> const MachineDominatorTree & {
     return MFAM.getResult<MachineDominatorTreeAnalysis>(MF);
   };

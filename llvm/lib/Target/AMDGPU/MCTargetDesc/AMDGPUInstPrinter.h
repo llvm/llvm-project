@@ -63,7 +63,8 @@ private:
                               const MCSubtargetInfo &STI, raw_ostream &O);
   void printCPol(const MCInst *MI, unsigned OpNo,
                  const MCSubtargetInfo &STI, raw_ostream &O);
-  void printTH(const MCInst *MI, int64_t TH, int64_t Scope, raw_ostream &O);
+  void printTH(const MCInst *MI, int64_t TH, int64_t Scope,
+               const MCSubtargetInfo &STI, raw_ostream &O);
   void printScope(int64_t Scope, raw_ostream &O);
   void printCFS(int64_t CFS, raw_ostream &O);
   void printDim(const MCInst *MI, unsigned OpNo, const MCSubtargetInfo &STI,
@@ -170,8 +171,6 @@ private:
 
   void printGPRIdxMode(const MCInst *MI, unsigned OpNo,
                        const MCSubtargetInfo &STI, raw_ostream &O);
-  void printMemOperand(const MCInst *MI, unsigned OpNo,
-                       const MCSubtargetInfo &STI, raw_ostream &O);
   void printBLGP(const MCInst *MI, unsigned OpNo, const MCSubtargetInfo &STI,
                  raw_ostream &O);
   bool needsImpliedVcc(const MCInstrDesc &Desc, unsigned OpNo) const;
@@ -188,12 +187,6 @@ private:
 
   void printBitOp3(const MCInst *MI, unsigned OpNo, const MCSubtargetInfo &STI,
                    raw_ostream &O);
-
-public:
-  static void printIfSet(const MCInst *MI, unsigned OpNo, raw_ostream &O,
-                         StringRef Asm, StringRef Default = "");
-  static void printIfSet(const MCInst *MI, unsigned OpNo, raw_ostream &O,
-                         char Asm);
 
 protected:
   void printOModSI(const MCInst *MI, unsigned OpNo, const MCSubtargetInfo &STI,

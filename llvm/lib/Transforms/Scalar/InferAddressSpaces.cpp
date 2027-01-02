@@ -354,7 +354,7 @@ static bool isNoopPtrIntCastPair(const Operator *I2P, const DataLayout &DL,
 // Returns true if V is an address expression.
 // TODO: Currently, we only consider:
 //   - arguments
-//   - phi, bitcast, addrspacecast, and getelementptr operators
+//   - phi, bitcast, addrspacecast, inttoptr, and getelementptr operators
 bool InferAddressSpacesImpl::isAddressExpression(
     const Value &V, const DataLayout &DL,
     const TargetTransformInfo *TTI) const {
@@ -386,8 +386,11 @@ bool InferAddressSpacesImpl::isAddressExpression(
     return II && II->getIntrinsicID() == Intrinsic::ptrmask;
   }
   case Instruction::IntToPtr:
+    // Reason about integers converted to pointers if they round-trip from a
+    // pointer, or if the target assumes an address space for the result.
     return isNoopPtrIntCastPair(Op, DL, TTI) ||
-           isSafeToCastIntToPtrAddrSpace(Op);
+           isSafeToCastIntToPtrAddrSpace(Op) ||
+           TTI->getAssumedAddrSpace(&V) != UninitializedAddressSpace;
   default:
     // That value is an address expression if it has an assumed address space.
     return TTI->getAssumedAddrSpace(&V) != UninitializedAddressSpace;

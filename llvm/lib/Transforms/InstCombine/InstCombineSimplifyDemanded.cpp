@@ -1373,15 +1373,14 @@ Value *InstCombinerImpl::SimplifyMultipleUseDemandedBits(
     // amount, this is probably a zero/sign extension, which may be unnecessary,
     // if we do not demand any of the new sign bits. So, return the original
     // operand instead.
-    const APInt *ShiftRC;
-    const APInt *ShiftLC;
+    uint64_t ShiftRC, ShiftLC;
     Value *X;
     unsigned BitWidth = DemandedMask.getBitWidth();
-    if (match(I,
-              m_AShr(m_Shl(m_Value(X), m_APInt(ShiftLC)), m_APInt(ShiftRC))) &&
-        ShiftLC == ShiftRC && ShiftLC->ult(BitWidth) &&
-        DemandedMask.isSubsetOf(APInt::getLowBitsSet(
-            BitWidth, BitWidth - ShiftRC->getZExtValue()))) {
+    if (match(I, m_AShr(m_Shl(m_Value(X), m_ShiftAmt(ShiftLC)),
+                        m_ShiftAmt(ShiftRC))) &&
+        ShiftLC == ShiftRC &&
+        DemandedMask.isSubsetOf(
+            APInt::getLowBitsSet(BitWidth, BitWidth - ShiftRC))) {
       return X;
     }
 
@@ -1628,10 +1627,11 @@ Value *InstCombinerImpl::SimplifyDemandedVectorElts(Value *V,
 
   bool MadeChange = false;
   auto simplifyAndSetOp = [&](Instruction *Inst, unsigned OpNum, APInt Demanded,
-                              APInt &Undef) {
+                              APInt &Undef, bool AllowMultipleUsers = false) {
     auto *II = dyn_cast<IntrinsicInst>(Inst);
     Value *Op = II ? II->getArgOperand(OpNum) : Inst->getOperand(OpNum);
-    if (Value *V = SimplifyDemandedVectorElts(Op, Demanded, Undef, Depth + 1)) {
+    if (Value *V = SimplifyDemandedVectorElts(Op, Demanded, Undef, Depth + 1,
+                                              AllowMultipleUsers)) {
       replaceOperand(*Inst, OpNum, V);
       MadeChange = true;
     }

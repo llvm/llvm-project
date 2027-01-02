@@ -380,8 +380,7 @@ static ReadySuspendResumeResult buildCoawaitCalls(Sema &S, VarDecl *CoroPromise,
     return Result.get();
   };
 
-  CallExpr *AwaitReady =
-      cast_or_null<CallExpr>(BuildSubExpr(ACT::ACT_Ready, "await_ready", {}));
+  Expr *AwaitReady = BuildSubExpr(ACT::ACT_Ready, "await_ready", {});
   if (!AwaitReady)
     return Calls;
   if (!AwaitReady->getType()->isDependentType()) {
@@ -390,10 +389,11 @@ static ReadySuspendResumeResult buildCoawaitCalls(Sema &S, VarDecl *CoroPromise,
     // to bool.
     ExprResult Conv = S.PerformContextuallyConvertToBool(AwaitReady);
     if (Conv.isInvalid()) {
-      S.Diag(AwaitReady->getDirectCallee()->getBeginLoc(),
+      auto *AwaitReadyCall = cast<CallExpr>(AwaitReady->IgnoreImplicit());
+      S.Diag(AwaitReadyCall->getDirectCallee()->getBeginLoc(),
              diag::note_await_ready_no_bool_conversion);
       S.Diag(Loc, diag::note_coroutine_promise_call_implicitly_required)
-          << AwaitReady->getDirectCallee() << E->getSourceRange();
+          << AwaitReadyCall->getDirectCallee() << E->getSourceRange();
       Calls.IsInvalid = true;
     } else
       Calls.Results[ACT::ACT_Ready] = S.MaybeCreateExprWithCleanups(Conv.get());
@@ -1873,8 +1873,11 @@ static void noteMemberDeclaredHere(Sema &S, Expr *E, FunctionScopeInfo &Fn) {
     S.Diag(MethodDecl->getLocation(), diag::note_member_declared_here)
         << MethodDecl;
   }
-  S.Diag(Fn.FirstCoroutineStmtLoc, diag::note_declared_coroutine_here)
-      << Fn.getFirstCoroutineStmtKeyword();
+
+  if (Fn.FirstCoroutineStmtLoc.isValid()) {
+    S.Diag(Fn.FirstCoroutineStmtLoc, diag::note_declared_coroutine_here)
+        << Fn.getFirstCoroutineStmtKeyword();
+  }
 }
 
 bool CoroutineStmtBuilder::makeGroDeclAndReturnStmt() {

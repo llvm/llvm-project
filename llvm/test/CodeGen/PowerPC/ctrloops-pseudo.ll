@@ -363,6 +363,11 @@ define i32 @test4(i32 %inp) {
   ; AIX64-NEXT: {{  $}}
   ; AIX64-NEXT:   [[COPY:%[0-9]+]]:g8rc = COPY $x3
   ; AIX64-NEXT:   [[COPY1:%[0-9]+]]:gprc_and_gprc_nor0 = COPY [[COPY]].sub_32
+  ; AIX64-NEXT:   [[EXTSW:%[0-9]+]]:g8rc = EXTSW [[COPY]]
+  ; AIX64-NEXT:   [[RLDICR:%[0-9]+]]:g8rc = RLDICR [[EXTSW]], 2, 61
+  ; AIX64-NEXT:   [[LDtoc:%[0-9]+]]:g8rc = LDtoc @a, $x2 :: (load (s64) from got)
+  ; AIX64-NEXT:   [[ADD8_:%[0-9]+]]:g8rc_and_g8rc_nox0 = ADD8 [[RLDICR]], [[LDtoc]]
+  ; AIX64-NEXT:   [[ADDI8_:%[0-9]+]]:g8rc = ADDI8 [[ADD8_]], 4
   ; AIX64-NEXT:   [[CMPWI:%[0-9]+]]:crrc = CMPWI [[COPY1]], 1
   ; AIX64-NEXT:   [[LI:%[0-9]+]]:gprc_and_gprc_nor0 = LI 1
   ; AIX64-NEXT:   BCC 12, [[CMPWI]], %bb.4
@@ -378,22 +383,27 @@ define i32 @test4(i32 %inp) {
   ; AIX64-NEXT:   [[DEF:%[0-9]+]]:g8rc = IMPLICIT_DEF
   ; AIX64-NEXT:   [[INSERT_SUBREG:%[0-9]+]]:g8rc = INSERT_SUBREG [[DEF]], [[SUBF]], %subreg.sub_32
   ; AIX64-NEXT:   [[RLDICL:%[0-9]+]]:g8rc_and_g8rc_nox0 = RLDICL [[INSERT_SUBREG]], 0, 32
-  ; AIX64-NEXT:   [[ADDI8_:%[0-9]+]]:g8rc = nuw nsw ADDI8 [[RLDICL]], 1
-  ; AIX64-NEXT:   MTCTR8loop [[ADDI8_]], implicit-def dead $ctr8
+  ; AIX64-NEXT:   [[ADDI8_1:%[0-9]+]]:g8rc = nuw nsw ADDI8 [[RLDICL]], 1
+  ; AIX64-NEXT:   MTCTR8loop [[ADDI8_1]], implicit-def dead $ctr8
   ; AIX64-NEXT: {{  $}}
   ; AIX64-NEXT: bb.1.for.body:
   ; AIX64-NEXT:   successors: %bb.1(0x7c000000), %bb.2(0x04000000)
   ; AIX64-NEXT: {{  $}}
+  ; AIX64-NEXT:   [[PHI1:%[0-9]+]]:gprc_and_gprc_nor0 = PHI [[COPY1]], %bb.4, %4, %bb.1
+  ; AIX64-NEXT:   [[PHI2:%[0-9]+]]:g8rc_and_g8rc_nox0 = PHI [[ADDI8_]], %bb.4, %3, %bb.1
+  ; AIX64-NEXT:   [[STWU:%[0-9]+]]:g8rc_and_g8rc_nox0 = STWU [[PHI1]], -4, [[PHI2]] :: (store (s32) into %ir.7)
+  ; AIX64-NEXT:   [[COPY2:%[0-9]+]]:g8rc = COPY [[STWU]]
+  ; AIX64-NEXT:   [[ADDI:%[0-9]+]]:gprc = ADDI [[PHI1]], -1
   ; AIX64-NEXT:   [[DecreaseCTR8loop:%[0-9]+]]:crbitrc = DecreaseCTR8loop 1, implicit-def dead $ctr8, implicit $ctr8
   ; AIX64-NEXT:   BC [[DecreaseCTR8loop]], %bb.1
   ; AIX64-NEXT:   B %bb.2
   ; AIX64-NEXT: {{  $}}
   ; AIX64-NEXT: bb.2.return:
-  ; AIX64-NEXT:   [[LDtoc:%[0-9]+]]:g8rc = LDtoc target-flags(ppc-tlsgdm) @tls_var, $x2 :: (load (s64) from got)
-  ; AIX64-NEXT:   [[LDtoc1:%[0-9]+]]:g8rc = LDtoc target-flags(ppc-tlsgd) @tls_var, $x2 :: (load (s64) from got)
-  ; AIX64-NEXT:   [[TLSGDAIX8_:%[0-9]+]]:g8rc = TLSGDAIX8 [[LDtoc1]], [[LDtoc]]
-  ; AIX64-NEXT:   [[COPY2:%[0-9]+]]:gprc = COPY [[TLSGDAIX8_]].sub_32
-  ; AIX64-NEXT:   [[ADD4_:%[0-9]+]]:gprc = ADD4 [[COPY2]], [[PHI]]
+  ; AIX64-NEXT:   [[LDtoc1:%[0-9]+]]:g8rc = LDtoc target-flags(ppc-tlsgdm) @tls_var, $x2 :: (load (s64) from got)
+  ; AIX64-NEXT:   [[LDtoc2:%[0-9]+]]:g8rc = LDtoc target-flags(ppc-tlsgd) @tls_var, $x2 :: (load (s64) from got)
+  ; AIX64-NEXT:   [[TLSGDAIX8_:%[0-9]+]]:g8rc = TLSGDAIX8 [[LDtoc2]], [[LDtoc1]]
+  ; AIX64-NEXT:   [[COPY3:%[0-9]+]]:gprc = COPY [[TLSGDAIX8_]].sub_32
+  ; AIX64-NEXT:   [[ADD4_:%[0-9]+]]:gprc = ADD4 [[COPY3]], [[PHI1]]
   ; AIX64-NEXT:   [[DEF1:%[0-9]+]]:g8rc = IMPLICIT_DEF
   ; AIX64-NEXT:   [[INSERT_SUBREG1:%[0-9]+]]:g8rc = INSERT_SUBREG [[DEF1]], [[ADD4_]], %subreg.sub_32
   ; AIX64-NEXT:   $x3 = COPY [[INSERT_SUBREG1]]
@@ -405,6 +415,10 @@ define i32 @test4(i32 %inp) {
   ; AIX32-NEXT:   liveins: $r3
   ; AIX32-NEXT: {{  $}}
   ; AIX32-NEXT:   [[COPY:%[0-9]+]]:gprc_and_gprc_nor0 = COPY $r3
+  ; AIX32-NEXT:   [[RLWINM:%[0-9]+]]:gprc = RLWINM [[COPY]], 2, 0, 29
+  ; AIX32-NEXT:   [[LWZtoc:%[0-9]+]]:gprc = LWZtoc @a, $r2 :: (load (s32) from got)
+  ; AIX32-NEXT:   [[ADD4_:%[0-9]+]]:gprc_and_gprc_nor0 = ADD4 [[RLWINM]], [[LWZtoc]]
+  ; AIX32-NEXT:   [[ADDI:%[0-9]+]]:gprc = ADDI [[ADD4_]], 4
   ; AIX32-NEXT:   [[CMPWI:%[0-9]+]]:crrc = CMPWI [[COPY]], 1
   ; AIX32-NEXT:   [[LI:%[0-9]+]]:gprc_and_gprc_nor0 = LI 1
   ; AIX32-NEXT:   BCC 12, [[CMPWI]], %bb.4
@@ -417,22 +431,27 @@ define i32 @test4(i32 %inp) {
   ; AIX32-NEXT: {{  $}}
   ; AIX32-NEXT:   [[PHI:%[0-9]+]]:gprc = PHI [[LI]], %bb.3, [[COPY]], %bb.0
   ; AIX32-NEXT:   [[SUBF:%[0-9]+]]:gprc_and_gprc_nor0 = SUBF [[PHI]], [[COPY]]
-  ; AIX32-NEXT:   [[ADDI:%[0-9]+]]:gprc = ADDI [[SUBF]], 1
-  ; AIX32-NEXT:   MTCTRloop [[ADDI]], implicit-def dead $ctr
+  ; AIX32-NEXT:   [[ADDI1:%[0-9]+]]:gprc = ADDI [[SUBF]], 1
+  ; AIX32-NEXT:   MTCTRloop [[ADDI1]], implicit-def dead $ctr
   ; AIX32-NEXT: {{  $}}
   ; AIX32-NEXT: bb.1.for.body:
   ; AIX32-NEXT:   successors: %bb.1(0x7c000000), %bb.2(0x04000000)
   ; AIX32-NEXT: {{  $}}
+  ; AIX32-NEXT:   [[PHI1:%[0-9]+]]:gprc_and_gprc_nor0 = PHI [[COPY]], %bb.4, %4, %bb.1
+  ; AIX32-NEXT:   [[PHI2:%[0-9]+]]:gprc_and_gprc_nor0 = PHI [[ADDI]], %bb.4, %3, %bb.1
+  ; AIX32-NEXT:   [[STWU:%[0-9]+]]:gprc_and_gprc_nor0 = STWU [[PHI1]], -4, [[PHI2]] :: (store (s32) into %ir.5)
+  ; AIX32-NEXT:   [[COPY1:%[0-9]+]]:gprc = COPY [[STWU]]
+  ; AIX32-NEXT:   [[ADDI2:%[0-9]+]]:gprc = ADDI [[PHI1]], -1
   ; AIX32-NEXT:   [[DecreaseCTRloop:%[0-9]+]]:crbitrc = DecreaseCTRloop 1, implicit-def dead $ctr, implicit $ctr
   ; AIX32-NEXT:   BC [[DecreaseCTRloop]], %bb.1
   ; AIX32-NEXT:   B %bb.2
   ; AIX32-NEXT: {{  $}}
   ; AIX32-NEXT: bb.2.return:
-  ; AIX32-NEXT:   [[LWZtoc:%[0-9]+]]:gprc = LWZtoc target-flags(ppc-tlsgdm) @tls_var, $r2 :: (load (s32) from got)
-  ; AIX32-NEXT:   [[LWZtoc1:%[0-9]+]]:gprc = LWZtoc target-flags(ppc-tlsgd) @tls_var, $r2 :: (load (s32) from got)
-  ; AIX32-NEXT:   [[TLSGDAIX:%[0-9]+]]:gprc = TLSGDAIX [[LWZtoc1]], [[LWZtoc]]
-  ; AIX32-NEXT:   [[ADD4_:%[0-9]+]]:gprc = ADD4 [[TLSGDAIX]], [[PHI]]
-  ; AIX32-NEXT:   $r3 = COPY [[ADD4_]]
+  ; AIX32-NEXT:   [[LWZtoc1:%[0-9]+]]:gprc = LWZtoc target-flags(ppc-tlsgdm) @tls_var, $r2 :: (load (s32) from got)
+  ; AIX32-NEXT:   [[LWZtoc2:%[0-9]+]]:gprc = LWZtoc target-flags(ppc-tlsgd) @tls_var, $r2 :: (load (s32) from got)
+  ; AIX32-NEXT:   [[TLSGDAIX:%[0-9]+]]:gprc = TLSGDAIX [[LWZtoc2]], [[LWZtoc1]]
+  ; AIX32-NEXT:   [[ADD4_1:%[0-9]+]]:gprc = ADD4 [[TLSGDAIX]], [[PHI1]]
+  ; AIX32-NEXT:   $r3 = COPY [[ADD4_1]]
   ; AIX32-NEXT:   BLR implicit $lr, implicit $rm, implicit $r3
   ;
   ; LE64-LABEL: name: test4
@@ -442,6 +461,12 @@ define i32 @test4(i32 %inp) {
   ; LE64-NEXT: {{  $}}
   ; LE64-NEXT:   [[COPY:%[0-9]+]]:g8rc = COPY $x3
   ; LE64-NEXT:   [[COPY1:%[0-9]+]]:gprc_and_gprc_nor0 = COPY [[COPY]].sub_32
+  ; LE64-NEXT:   [[EXTSW:%[0-9]+]]:g8rc = EXTSW [[COPY]]
+  ; LE64-NEXT:   [[RLDICR:%[0-9]+]]:g8rc = RLDICR [[EXTSW]], 2, 61
+  ; LE64-NEXT:   [[ADDIStocHA8_:%[0-9]+]]:g8rc_and_g8rc_nox0 = ADDIStocHA8 $x2, @a
+  ; LE64-NEXT:   [[LDtocL:%[0-9]+]]:g8rc = LDtocL @a, [[ADDIStocHA8_]] :: (load (s64) from got)
+  ; LE64-NEXT:   [[ADD8_:%[0-9]+]]:g8rc_and_g8rc_nox0 = ADD8 [[RLDICR]], [[LDtocL]]
+  ; LE64-NEXT:   [[ADDI8_:%[0-9]+]]:g8rc = ADDI8 [[ADD8_]], 4
   ; LE64-NEXT:   [[CMPWI:%[0-9]+]]:crrc = CMPWI [[COPY1]], 1
   ; LE64-NEXT:   [[LI:%[0-9]+]]:gprc_and_gprc_nor0 = LI 1
   ; LE64-NEXT:   [[ISEL:%[0-9]+]]:gprc = ISEL [[COPY1]], [[LI]], [[CMPWI]].sub_lt
@@ -449,12 +474,17 @@ define i32 @test4(i32 %inp) {
   ; LE64-NEXT:   [[DEF:%[0-9]+]]:g8rc = IMPLICIT_DEF
   ; LE64-NEXT:   [[INSERT_SUBREG:%[0-9]+]]:g8rc = INSERT_SUBREG [[DEF]], [[SUBF]], %subreg.sub_32
   ; LE64-NEXT:   [[RLDICL:%[0-9]+]]:g8rc_and_g8rc_nox0 = RLDICL [[INSERT_SUBREG]], 0, 32
-  ; LE64-NEXT:   [[ADDI8_:%[0-9]+]]:g8rc = nuw nsw ADDI8 [[RLDICL]], 1
-  ; LE64-NEXT:   MTCTR8loop [[ADDI8_]], implicit-def dead $ctr8
+  ; LE64-NEXT:   [[ADDI8_1:%[0-9]+]]:g8rc = nuw nsw ADDI8 [[RLDICL]], 1
+  ; LE64-NEXT:   MTCTR8loop [[ADDI8_1]], implicit-def dead $ctr8
   ; LE64-NEXT: {{  $}}
   ; LE64-NEXT: bb.1.for.body:
   ; LE64-NEXT:   successors: %bb.1(0x7c000000), %bb.2(0x04000000)
   ; LE64-NEXT: {{  $}}
+  ; LE64-NEXT:   [[PHI:%[0-9]+]]:gprc_and_gprc_nor0 = PHI [[COPY1]], %bb.0, %4, %bb.1
+  ; LE64-NEXT:   [[PHI1:%[0-9]+]]:g8rc_and_g8rc_nox0 = PHI [[ADDI8_]], %bb.0, %3, %bb.1
+  ; LE64-NEXT:   [[STWU:%[0-9]+]]:g8rc_and_g8rc_nox0 = STWU [[PHI]], -4, [[PHI1]] :: (store (s32) into %ir.7)
+  ; LE64-NEXT:   [[COPY2:%[0-9]+]]:g8rc = COPY [[STWU]]
+  ; LE64-NEXT:   [[ADDI:%[0-9]+]]:gprc = ADDI [[PHI]], -1
   ; LE64-NEXT:   [[DecreaseCTR8loop:%[0-9]+]]:crbitrc = DecreaseCTR8loop 1, implicit-def dead $ctr8, implicit $ctr8
   ; LE64-NEXT:   BC [[DecreaseCTR8loop]], %bb.1
   ; LE64-NEXT:   B %bb.2
@@ -463,8 +493,8 @@ define i32 @test4(i32 %inp) {
   ; LE64-NEXT:   [[ADDISgotTprelHA:%[0-9]+]]:g8rc_and_g8rc_nox0 = ADDISgotTprelHA $x2, @tls_var
   ; LE64-NEXT:   [[LDgotTprelL:%[0-9]+]]:g8rc_and_g8rc_nox0 = LDgotTprelL @tls_var, [[ADDISgotTprelHA]]
   ; LE64-NEXT:   [[ADD8TLS:%[0-9]+]]:g8rc = ADD8TLS [[LDgotTprelL]], target-flags(ppc-tls) @tls_var
-  ; LE64-NEXT:   [[COPY2:%[0-9]+]]:gprc = COPY [[ADD8TLS]].sub_32
-  ; LE64-NEXT:   [[ADD4_:%[0-9]+]]:gprc = ADD4 [[COPY2]], [[ISEL]]
+  ; LE64-NEXT:   [[COPY3:%[0-9]+]]:gprc = COPY [[ADD8TLS]].sub_32
+  ; LE64-NEXT:   [[ADD4_:%[0-9]+]]:gprc = ADD4 [[COPY3]], [[PHI]]
   ; LE64-NEXT:   [[DEF1:%[0-9]+]]:g8rc = IMPLICIT_DEF
   ; LE64-NEXT:   [[INSERT_SUBREG1:%[0-9]+]]:g8rc = INSERT_SUBREG [[DEF1]], [[ADD4_]], %subreg.sub_32
   ; LE64-NEXT:   $x3 = COPY [[INSERT_SUBREG1]]
@@ -476,6 +506,8 @@ for.body:                                         ; preds = %for.body, %entry
   %phi = phi i32 [ %dec, %for.body ], [ %inp, %entry ]
   %load = ptrtoint ptr @tls_var to i32
   %val = add i32 %load, %phi
+  %gep = getelementptr i32, ptr @a, i32 %phi
+  store i32 %phi, ptr %gep, align 4
   %dec = add i32 %phi, -1
   %cmp = icmp sgt i32 %phi, 1
   br i1 %cmp, label %for.body, label %return

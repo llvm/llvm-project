@@ -357,6 +357,9 @@ Sema::getCurrentMangleNumberContext(const DeclContext *DC) {
   //   types in different translation units to "correspond":
   switch (Kind) {
   case Normal: {
+    Decl *D = isa_and_present<CXXExpansionStmtDecl>(ManglingContextDecl)
+                  ? ManglingContextDecl
+                  : nullptr;
     //  -- the bodies of inline or templated functions
     //  -- the bodies of externally visible functions in a module purview
     //     (note: this is not yet part of the Itanium ABI, see the linked Github
@@ -366,10 +369,10 @@ Sema::getCurrentMangleNumberContext(const DeclContext *DC) {
         IsInFunctionThatRequiresMangling(CurContext)) {
       while (auto *CD = dyn_cast<CapturedDecl>(DC))
         DC = CD->getParent();
-      return std::make_tuple(&Context.getManglingNumberContext(DC), nullptr);
+      return std::make_tuple(&Context.getManglingNumberContext(DC), D);
     }
 
-    return std::make_tuple(nullptr, nullptr);
+    return std::make_tuple(nullptr, D);
   }
 
   case Concept:

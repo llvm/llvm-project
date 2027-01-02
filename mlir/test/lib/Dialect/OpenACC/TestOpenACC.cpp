@@ -17,12 +17,14 @@ namespace test {
 void registerTestPointerLikeTypeInterfacePass();
 void registerTestRecipePopulatePass();
 void registerTestOpenACCSupportPass();
+void registerTestACCAllocationEscapeAnalysisPass();
 
 // Unified registration function for all OpenACC tests
 void registerTestOpenACC() {
   registerTestPointerLikeTypeInterfacePass();
   registerTestRecipePopulatePass();
   registerTestOpenACCSupportPass();
+  registerTestACCAllocationEscapeAnalysisPass();
 }
 
 } // namespace test

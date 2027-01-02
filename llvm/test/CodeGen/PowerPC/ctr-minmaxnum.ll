@@ -20,7 +20,8 @@ entry:
 loop_body:
   %invar_address.dim.0.01 = phi i64 [ 0, %entry ], [ %1, %loop_body ]
   %0 = call float @llvm.minnum.f32(float %f, float 1.0)
-  store float %0, ptr %fp, align 4
+  %ptr = getelementptr float, ptr %fp, i64 %invar_address.dim.0.01
+  store float %0, ptr %ptr, align 4
   %1 = add i64 %invar_address.dim.0.01, 1
   %2 = icmp eq i64 %1, 2
   br i1 %2, label %loop_exit, label %loop_body
@@ -43,7 +44,8 @@ entry:
 loop_body:
   %invar_address.dim.0.01 = phi i64 [ 0, %entry ], [ %1, %loop_body ]
   %0 = call <4 x float> @llvm.minnum.v4f32(<4 x float> %f, <4 x float> <float 1.0, float 1.0, float 1.0, float 1.0>)
-  store <4 x float> %0, ptr %fp, align 16
+  %ptr = getelementptr <4 x float>, ptr %fp, i64 %invar_address.dim.0.01
+  store <4 x float> %0, ptr %ptr, align 16
   %1 = add i64 %invar_address.dim.0.01, 1
   %2 = icmp eq i64 %1, 4
   br i1 %2, label %loop_exit, label %loop_body
@@ -53,9 +55,9 @@ loop_exit:
 }
 
 ; CHECK-LABEL: test1v:
-; CHECK: xvminsp
 ; CHECK-NOT: xsmindp
 ; CHECK: mtctr
+; CHECK: xvminsp
 ; CHECK-NOT: xsmindp
 ; CHECK: blr
 
@@ -66,7 +68,8 @@ entry:
 loop_body:
   %invar_address.dim.0.01 = phi i64 [ 0, %entry ], [ %1, %loop_body ]
   %0 = call float @llvm.maxnum.f32(float %f, float 1.0)
-  store float %0, ptr %fp, align 4
+  %ptr = getelementptr float, ptr %fp, i64 %invar_address.dim.0.01
+  store float %0, ptr %ptr, align 4
   %1 = add i64 %invar_address.dim.0.01, 1
   %2 = icmp eq i64 %1, 2
   br i1 %2, label %loop_exit, label %loop_body
@@ -89,7 +92,8 @@ entry:
 loop_body:
   %invar_address.dim.0.01 = phi i64 [ 0, %entry ], [ %1, %loop_body ]
   %0 = call <4 x double> @llvm.maxnum.v4f64(<4 x double> %f, <4 x double> <double 1.0, double 1.0, double 1.0, double 1.0>)
-  store <4 x double> %0, ptr %fp, align 16
+  %ptr = getelementptr <4 x double>, ptr %fp, i64 %invar_address.dim.0.01
+  store <4 x double> %0, ptr %ptr, align 16
   %1 = add i64 %invar_address.dim.0.01, 1
   %2 = icmp eq i64 %1, 4
   br i1 %2, label %loop_exit, label %loop_body
@@ -99,10 +103,10 @@ loop_exit:
 }
 
 ; CHECK-LABEL: test2v:
-; CHECK: xvmaxdp
-; CHECK: xvmaxdp
 ; CHECK-NOT: xsmaxdp
 ; CHECK: mtctr
+; CHECK: xvmaxdp
+; CHECK: xvmaxdp
 ; CHECK-NOT: xsmaxdp
 ; CHECK: blr
 
@@ -113,7 +117,8 @@ entry:
 loop_body:
   %invar_address.dim.0.01 = phi i64 [ 0, %entry ], [ %1, %loop_body ]
   %0 = call double @llvm.minnum.f64(double %f, double 1.0)
-  store double %0, ptr %fp, align 8
+  %ptr = getelementptr double, ptr %fp, i64 %invar_address.dim.0.01
+  store double %0, ptr %ptr, align 8
   %1 = add i64 %invar_address.dim.0.01, 1
   %2 = icmp eq i64 %1, 2
   br i1 %2, label %loop_exit, label %loop_body
@@ -136,7 +141,8 @@ entry:
 loop_body:
   %invar_address.dim.0.01 = phi i64 [ 0, %entry ], [ %1, %loop_body ]
   %0 = call double @llvm.maxnum.f64(double %f, double 1.0)
-  store double %0, ptr %fp, align 8
+  %ptr = getelementptr double, ptr %fp, i64 %invar_address.dim.0.01
+  store double %0, ptr %ptr, align 8
   %1 = add i64 %invar_address.dim.0.01, 1
   %2 = icmp eq i64 %1, 2
   br i1 %2, label %loop_exit, label %loop_body

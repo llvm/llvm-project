@@ -1,0 +1,36 @@
+# REQUIRES: amdgpu-registered-target
+# RUN: llvm-reduce -abort-on-invalid-reduction -simplify-mir -mtriple=amdgpu9.00-amd-amdhsa --test FileCheck --test-arg --check-prefix=CHECK-INTERESTINGNESS --test-arg %s --test-arg --input-file %s -o %t 2> %t.log
+# RUN: FileCheck --check-prefix=RESULT %s < %t
+
+# The call site info of a call, here its callees, is kept in the reduced
+# function. Reductions also try to delete the call, which must erase its call
+# site info.
+
+# CHECK-INTERESTINGNESS: SI_CALL
+
+# RESULT: callSites:
+# RESULT-NEXT: - { bb: '%bb.0', offset: 0, callees: [ '@callee_a', '@callee_b' ] }
+# RESULT: SI_CALL
+# RESULT-NOT: S_NOP
+
+--- |
+  declare void @callee_a()
+  declare void @callee_b()
+
+  define void @func() {
+    ret void
+  }
+...
+---
+name: func
+callSites:
+  - { bb: '%bb.0', offset: 1, fwdArgRegs: [], callees: [ '@callee_a', '@callee_b' ] }
+body: |
+  bb.0:
+    liveins: $sgpr4_sgpr5
+
+    S_NOP 0
+    %0:sreg_64 = SI_CALL $sgpr4_sgpr5, 0, csr_amdgpu
+    S_NOP 0
+    SI_RETURN
+...

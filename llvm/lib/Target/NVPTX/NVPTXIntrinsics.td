@@ -6363,11 +6363,9 @@ defm TCGEN05_RELINQ_CG2: TCGEN05_RELINQ_PERMIT_INTR<"2", int_nvvm_tcgen05_relinq
 def tcgen05_wait_ld: NullaryInst<"tcgen05.wait::ld.sync.aligned", int_nvvm_tcgen05_wait_ld>;
 def tcgen05_wait_st: NullaryInst<"tcgen05.wait::st.sync.aligned", int_nvvm_tcgen05_wait_st>;
 
+// The mbarrier operand is a generic address unless the pointer is in the
+// shared address space, which selects the .shared::cluster form.
 multiclass TCGEN05_COMMIT_INTR<string num> {
-  defvar prefix = "tcgen05.commit.cta_group::" # num #
-                  ".mbarrier::arrive::one.shared::cluster";
-  defvar prefix_smem_a_read = prefix # ".sync_restrict::shared::read::mma::a";
-
   defvar intr_prefix = "int_nvvm_tcgen05_commit";
   defvar intr_suffix = "_cg" # num;
   defvar Intr = !cast<Intrinsic>(intr_prefix # intr_suffix);
@@ -6377,25 +6375,40 @@ multiclass TCGEN05_COMMIT_INTR<string num> {
   defvar IntrSmemAReadMC =
       !cast<Intrinsic>(intr_prefix # "_smem_a_read_mc" # intr_suffix);
 
-  def "" : BasicNVPTXInst<(outs), (ins ADDR:$mbar),
-             prefix # ".b64",
-             [(Intr addr:$mbar)]>;
-  def _MC : BasicNVPTXInst<(outs), (ins ADDR:$mbar, B16:$mc),
-              prefix # ".multicast::cluster.b64",
-              [(IntrMC addr:$mbar, i16:$mc)]>;
-  let Predicates = [hasRubinFamilySupport] in {
-    def _MC_32B : BasicNVPTXInst<(outs), (ins ADDR:$mbar, B32:$mc),
-                    prefix # ".multicast::cluster::32b.b64",
-                    [(IntrMC addr:$mbar, i32:$mc)]>;
-    def _SMEM_A_READ : BasicNVPTXInst<(outs), (ins ADDR:$mbar),
-                  prefix_smem_a_read # ".b64",
-                  [(IntrSmemARead addr:$mbar)]>;
-    def _SMEM_A_READ_MC : BasicNVPTXInst<(outs), (ins ADDR:$mbar, B16:$mc),
-                    prefix_smem_a_read # ".multicast::cluster.b64",
-                    [(IntrSmemAReadMC addr:$mbar, i16:$mc)]>;
-    def _SMEM_A_READ_MC_32B : BasicNVPTXInst<(outs), (ins ADDR:$mbar, B32:$mc),
-                        prefix_smem_a_read # ".multicast::cluster::32b.b64",
-                        [(IntrSmemAReadMC addr:$mbar, i32:$mc)]>;
+  foreach as = [AddrSpaceGeneric, AddrSpaceShared] in {
+    defvar space = !if(!eq(as, AddrSpaceShared), ".shared::cluster", "");
+    defvar prefix = "tcgen05.commit.cta_group::" # num #
+                    ".mbarrier::arrive::one" # space;
+    defvar prefix_smem_a_read =
+        prefix # ".sync_restrict::shared::read::mma::a";
+    defvar sfx = "_" # !toupper(as.Name);
+
+    def sfx : BasicNVPTXInst<(outs), (ins ADDR:$mbar),
+                prefix # ".b64",
+                [(IntrinsicInAS<Intr, as> addr:$mbar)]>;
+    def _MC # sfx : BasicNVPTXInst<(outs), (ins ADDR:$mbar, B16:$mc),
+                      prefix # ".multicast::cluster.b64",
+                      [(IntrinsicInAS<IntrMC, as> addr:$mbar, i16:$mc)]>;
+    let Predicates = [hasRubinFamilySupport] in {
+      def _MC_32B # sfx :
+          BasicNVPTXInst<(outs), (ins ADDR:$mbar, B32:$mc),
+                         prefix # ".multicast::cluster::32b.b64",
+                         [(IntrinsicInAS<IntrMC, as> addr:$mbar, i32:$mc)]>;
+      def _SMEM_A_READ # sfx :
+          BasicNVPTXInst<(outs), (ins ADDR:$mbar),
+                         prefix_smem_a_read # ".b64",
+                         [(IntrinsicInAS<IntrSmemARead, as> addr:$mbar)]>;
+      def _SMEM_A_READ_MC # sfx :
+          BasicNVPTXInst<(outs), (ins ADDR:$mbar, B16:$mc),
+                         prefix_smem_a_read # ".multicast::cluster.b64",
+                         [(IntrinsicInAS<IntrSmemAReadMC, as> addr:$mbar,
+                                                              i16:$mc)]>;
+      def _SMEM_A_READ_MC_32B # sfx :
+          BasicNVPTXInst<(outs), (ins ADDR:$mbar, B32:$mc),
+                         prefix_smem_a_read # ".multicast::cluster::32b.b64",
+                         [(IntrinsicInAS<IntrSmemAReadMC, as> addr:$mbar,
+                                                              i32:$mc)]>;
+    }
   }
 }
 
@@ -7612,14 +7625,14 @@ class TensormapReplaceInst_2<string state_space, string field_name,
   RegTyInfo t, Intrinsic Intrin, NVPTXAddressSpace as> :
   BasicNVPTXInst<(outs),
     (ins ADDR:$addr, t.RegOrImm:$val),
-    "tensormap.replace.tile." # field_name # "." # state_space # ".b1024." # t.PtxType,
+    "tensormap.replace.tile." # field_name # state_space # ".b1024." # t.PtxType,
     [(IntrinsicInAS<Intrin, as> addr:$addr, t.Ty:$val)]>;
 
 class TensormapReplaceInst_3<string state_space, string field_name,
   RegTyInfo t, Intrinsic Intrin, NVPTXAddressSpace as> :
   BasicNVPTXInst<(outs),
     (ins ADDR:$addr, i32imm:$ord, t.RegOrImm:$val),
-    "tensormap.replace.tile." # field_name # "." # state_space # ".b1024." # t.PtxType,
+    "tensormap.replace.tile." # field_name # state_space # ".b1024." # t.PtxType,
     [(IntrinsicInAS<Intrin, as> addr:$addr, i32:$ord, t.Ty:$val)]>;
 
 defvar TensormapAllocClasses = ["alloc_small", "alloc_large", "alloc_same"];
@@ -7628,7 +7641,7 @@ class TensormapReplaceGlobalAddressInst<string state_space,
   string alloc_class_str, int alloc_class, NVPTXAddressSpace as> :
   BasicNVPTXInst<(outs),
     (ins ADDR:$addr, I64RT.RegOrImm:$val),
-    "tensormap.replace.tile.global_address" # alloc_class_str # "." # state_space
+    "tensormap.replace.tile.global_address" # alloc_class_str # state_space
       # ".b1024.b64",
     [(IntrinsicInAS<int_nvvm_tensormap_replace_global_address, as>
         addr:$addr, i64:$val, (i32 alloc_class))]>;
@@ -7636,13 +7649,14 @@ class TensormapReplaceGlobalAddressInst<string state_space,
 class TensormapReplaceAllocClassInst<string state_space, string qualifier,
   int alloc_class, NVPTXAddressSpace as> :
   BasicNVPTXInst<(outs), (ins ADDR:$addr),
-    "tensormap.replace.tile" # qualifier # "." # state_space # ".b1024",
+    "tensormap.replace.tile" # qualifier # state_space # ".b1024",
     [(IntrinsicInAS<int_nvvm_tensormap_replace_alloc_class, as>
         addr:$addr, (i32 alloc_class))]>;
 
-foreach ss = ["GLOBAL", "SHARED_CTA"] in {
-  defvar as = !if(!eq(ss, "GLOBAL"), AddrSpaceGlobal, AddrSpaceShared);
-  defvar ss_ptx = !tolower(!subst("_", "::", ss));
+// The state space is optional in PTX; without it, the address is generic.
+foreach as = [AddrSpaceGeneric, AddrSpaceGlobal, AddrSpaceShared] in {
+  defvar ss = !toupper(as.Name);
+  defvar ss_ptx = !if(!eq(as.Name, "shared"), ".shared::cta", as.Suffix);
   let Predicates = [hasTensormapReplaceSupport, PredNot<PTX95>] in
     def TENSORMAP_REPLACE_TILE_GLOBAL_ADDRESS_ # ss :
       TensormapReplaceGlobalAddressInst<ss_ptx, "", 0, as>;

@@ -18,6 +18,7 @@
 #include "MSP430InstrInfo.h"
 #include "MSP430Subtarget.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
@@ -65,6 +66,9 @@ public:
 
 char MSP430BranchSelectLegacyPass::ID = 0;
 } // namespace
+
+INITIALIZE_PASS(MSP430BranchSelectLegacyPass, DEBUG_TYPE,
+                "MSP430 Branch Selector", false, false)
 
 static bool isInRage(int DistanceInBytes) {
   // According to CC430 Family User's Guide, Section 4.5.1.3, branch
@@ -262,6 +266,7 @@ bool MSP430BranchSelectLegacyPass::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 MSP430BranchSelectPass::run(MachineFunction &MF,
                             MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   return MSP430BSelImpl().runOnMachineFunction(MF)
              ? getMachineFunctionPassPreservedAnalyses()
              : PreservedAnalyses::all();

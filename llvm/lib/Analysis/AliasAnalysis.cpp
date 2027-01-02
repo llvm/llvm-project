@@ -958,6 +958,11 @@ bool llvm::isEscapeSource(const Value *V) {
   if (isa<ExtractValueInst, ExtractElementInst>(V))
     return true;
 
+  // Bitcasts from byte and vector types are escape sources as well.
+  if (auto *BC = dyn_cast<BitCastInst>(V))
+    if (!BC->getSrcTy()->isPointerTy())
+      return true;
+
   // Same for inttoptr constant expressions.
   if (auto *CE = dyn_cast<ConstantExpr>(V))
     if (CE->getOpcode() == Instruction::IntToPtr)

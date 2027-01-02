@@ -2,12 +2,12 @@ static_library("Utility") {
   output_name = "lldbPluginProcessUtility"
   configs += [ "//llvm/utils/gn/build:lldb_code" ]
   deps = [
-    "//lldb/source/Register",
     #"//lldb/source/Breakpoint", # 3-hop dependency cycle.
     "//lldb/source/Core",
     "//lldb/source/DataFormatters",
     "//lldb/source/Expression",
     "//lldb/source/Host",
+    "//lldb/source/Register",
     "//lldb/source/Symbol",
 
     #"//lldb/source/Target", # Dependency cycle.

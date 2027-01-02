@@ -725,12 +725,12 @@ static Instruction *foldCtpop(IntrinsicInst &II, InstCombinerImpl &IC) {
 
   // The position of the bits doesn't matter, so look through the shift:
   // ctpop((X >> C) & M) --> ctpop(X & (M << C))
-  const APInt *C, *M;
-  if (match(Op0, m_OneUse(m_And(m_OneUse(m_LShr(m_Value(X), m_APInt(C))),
-                                m_APInt(M)))) &&
-      C->ult(BitWidth))
+  uint64_t C;
+  const APInt *M;
+  if (match(Op0, m_OneUse(m_And(m_OneUse(m_LShr(m_Value(X), m_ShiftAmt(C))),
+                                m_APInt(M)))))
     return CallInst::Create(II.getCalledFunction(),
-                            IC.Builder.CreateAnd(X, M->shl(*C)));
+                            IC.Builder.CreateAnd(X, M->shl(C)));
 
   // Add range attribute since known bits can't completely reflect what we know.
   if (BitWidth != 1) {
@@ -3829,11 +3829,8 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
     // Try to use the builtin XOR in AESE and AESD to eliminate a prior XOR
     Value *Data, *Key;
     if (match(KeyArg, m_ZeroInt()) &&
-        match(DataArg, m_Xor(m_Value(Data), m_Value(Key)))) {
-      replaceOperand(*II, 0, Data);
-      replaceOperand(*II, 1, Key);
-      return II;
-    }
+        match(DataArg, m_Xor(m_Value(Data), m_Value(Key))))
+      return CallInst::Create(II->getCalledFunction(), {Data, Key});
     break;
   }
   case Intrinsic::arm_neon_vshifts:

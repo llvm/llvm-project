@@ -1224,9 +1224,20 @@ Error olGetEventInfo_impl(ol_event_handle_t Event, ol_event_info_t PropName,
                                   nullptr);
 }
 
-Error olGetEventInfoSize_impl(ol_event_handle_t Event, ol_event_info_t PropName,
+Error olGetEventInfoSize_impl(ol_event_handle_t, ol_event_info_t PropName,
                               size_t *PropSizeRet) {
-  return olGetEventInfoImplDetail(Event, PropName, 0, nullptr, PropSizeRet);
+  switch (PropName) {
+  case OL_EVENT_INFO_QUEUE:
+    *PropSizeRet = sizeof(ol_queue_handle_t);
+    return Error::success();
+  case OL_EVENT_INFO_IS_COMPLETE:
+    *PropSizeRet = sizeof(bool);
+    return Error::success();
+  default:
+    return createOffloadError(ErrorCode::INVALID_ENUMERATION,
+                              "olGetEventInfoSize enum '%i' is invalid",
+                              PropName);
+  }
 }
 
 Error olCreateEvent_impl(ol_queue_handle_t Queue, ol_event_flags_t Flags,
@@ -1850,7 +1861,7 @@ Error olGetProgramInfoImplDetail(ol_program_handle_t Program,
 
   switch (PropName) {
   case OL_PROGRAM_INFO_IMAGE_BASE:
-    return Info.write<void *>(const_cast<void *>(Program->Image->getStart()));
+    return Info.write<const void *>(Program->Image->getStart());
   case OL_PROGRAM_INFO_IMAGE_SIZE:
     return Info.write<size_t>(Program->Image->getSize());
   default:

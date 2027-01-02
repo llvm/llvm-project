@@ -30,8 +30,6 @@ class ModuleCacheLanguagePluginsTestCase(TestBase):
         indexed, so that a symbol table cached by an LLDB with different
         language plugins isn't used.
         """
-        # The index cache path is latched on first use, so this must be the
-        # only test in this file.
         self.cache_dir = os.path.join(self.getBuildDir(), "lldb-module-cache")
         self.runCmd(
             'settings set symbols.lldb-index-cache.path "%s"' % (self.cache_dir)

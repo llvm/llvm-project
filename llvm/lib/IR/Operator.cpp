@@ -120,7 +120,9 @@ Align GEPOperator::getMaxPreservedAlignment(const DataLayout &DL) const {
       /// If the index isn't known, we take 1 because it is the index that will
       /// give the worse alignment of the offset.
       const uint64_t ElemCount = OpC ? OpC->getLimitedValue() : 1;
-      Offset = GTI.getSequentialElementStride(DL) * ElemCount;
+      /// The size of a scalable type is a multiple of its known minimum size.
+      Offset =
+          GTI.getSequentialElementStride(DL).getKnownMinValue() * ElemCount;
     }
     Result = Align(MinAlign(Offset, Result.value()));
   }

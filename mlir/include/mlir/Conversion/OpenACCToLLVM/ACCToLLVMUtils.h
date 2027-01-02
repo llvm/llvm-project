@@ -12,6 +12,7 @@
 #include "mlir/Dialect/OpenACC/Analysis/OpenACCSupport.h"
 #include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/Dialect/OpenACC/OpenACCRuntimeUtils.h"
+#include "mlir/Dialect/OpenACC/OpenACCUtils.h"
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/Location.h"
@@ -29,14 +30,6 @@
 
 namespace mlir {
 namespace acc {
-
-/// Unfuses fused locations, returning the last sub-location.
-Location unfuseLoc(Location loc);
-
-/// Returns file:line:column location information when available.
-std::optional<FileLineColLoc> getFileLineColLoc(Location loc,
-                                                bool errorOnInvalidLocation);
-
 /// Returns the symbol name of the function \p op belongs to, or of \p op itself
 /// when it is a function.
 StringRef getParentFunctionName(Operation *op);
@@ -278,7 +271,6 @@ emitWaitClause(OpTy op, DeviceType deviceType, Value asyncQueue,
   return emitWaitCall(op.getLoc(), waitValues, asyncQueue, rewriter,
                       globalSymbolRegion, symbolTable, config);
 }
-
 } // namespace acc
 } // namespace mlir
 

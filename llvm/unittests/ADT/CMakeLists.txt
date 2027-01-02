@@ -20,8 +20,6 @@ add_llvm_unittest(ADTTests
   CombinationGeneratorTest.cpp
   ConcurrentHashtableTest.cpp
   CountCopyAndMove.cpp
-  DAGDeltaAlgorithmTest.cpp
-  DeltaAlgorithmTest.cpp
   DenseMapTest.cpp
   DenseSetTest.cpp
   DepthFirstIteratorTest.cpp

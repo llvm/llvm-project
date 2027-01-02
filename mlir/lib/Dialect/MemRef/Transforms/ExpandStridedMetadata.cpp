@@ -881,6 +881,11 @@ public:
 /// underlying buffer, offset, sizes, or strides, extracting strided metadata
 /// from its result is equivalent to extracting it from its source. This
 /// canonicalization removes the unnecessary indirection.
+///
+/// It is only part of `populateResolveExtractStridedMetadataPatterns`, where
+/// only the metadata is used: when the base buffer is used, e.g. to expand a
+/// subview, the `assume_alignment` would lose its last use and its assumption
+/// would be dropped.
 struct ExtractStridedMetadataOpAssumeAlignmentFolder
     : public OpRewritePattern<memref::ExtractStridedMetadataOp> {
 public:
@@ -1080,7 +1085,6 @@ void memref::populateExpandStridedMetadataPatterns(
                ExtractStridedMetadataOpReinterpretCastFolder,
                ExtractStridedMetadataOpSubviewFolder,
                ExtractStridedMetadataOpMemorySpaceCastFolder,
-               ExtractStridedMetadataOpAssumeAlignmentFolder,
                ExtractStridedMetadataOpExtractStridedMetadataFolder>(
       patterns.getContext());
 }

@@ -36,36 +36,6 @@ tablegen("AMDGPUOptions") {
   td_file = "../AMDGPUOptions.td"
 }
 
-tablegen("R600GenAsmWriter") {
-  visibility = [ ":MCTargetDesc" ]
-  args = [ "-gen-asm-writer" ]
-  td_file = "../R600.td"
-}
-
-tablegen("R600GenInstrInfo") {
-  visibility = [ ":tablegen" ]
-  args = [ "-gen-instr-info" ]
-  td_file = "../R600.td"
-}
-
-tablegen("R600GenMCCodeEmitter") {
-  visibility = [ ":MCTargetDesc" ]
-  args = [ "-gen-emitter" ]
-  td_file = "../R600.td"
-}
-
-tablegen("R600GenRegisterInfo") {
-  visibility = [ ":tablegen" ]
-  args = [ "-gen-register-info" ]
-  td_file = "../R600.td"
-}
-
-tablegen("R600GenSubtargetInfo") {
-  visibility = [ ":tablegen" ]
-  args = [ "-gen-subtarget" ]
-  td_file = "../R600.td"
-}
-
 # This should contain tablegen targets generating .inc files included
 # by other targets. .inc files only used by .cpp files in this directory
 # should be in deps on the static_library instead.
@@ -79,9 +49,6 @@ group("tablegen") {
     ":AMDGPUGenRegisterInfo",
     ":AMDGPUGenSubtargetInfo",
     ":AMDGPUOptions",
-    ":R600GenInstrInfo",
-    ":R600GenRegisterInfo",
-    ":R600GenSubtargetInfo",
   ]
 }
 
@@ -91,8 +58,6 @@ static_library("MCTargetDesc") {
   deps = [
     ":AMDGPUGenAsmWriter",
     ":AMDGPUGenMCCodeEmitter",
-    ":R600GenAsmWriter",
-    ":R600GenMCCodeEmitter",
     "//llvm/lib/BinaryFormat",
     "//llvm/lib/CodeGen",
     "//llvm/lib/IR",
@@ -118,8 +83,5 @@ static_library("MCTargetDesc") {
     "AMDGPUMCKernelDescriptor.cpp",
     "AMDGPUMCTargetDesc.cpp",
     "AMDGPUTargetStreamer.cpp",
-    "R600InstPrinter.cpp",
-    "R600MCCodeEmitter.cpp",
-    "R600MCTargetDesc.cpp",
   ]
 }

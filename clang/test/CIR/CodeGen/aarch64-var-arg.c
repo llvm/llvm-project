@@ -165,7 +165,8 @@ struct HFA va_hfa(int count, ...) {
 // LLVM:   %[[NEW_OFFS:.*]] = add i32 %[[VR_OFFS]], 48
 // LLVM:   store i32 %[[NEW_OFFS]], ptr %[[VR_OFFS_P]], align 4
 // LLVM:   getelementptr inbounds nuw i8, ptr %[[ARGS]], i64 16
-// LLVM:  getelementptr inbounds i8, ptr %[[REG_ADDR:[0-9]+]], i64 0
+// LLVM:  %[[REG_ADDR:[0-9]+]] = getelementptr inbounds i8, ptr %{{.*}}, i64 %{{.*}}
+// LLVM:  getelementptr inbounds i8, ptr %[[REG_ADDR]], i64 0
 // LLVM:   %[[ELEM0:.*]] = load float, ptr %{{.*}}, align 16
 // LLVM:   store float %[[ELEM0]], ptr %{{.*}}, align 4
 // LLVM:  getelementptr inbounds i8, ptr %[[REG_ADDR]], i64 16

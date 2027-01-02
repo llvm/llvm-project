@@ -13,16 +13,6 @@
 
 namespace llvm {
 struct StructurizeCFGPass : RequiredPassInfoMixin<StructurizeCFGPass> {
-private:
-  bool SkipUniformRegions;
-
-public:
-  LLVM_ABI StructurizeCFGPass(bool SkipUniformRegions = false);
-
-  LLVM_ABI void
-  printPipeline(raw_ostream &OS,
-                function_ref<StringRef(StringRef)> MapClassName2PassName);
-
   LLVM_ABI PreservedAnalyses run(Function &F, FunctionAnalysisManager &AM);
 };
 } // namespace llvm

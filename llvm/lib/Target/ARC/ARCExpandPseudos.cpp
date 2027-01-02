@@ -18,33 +18,11 @@
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
+#include "llvm/IR/Analysis.h"
 
 using namespace llvm;
 
 #define DEBUG_TYPE "arc-expand-pseudos"
-
-namespace {
-
-class ARCExpandPseudos : public MachineFunctionPass {
-public:
-  static char ID;
-  ARCExpandPseudos() : MachineFunctionPass(ID) {}
-
-  bool runOnMachineFunction(MachineFunction &Fn) override;
-
-  StringRef getPassName() const override { return "ARC Expand Pseudos"; }
-
-private:
-  void expandStore(MachineFunction &, MachineBasicBlock::iterator);
-  void expandCTLZ(MachineFunction &, MachineBasicBlock::iterator);
-  void expandCTTZ(MachineFunction &, MachineBasicBlock::iterator);
-
-  const ARCInstrInfo *TII;
-};
-
-char ARCExpandPseudos::ID = 0;
-
-} // end anonymous namespace
 
 static unsigned getMappedOp(unsigned PseudoOp) {
   switch (PseudoOp) {
@@ -59,8 +37,8 @@ static unsigned getMappedOp(unsigned PseudoOp) {
   }
 }
 
-void ARCExpandPseudos::expandStore(MachineFunction &MF,
-                                   MachineBasicBlock::iterator SII) {
+static void expandStore(MachineFunction &MF, MachineBasicBlock::iterator SII,
+                        const ARCInstrInfo *TII) {
   MachineInstr &SI = *SII;
   Register AddrReg = MF.getRegInfo().createVirtualRegister(&ARC::GPR32RegClass);
   Register AddOpc =
@@ -76,8 +54,8 @@ void ARCExpandPseudos::expandStore(MachineFunction &MF,
   SI.eraseFromParent();
 }
 
-void ARCExpandPseudos::expandCTLZ(MachineFunction &MF,
-                                  MachineBasicBlock::iterator MII) {
+static void expandCTLZ(MachineFunction &MF, MachineBasicBlock::iterator MII,
+                       const ARCInstrInfo *TII) {
   // Expand:
   //	%R2<def> = CTLZ %R0, %STATUS<imp-def>
   // To:
@@ -105,8 +83,8 @@ void ARCExpandPseudos::expandCTLZ(MachineFunction &MF,
   MI.eraseFromParent();
 }
 
-void ARCExpandPseudos::expandCTTZ(MachineFunction &MF,
-                                  MachineBasicBlock::iterator MII) {
+static void expandCTTZ(MachineFunction &MF, MachineBasicBlock::iterator MII,
+                       const ARCInstrInfo *TII) {
   // Expand:
   //	%R0<def> = CTTZ %R0<kill>, %STATUS<imp-def>
   // To:
@@ -128,9 +106,9 @@ void ARCExpandPseudos::expandCTTZ(MachineFunction &MF,
   MI.eraseFromParent();
 }
 
-bool ARCExpandPseudos::runOnMachineFunction(MachineFunction &MF) {
+static bool expandPseudos(MachineFunction &MF) {
   const ARCSubtarget *STI = &MF.getSubtarget<ARCSubtarget>();
-  TII = STI->getInstrInfo();
+  const ARCInstrInfo *TII = STI->getInstrInfo();
   bool Expanded = false;
   for (auto &MBB : MF) {
     MachineBasicBlock::iterator MBBI = MBB.begin(), E = MBB.end();
@@ -140,15 +118,15 @@ bool ARCExpandPseudos::runOnMachineFunction(MachineFunction &MF) {
       case ARC::ST_FAR:
       case ARC::STH_FAR:
       case ARC::STB_FAR:
-        expandStore(MF, MBBI);
+        expandStore(MF, MBBI, TII);
         Expanded = true;
         break;
       case ARC::CTLZ:
-        expandCTLZ(MF, MBBI);
+        expandCTLZ(MF, MBBI, TII);
         Expanded = true;
         break;
       case ARC::CTTZ:
-        expandCTTZ(MF, MBBI);
+        expandCTTZ(MF, MBBI, TII);
         Expanded = true;
         break;
       default:
@@ -160,6 +138,39 @@ bool ARCExpandPseudos::runOnMachineFunction(MachineFunction &MF) {
   return Expanded;
 }
 
-FunctionPass *llvm::createARCExpandPseudosPass() {
-  return new ARCExpandPseudos();
+namespace {
+
+class ARCExpandPseudosLegacy : public MachineFunctionPass {
+public:
+  static char ID;
+  ARCExpandPseudosLegacy() : MachineFunctionPass(ID) {}
+
+  bool runOnMachineFunction(MachineFunction &MF) override {
+    return expandPseudos(MF);
+  }
+
+  void getAnalysisUsage(AnalysisUsage &AU) const override {
+    AU.setPreservesCFG();
+    MachineFunctionPass::getAnalysisUsage(AU);
+  }
+
+  StringRef getPassName() const override { return "ARC Expand Pseudos"; }
+};
+
+char ARCExpandPseudosLegacy::ID = 0;
+
+} // end anonymous namespace
+
+FunctionPass *llvm::createARCExpandPseudosLegacyPass() {
+  return new ARCExpandPseudosLegacy();
+}
+
+PreservedAnalyses
+ARCExpandPseudosPass::run(MachineFunction &MF,
+                          MachineFunctionAnalysisManager &MFAM) {
+  if (!expandPseudos(MF))
+    return PreservedAnalyses::all();
+  PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
 }

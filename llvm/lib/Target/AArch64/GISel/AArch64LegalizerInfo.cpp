@@ -762,28 +762,16 @@ AArch64LegalizerInfo::AArch64LegalizerInfo(const AArch64Subtarget &ST)
       .clampScalar(1, s32, s64)
       .clampScalar(0, s32, s32)
       .scalarizeIf(scalarOrEltWiderThan(1, 64), 1)
-      .minScalarEltSameAsIf(
-          [=](const LegalityQuery &Query) {
-            const LLT &Ty = Query.Types[0];
-            const LLT &SrcTy = Query.Types[1];
-            return Ty.isVector() && !SrcTy.isPointerVector() &&
-                   Ty.getElementType() != SrcTy.getElementType();
-          },
-          0, 1)
+      .bitcastIf(isPointerVector(1), changeElementTo(1, i64))
+      .minScalarEltSameAsIf(isVector(0), 0, 1)
       .minScalarOrEltIf(
           [=](const LegalityQuery &Query) { return Query.Types[1] == v2s16; },
           1, s32)
-      .minScalarOrEltIf(
-          [=](const LegalityQuery &Query) {
-            return Query.Types[1].isPointerVector();
-          },
-          0, s64)
       .moreElementsToNextPow2(1)
       .clampNumElements(1, v8s8, v16s8)
       .clampNumElements(1, v4s16, v8s16)
       .clampNumElements(1, v2s32, v4s32)
       .clampNumElements(1, v2s64, v2s64)
-      .clampNumElements(1, v2p0, v2p0)
       .customIf(isVector(0));
 
   getActionDefinitionsBuilder(G_FCMP)
@@ -1237,7 +1225,11 @@ AArch64LegalizerInfo::AArch64LegalizerInfo(const AArch64Subtarget &ST)
           const LLT BigTy = Q.Types[BigTyIdx];
           const LLT LitTy = Q.Types[LitTyIdx];
           return BigTy.isScalar() && LitTy.isScalar() &&
-                 LitTy.getSizeInBits() * 2 < BigTy.getSizeInBits();
+                 LitTy.getSizeInBits() * 2 < BigTy.getSizeInBits() &&
+                 // Very large values cause exponentially many combines getting
+                 // through legalization. We currently rely on the merge /
+                 // unmerge being artifact combined.
+                 BigTy.getSizeInBits() <= 128;
         })
         .clampScalar(LitTyIdx, s8, s64)
         .clampScalar(BigTyIdx, s16, s128)

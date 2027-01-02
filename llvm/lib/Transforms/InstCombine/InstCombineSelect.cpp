@@ -1620,32 +1620,32 @@ static Instruction *foldSelectCtlzToCttz(ICmpInst *ICI, Value *TrueVal,
   return CallInst::Create(F, {X, Builder.getFalse()});
 }
 
-/// Attempt to fold a cttz/ctlz followed by a icmp plus select into a single
-/// call to cttz/ctlz with flag 'is_zero_poison' cleared.
+/// If the result of a cttz/ctlz is not used by a select when its input is zero,
+/// set the 'is_zero_poison' flag.
 ///
 /// For example, we can fold the following code sequence:
 /// \code
-///   %0 = tail call i32 @llvm.cttz.i32(i32 %x, i1 true)
+///   %0 = tail call i32 @llvm.cttz.i32(i32 %x, i1 false)
 ///   %1 = icmp ne i32 %x, 0
-///   %2 = select i1 %1, i32 %0, i32 32
-/// \code
+///   %2 = select i1 %1, i32 %0, i32 %y
+/// \endcode
 ///
 /// into:
-///   %0 = tail call i32 @llvm.cttz.i32(i32 %x, i1 false)
-static Value *foldSelectCttzCtlz(ICmpInst *ICI, Value *TrueVal, Value *FalseVal,
-                                 InstCombinerImpl &IC) {
+///   %0 = tail call i32 @llvm.cttz.i32(i32 %x, i1 true)
+///   %1 = icmp ne i32 %x, 0
+///   %2 = select i1 %1, i32 %0, i32 %y
+static bool setSelectCttzCtlzZeroIsPoison(ICmpInst *ICI, Value *TrueVal,
+                                          Value *FalseVal,
+                                          InstCombinerImpl &IC) {
   ICmpInst::Predicate Pred = ICI->getPredicate();
   Value *CmpLHS = ICI->getOperand(0);
   Value *CmpRHS = ICI->getOperand(1);
 
   // Check if the select condition compares a value for equality.
   if (!ICI->isEquality())
-    return nullptr;
+    return false;
 
-  Value *SelectArg = FalseVal;
-  Value *ValueOnZero = TrueVal;
-  if (Pred == ICmpInst::ICMP_NE)
-    std::swap(SelectArg, ValueOnZero);
+  Value *SelectArg = Pred == ICmpInst::ICMP_NE ? TrueVal : FalseVal;
 
   // Skip zero extend/truncate.
   Value *Count = nullptr;
@@ -1658,40 +1658,31 @@ static Value *foldSelectCttzCtlz(ICmpInst *ICI, Value *TrueVal, Value *FalseVal,
   Value *X;
   if (!match(Count, m_Cttz(m_Value(X), m_Value())) &&
       !match(Count, m_Ctlz(m_Value(X), m_Value())))
-    return nullptr;
+    return false;
 
-  // (X == 0) ? BitWidth : ctz(X)
-  // (X == -1) ? BitWidth : ctz(~X)
-  // (X == Y) ? BitWidth : ctz(X ^ Y)
+  // (X == 0) ? Y : ctz(X)
+  // (X == -1) ? Y : ctz(~X)
+  // (X == Z) ? Y : ctz(X ^ Z)
   if ((X != CmpLHS || !match(CmpRHS, m_Zero())) &&
       (!match(X, m_Not(m_Specific(CmpLHS))) || !match(CmpRHS, m_AllOnes())) &&
       !match(X, m_c_Xor(m_Specific(CmpLHS), m_Specific(CmpRHS))))
-    return nullptr;
+    return false;
 
   IntrinsicInst *II = cast<IntrinsicInst>(Count);
 
-  // Check if the value propagated on zero is a constant number equal to the
-  // sizeof in bits of 'Count'.
-  unsigned SizeOfInBits = Count->getType()->getScalarSizeInBits();
-  if (match(ValueOnZero, m_SpecificInt(SizeOfInBits))) {
-    // A range annotation on the intrinsic may no longer be valid.
-    II->dropPoisonGeneratingAnnotations();
-    IC.addToWorklist(II);
-    return SelectArg;
-  }
-
-  // The ValueOnZero is not the bitwidth. But if the cttz/ctlz (and optional
-  // zext/trunc) have one use (ending at the select), the cttz/ctlz result will
-  // not be used if the input is zero. Relax to 'zero is poison' for that case.
+  // If the cttz/ctlz (and optional zext/trunc) have one use (ending at the
+  // select), the cttz/ctlz result will not be used if the input is zero. Relax
+  // to 'zero is poison' for that case.
   if (II->hasOneUse() && SelectArg->hasOneUse() &&
       !match(II->getArgOperand(1), m_One())) {
     II->setArgOperand(1, ConstantInt::getTrue(II->getContext()));
     // noundef attribute on the intrinsic may no longer be valid.
     II->dropUBImplyingAttrsAndMetadata();
     IC.addToWorklist(II);
+    return true;
   }
 
-  return nullptr;
+  return false;
 }
 
 /// SPF can match patterns like:
@@ -2557,8 +2548,8 @@ Instruction *InstCombinerImpl::foldSelectInstWithICmp(SelectInst &SI,
   if (Value *V = foldSelectICmpLshrAshr(ICI, TrueVal, FalseVal, Builder))
     return replaceInstUsesWith(SI, V);
 
-  if (Value *V = foldSelectCttzCtlz(ICI, TrueVal, FalseVal, *this))
-    return replaceInstUsesWith(SI, V);
+  if (setSelectCttzCtlzZeroIsPoison(ICI, TrueVal, FalseVal, *this))
+    return &SI;
 
   if (Value *V = canonicalizeSaturatedSubtract(ICI, TrueVal, FalseVal, Builder))
     return replaceInstUsesWith(SI, V);
@@ -3806,9 +3797,9 @@ static Instruction *foldNestedSelects(SelectInst &OuterSelVal,
   // of the condition), and some other condition.
   if (matchOuterCond(m_Specific(InnerSel.Cond))) {
     // Done!
-  } else if (Value * NotInnerCond; matchOuterCond(m_CombineAnd(
-                 m_Not(m_Specific(InnerSel.Cond)), m_Value(NotInnerCond)))) {
-    // Done!
+  } else if (Value *NotInnerCond; matchOuterCond(
+                 m_CombineAnd(m_NotForbidPoison(m_Specific(InnerSel.Cond)),
+                              m_Value(NotInnerCond)))) {
     std::swap(InnerSel.TrueVal, InnerSel.FalseVal);
     InnerSel.Cond = NotInnerCond;
     SwapInnerSelCond = !SwapInnerSelCond;
@@ -4183,7 +4174,7 @@ static bool isSafeToRemoveBitCeilSelect(ICmpInst::Predicate Pred, Value *Cond0,
       CR = ConstantRange(*C).sub(CR);
       return true;
     }
-    if (match(CtlzOp, m_Not(m_Specific(CommonAncestor)))) {
+    if (match(CtlzOp, m_NotForbidPoison(m_Specific(CommonAncestor)))) {
       CR = CR.binaryNot();
       return true;
     }

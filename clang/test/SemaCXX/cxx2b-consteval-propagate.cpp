@@ -821,6 +821,28 @@ template <class T> void outer() { inner<T>(); }
 template void outer<int>();
 } // namespace delayed_template_parsing
 
+namespace used_before_definition {
+struct S {
+  consteval void mfn() {}
+};
+
+template <int = 0>
+constexpr decltype(&S::mfn) get_mfn();
+
+auto runtime = get_mfn(); // expected-error {{immediate function 'get_mfn<0>' used before it is defined}} \
+                          // expected-note {{in instantiation of function template specialization 'used_before_definition::get_mfn<0>' requested here}}
+using T = decltype(get_mfn<1>());
+
+template <int>
+constexpr decltype(&S::mfn) get_mfn() { return &S::mfn; } // #get_mfn
+// expected-note@#get_mfn {{'get_mfn<0>' defined here}}
+// expected-note@#get_mfn {{'get_mfn<0>' is an immediate function because its body evaluates the address of a consteval function 'mfn'}}
+
+auto p = &get_mfn<1>; // expected-error {{cannot take address of immediate function 'get_mfn<1>' outside of an immediate invocation}}
+                      // expected-note@#get_mfn {{declared here}}
+                      // expected-note@#get_mfn {{'get_mfn<1>' is an immediate function because its body evaluates the address of a consteval function 'mfn'}}
+} // namespace used_before_definition
+
 namespace class_template_members {
 consteval int id(int i) { return i; }
 

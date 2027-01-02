@@ -186,6 +186,8 @@ class LLVMConfig:
                 features.add("target-x86")
             elif re.match(r"^x86_64.*", target_triple):
                 features.add("target-x86_64")
+            elif re.match(r"^amd64.*", target_triple):
+                features.add("target-x86_64")
             elif re.match(r"^aarch64.*", target_triple):
                 features.add("target-aarch64")
             elif re.match(r"^arm64.*", target_triple):

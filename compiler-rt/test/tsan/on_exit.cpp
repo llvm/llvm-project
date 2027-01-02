@@ -1,7 +1,7 @@
 // RUN: %clang_tsan -O1 %s -o %t && %deflake %run %t | FileCheck %s
 
-// on_exit() is not available on Darwin.
-// UNSUPPORTED: darwin
+// on_exit() is not available on Darwin and FreeBSD.
+// UNSUPPORTED: darwin, freebsd
 
 #include "test.h"
 

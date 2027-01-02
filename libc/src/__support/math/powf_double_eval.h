@@ -14,6 +14,7 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_MATH_POWF_DOUBLE_EVAL_H
 #define LLVM_LIBC_SRC___SUPPORT_MATH_POWF_DOUBLE_EVAL_H
 
+#include "hdr/errno_macros.h"
 #include "src/__support/CPP/bit.h"
 #include "src/__support/CPP/optional.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
@@ -216,20 +217,30 @@ check_exact_boundary(float x, float y, uint64_t sign,
     if (LIBC_UNLIKELY(unbiased_exp > 127))
       return fputil::set_overflow<float>(out_sign);
 
-    // Below the minimum subnormal float (2^-149).
-    if (LIBC_UNLIKELY(unbiased_exp < -149)) {
-      fputil::set_errno_if_required(ERANGE);
-      fputil::raise_underflow_except_if_required<float>();
-    }
-
     // Scale factor = sign * 2^exact_exp.
+    using FloatBits = fputil::FPBits<float>;
     using DoubleBits = fputil::FPBits<double>;
     double scale = cpp::bit_cast<double>(
         (static_cast<uint64_t>(exact_exp + DoubleBits::EXP_BIAS)
          << DoubleBits::FRACTION_LEN) |
         sign);
     double exact_d = static_cast<double>(exact_m) * scale;
-    return fputil::cast<float>(exact_d);
+    float res = fputil::cast<float>(exact_d);
+    if (LIBC_UNLIKELY(FloatBits(res).is_inf()))
+      return fputil::set_overflow<float>(out_sign);
+    if (LIBC_UNLIKELY(unbiased_exp < -126 && exact_exp < -149)) {
+      bool underflow = true;
+      if (LIBC_UNLIKELY(FloatBits(res).is_normal())) {
+        if constexpr (fputil::UNDERFLOW_AFTER_ROUNDING) {
+          double r_scaled = exact_d * 0x1.0p126;
+          float r_scaled_f = static_cast<float>(r_scaled);
+          underflow = (FloatBits(r_scaled_f).abs().get_val() < 1.0f);
+        }
+      }
+      if (underflow)
+        fputil::set_errno_if_required(ERANGE);
+    }
+    return res;
   }
   return cpp::nullopt;
 }
@@ -391,11 +402,12 @@ LIBC_INLINE float powf(float x, float y) {
   // Evaluate P(f) ~ (2^f - 1)/f on [-0.5, 0.5] with Estrin's scheme:
   double poly = fputil::estrin_polyeval(f, POWF_EXP2_COEFFS);
 
-  // Normal range: -125 <= k <= 128.
-  // (k + 125) as unsigned <= 253 covers all normal outputs.
+  // Normal range: -125 <= k <= 127.
+  // (k + 125) as unsigned <= 252 covers all strictly normal outputs (2^-125.5
+  // to 2^127.5, never overflowing or underflowing).
   uint64_t k_u = static_cast<uint64_t>(k + 125);
 
-  if (LIBC_LIKELY(k_u <= 253)) {
+  if (LIBC_LIKELY(k_u <= 252)) {
     // Scale by 2^k.
     uint64_t exp2_k_i =
         (static_cast<uint64_t>(static_cast<int>(k) + DoubleBits::EXP_BIAS)
@@ -450,9 +462,56 @@ LIBC_INLINE float powf(float x, float y) {
   }
 
 #ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
-  // Exceptional path: k > 128 (overflow), k < -155 (underflow), or denormal.
+  // Exceptional path: k >= 128 (overflow boundary), k < -155 (underflow), or
+  // denormal (-155 <= k <= -126).
   if (k > 128)
     return fputil::set_overflow<float>(out_sign);
+
+  if (k == 128) {
+    uint64_t exp2_k_i = (static_cast<uint64_t>(128 + DoubleBits::EXP_BIAS)
+                         << DoubleBits::FRACTION_LEN) |
+                        sign;
+    double exp2_k = cpp::bit_cast<double>(exp2_k_i);
+    constexpr double ERR = 0x1.cp-39;
+    constexpr double C_HI = 1.0 + ERR;
+    constexpr double C_LO = 1.0 - ERR;
+    double f_scaled = f * exp2_k;
+    double c_hi = C_HI * exp2_k;
+    double c_lo = C_LO * exp2_k;
+#ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
+    double r_hi = fputil::multiply_add(f_scaled, poly, c_hi);
+    double r_lo = fputil::multiply_add(f_scaled, poly, c_lo);
+#else  // !LIBC_TARGET_CPU_HAS_FMA_DOUBLE
+    double fp = f_scaled * poly;
+    double r_hi = fp + c_hi;
+    double r_lo = fp + c_lo;
+#endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE
+    double r_hi_abs = DoubleBits(r_hi).abs().get_val();
+    double r_lo_abs = DoubleBits(r_lo).abs().get_val();
+    if (LIBC_UNLIKELY(r_lo_abs >= 0x1.0p128))
+      return fputil::set_overflow<float>(out_sign);
+    float upper = static_cast<float>(r_hi);
+    float lower = static_cast<float>(r_lo);
+    if (LIBC_LIKELY(upper == lower && r_hi_abs < 0x1.0p128)) {
+      if (LIBC_UNLIKELY(FloatBits(upper).is_inf()))
+        return fputil::set_overflow<float>(out_sign);
+      return upper;
+    }
+
+#ifndef LIBC_MATH_HAS_SMALL_TABLES
+    if (auto r = check_exact_boundary(orig_x_abs, orig_y, sign, out_sign);
+        LIBC_UNLIKELY(r.has_value()))
+      return r.value();
+#endif // !LIBC_MATH_HAS_SMALL_TABLES
+
+    double r_dd = powf_accurate(x, y, e_x, sign);
+    if (LIBC_UNLIKELY(DoubleBits(r_dd).abs().get_val() >= 0x1.0p128))
+      return fputil::set_overflow<float>(out_sign);
+    float res = static_cast<float>(r_dd);
+    if (LIBC_UNLIKELY(FloatBits(res).is_inf()))
+      return fputil::set_overflow<float>(out_sign);
+    return res;
+  }
 
   if (k < -155)
     return fputil::set_underflow<float>(out_sign);
@@ -540,6 +599,20 @@ LIBC_INLINE float powf(float x, float y) {
 #else  // LIBC_MATH_HAS_SKIP_ACCURATE_PASS
   if (k > 128)
     return fputil::set_overflow<float>(out_sign);
+  if (k == 128) {
+    uint64_t exp2_k_i = (static_cast<uint64_t>(128 + DoubleBits::EXP_BIAS)
+                         << DoubleBits::FRACTION_LEN) |
+                        sign;
+    double exp2_k = cpp::bit_cast<double>(exp2_k_i);
+    double pp = fputil::multiply_add(f, poly, 1.0);
+    double r_d = pp * exp2_k;
+    if (LIBC_UNLIKELY(DoubleBits(r_d).abs().get_val() >= 0x1.0p128))
+      return fputil::set_overflow<float>(out_sign);
+    float res = static_cast<float>(r_d);
+    if (LIBC_UNLIKELY(FloatBits(res).is_inf()))
+      return fputil::set_overflow<float>(out_sign);
+    return res;
+  }
   return fputil::set_underflow<float>(out_sign);
 #endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 }

@@ -13,9 +13,8 @@ define float @ueq(double %lhs, double %rhs, float %true, float %false) {
 ; MIPS32-NEXT:    addiu $2, $sp, 16
 ; MIPS32-NEXT:    c.ueq.d $f12, $f14
 ; MIPS32-NEXT:    movt $1, $2, $fcc0
-; MIPS32-NEXT:    lwc1 $f0, 0($1)
 ; MIPS32-NEXT:    jr $ra
-; MIPS32-NEXT:    nop
+; MIPS32-NEXT:    lwc1 $f0, 0($1)
 ;
 ; MIPS32R6-LABEL: ueq:
 ; MIPS32R6:       # %bb.0: # %entry
@@ -26,8 +25,8 @@ define float @ueq(double %lhs, double %rhs, float %true, float %false) {
 ; MIPS32R6-NEXT:    addiu $3, $sp, 16
 ; MIPS32R6-NEXT:    selnez $1, $3, $1
 ; MIPS32R6-NEXT:    or $1, $1, $2
+; MIPS32R6-NEXT:    jr $ra
 ; MIPS32R6-NEXT:    lwc1 $f0, 0($1)
-; MIPS32R6-NEXT:    jrc $ra
 entry:
   %0 = fcmp ueq double %lhs, %rhs
   %1 = select i1 %0, float %true, float %false

@@ -1,5 +1,7 @@
 ; REQUIRES: asserts
-; RUN: llc < %s -mtriple=x86_64-appel-darwin -cgp-branch-opts=0 -stats 2>&1 | grep "machine-sink"
+; RUN: llc < %s -mtriple=x86_64-appel-darwin -cgp-branch-opts=0 -stats 2>&1 | FileCheck %s
+
+; CHECK: machine-sink
 
 define fastcc void @t() nounwind ssp {
 entry:

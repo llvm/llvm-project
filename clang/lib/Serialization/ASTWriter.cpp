@@ -1568,6 +1568,15 @@ void ASTWriter::WriteControlBlock(Preprocessor &PP, StringRef isysroot) {
     BaseDirectory.assign(BaseDir.begin(), BaseDir.end());
   }
 
+  // -fmodule-serialization-prefix-map is only applied to C++20 named modules.
+  // The reader does not require the input files of those to exist, so their
+  // recorded paths may be remapped freely. The input files of precompiled
+  // headers and header units must be found at their recorded paths, and the
+  // relative paths of Clang modules and relocatable PCH files are resolved
+  // against a base directory.
+  ApplySerializationPrefixMap =
+      isysroot.empty() && isWritingStdCXXNamedModules();
+
   // Module map file
   if (WritingModule && WritingModule->Kind == Module::ModuleMapModule) {
     Record.clear();
@@ -1670,7 +1679,9 @@ void ASTWriter::WriteControlBlock(Preprocessor &PP, StringRef isysroot) {
 
         llvm::append_range(Blob, M.Signature);
 
-        AddPathBlob(M.FileName, Record, Blob);
+        // This names a module file rather than a source file, and the reader
+        // has to find it, so it is not subject to the prefix map.
+        AddPathBlob(M.FileName, Record, Blob, /*IsSourcePath=*/false);
       }
 
       Stream.EmitRecordWithBlob(AbbrevCode, Record, Blob);
@@ -3703,9 +3714,16 @@ void ASTWriter::WriteComments(ASTContext &Context) {
   if (!PP->getPreprocessorOpts().WriteCommentListToPCH)
     return;
 
+  // Visit the files in FileID order. The iteration order of OrderedComments
+  // depends on the numeric FileID values, which shift with the number of
+  // files (e.g. non-affecting module maps) the importer happened to load.
+  auto &OrderedComments = Context.Comments.OrderedComments;
+  SmallVector<FileID, 0> Files(llvm::make_first_range(OrderedComments));
+  llvm::sort(Files);
+
   RecordData Record;
-  for (const auto &FO : Context.Comments.OrderedComments) {
-    for (const auto &OC : FO.second) {
+  for (FileID File : Files) {
+    for (const auto &OC : OrderedComments.find(File)->second) {
       const RawComment *I = OC.second;
       Record.clear();
       AddSourceRange(I->getSourceRange(), Record);
@@ -5615,7 +5633,8 @@ void ASTWriter::AddStringBlob(StringRef Str, RecordDataImpl &Record,
   llvm::append_range(Blob, Str);
 }
 
-bool ASTWriter::PreparePathForOutput(SmallVectorImpl<char> &Path) {
+bool ASTWriter::PreparePathForOutput(SmallVectorImpl<char> &Path,
+                                     bool IsSourcePath) {
   assert(WritingAST && "can't prepare path for output when not writing AST");
 
   // Leave special file names as they are.
@@ -5626,7 +5645,21 @@ bool ASTWriter::PreparePathForOutput(SmallVectorImpl<char> &Path) {
   bool Changed =
       PP->getFileManager().makeAbsolutePath(Path, /*Canonicalize=*/true);
   // Remove a prefix to make the path relative, if relevant.
-  Changed |= adjustFilenameForRelocatableAST(Path, BaseDirectory);
+  if (adjustFilenameForRelocatableAST(Path, BaseDirectory))
+    return true;
+
+  if (!IsSourcePath || !ApplySerializationPrefixMap)
+    return Changed;
+
+  // Otherwise, apply -fmodule-serialization-prefix-map so the AST file does not
+  // depend on the directory it was built in. If multiple entries match, the
+  // last one wins.
+  for (const auto &[From, To] :
+       llvm::reverse(PP->getHeaderSearchInfo()
+                         .getHeaderSearchOpts()
+                         .ModuleSerializationPrefixMap))
+    if (llvm::sys::path::replace_path_prefix(Path, From, To))
+      return true;
 
   return Changed;
 }
@@ -5638,9 +5671,9 @@ void ASTWriter::AddPath(StringRef Path, RecordDataImpl &Record) {
 }
 
 void ASTWriter::AddPathBlob(StringRef Path, RecordDataImpl &Record,
-                            SmallVectorImpl<char> &Blob) {
+                            SmallVectorImpl<char> &Blob, bool IsSourcePath) {
   SmallString<128> FilePath(Path);
-  PreparePathForOutput(FilePath);
+  PreparePathForOutput(FilePath, IsSourcePath);
   AddStringBlob(FilePath, Record, Blob);
 }
 
@@ -5747,6 +5780,7 @@ ASTWriter::WriteAST(llvm::PointerUnion<Sema *, Preprocessor *> Subject,
   PP = nullptr;
   this->WritingModule = nullptr;
   this->BaseDirectory.clear();
+  ApplySerializationPrefixMap = false;
 
   WritingAST = false;
 
@@ -6689,6 +6723,15 @@ void ASTWriter::WriteDeclAndTypes(ASTContext &Context) {
                       FunctionToLambdaMapAbbrev);
   }
 
+  // Implicit instantiations of global module fragment templates whose writing
+  // was deferred: keep those that were written for another reason. An
+  // importer that needs one of the others instantiates it itself.
+  for (const auto &[Template, Specs] : DeferredGMFSpecializations)
+    for (const Decl *Spec : Specs)
+      if (wasDeclEmitted(Spec))
+        SpecializationsUpdates[Template].push_back(Spec);
+  DeferredGMFSpecializations.clear();
+
   if (!SpecializationsUpdates.empty()) {
     WriteSpecializationsUpdates(/*IsPartial=*/false);
     SpecializationsUpdates.clear();
@@ -6970,7 +7013,14 @@ void ASTWriter::WriteDeclUpdatesBlocks(ASTContext &Context,
     }
 
     AddDeclRef(D, OffsetsRecord);
-    OffsetsRecord.push_back(Record.Emit(DECL_UPDATES));
+    // Write the offset relative to the DECLTYPES block, so that the record
+    // (and with it the module signature) doesn't depend on the size of the
+    // unhashed control block that precedes it.
+    uint64_t UpdateOffset = Record.Emit(DECL_UPDATES);
+    assert(DeclTypesBlockStartOffset &&
+           UpdateOffset >= DeclTypesBlockStartOffset &&
+           "DECL_UPDATES emitted outside DECLTYPES block");
+    OffsetsRecord.push_back(UpdateOffset - DeclTypesBlockStartOffset);
   }
 }
 

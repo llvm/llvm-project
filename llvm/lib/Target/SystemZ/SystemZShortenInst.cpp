@@ -15,6 +15,7 @@
 #include "SystemZInstrInfo.h"
 #include "SystemZTargetMachine.h"
 #include "llvm/CodeGen/LiveRegUnits.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
@@ -411,6 +412,7 @@ bool SystemZShortenInstLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 SystemZShortenInstPass::run(MachineFunction &MF,
                             MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   return shortenInstructionsInMF(MF) ? getMachineFunctionPassPreservedAnalyses()
                                            .preserveSet<CFGAnalyses>()
                                      : PreservedAnalyses::all();

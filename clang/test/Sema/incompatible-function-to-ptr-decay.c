@@ -16,3 +16,6 @@ void a() {
   // expected-note@#ofdecl {{passing argument to parameter here}}
 }
 
+void gh50324_f(void);
+__attribute__((address_space(256))) int *gh50324 = gh50324_f;
+// expected-error@-1 {{initializing '__attribute__((address_space(256))) int *' with an expression of type 'void (*)(void)' changes address space of pointer}}

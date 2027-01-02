@@ -81,3 +81,17 @@
 #define X(a) # # # 1
 X(1)
 // CHECK-Identifiers-False: # # # 1
+
+// Concatenation in -x assembler-with-cpp must not retain a leading space
+// from the macro argument passed to the right-hand side of ## (GH25880).
+#define CONCAT(a, b) CONCAT2(a, b)
+#define CONCAT2(a, b) a##b
+#define SYM(x) CONCAT(_, x)
+.macro FUNC_START name
+  .globl SYM (\name)
+SYM (\name):
+.endm
+// CHECK-Identifiers-False: {{^}}.macro FUNC_START name{{$}}
+// CHECK-Identifiers-False-NEXT: {{^}}  .globl _\name{{$}}
+// CHECK-Identifiers-False-NEXT: {{^}}_\name:{{$}}
+// CHECK-Identifiers-False-NEXT: {{^}}.endm{{$}}

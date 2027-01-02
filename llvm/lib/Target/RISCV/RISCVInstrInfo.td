@@ -224,19 +224,21 @@ def ImmZeroAsmOperand : AsmOperandClass {
   let DiagnosticString = "immediate must be zero";
 }
 
-// A parse method for (${gpr}) or 0(${gpr}), where the 0 is be silently ignored.
+// A parse method for (${gpr}) or 0(${gpr}), where the 0 is silently ignored.
 def ZeroOffsetMemOpOperand : AsmOperandClass {
   let Name = "ZeroOffsetMemOpOperand";
   let RenderMethod = "addRegOperands";
-  let PredicateMethod = "isGPR";
+  let PredicateMethod = "isBasePtrReg";
+  let PredicateUsesSubtarget = true;
   let ParserMethod = "parseZeroOffsetMemOp";
+  let DiagnosticType = !strconcat("Invalid", Name);
 }
 
 class MemOperand<RegisterClassLike regClass> : RegisterOperand<regClass> {
   let OperandType = "OPERAND_MEMORY";
 }
 
-def GPRMemZeroOffset : MemOperand<GPR> {
+def BasePtrZeroOffset : MemOperand<BasePtrRegClass> {
   let ParserMatchClass = ZeroOffsetMemOpOperand;
   let PrintMethod = "printZeroOffsetMemOp";
 }
@@ -762,7 +764,7 @@ class Load_ri<bits<3> funct3, string opcodestr, DAGOperand rty = GPR,
 
 class HLoad_r<bits<7> funct7, bits<5> funct5, string opcodestr>
     : RVInstR<funct7, 0b100, OPC_SYSTEM, (outs GPR:$rd),
-              (ins GPRMemZeroOffset:$rs1), opcodestr, "$rd, $rs1"> {
+              (ins BasePtrZeroOffset:$rs1), opcodestr, "$rd, $rs1"> {
   let rs2 = funct5;
 }
 }
@@ -779,7 +781,7 @@ class Store_rri<bits<3> funct3, string opcodestr, DAGOperand rty = GPR,
 
 class HStore_rr<bits<7> funct7, string opcodestr>
     : RVInstR<funct7, 0b100, OPC_SYSTEM, (outs),
-              (ins GPR:$rs2, GPRMemZeroOffset:$rs1),
+              (ins GPR:$rs2, BasePtrZeroOffset:$rs1),
                opcodestr, "$rs2, $rs1"> {
   let rd = 0;
 }
@@ -863,14 +865,14 @@ let isReMaterializable = 1, isAsCheapAsAMove = 1,
 def LUI : RVInstU<OPC_LUI, (outs GPR:$rd), (ins uimm20_lui:$imm20),
                   "lui", "$rd, $imm20">, Sched<[WriteIALU]>;
 
-def AUIPC : RVInstU<OPC_AUIPC, (outs GPR:$rd), (ins uimm20_auipc:$imm20),
+def AUIPC : RVInstU<OPC_AUIPC, (outs PtrReg:$rd), (ins uimm20_auipc:$imm20),
                     "auipc", "$rd, $imm20">, Sched<[WriteIALU]>;
 
-def JAL : RVInstJ<OPC_JAL, (outs GPR:$rd), (ins simm21_lsb0_jal:$imm20),
+def JAL : RVInstJ<OPC_JAL, (outs PtrReg:$rd), (ins simm21_lsb0_jal:$imm20),
                   "jal", "$rd, $imm20">, Sched<[WriteJal]>;
 
-def JALR : RVInstI<0b000, OPC_JALR, (outs GPR:$rd),
-                   (ins GPR:$rs1, simm12_lo_optional:$imm12),
+def JALR : RVInstI<0b000, OPC_JALR, (outs PtrReg:$rd),
+                   (ins PtrReg:$rs1, simm12_lo_optional:$imm12),
                    "jalr", "$rd, ${imm12}(${rs1})">,
            Sched<[WriteJalr, ReadJalr]>;
 } // hasSideEffects = 0, mayLoad = 0, mayStore = 0
@@ -1209,23 +1211,23 @@ def : InstAlias<"bgtu $rs, $rt, $offset",
 def : InstAlias<"bleu $rs, $rt, $offset",
                 (BGEU GPR:$rt, GPR:$rs, bare_simm13_lsb0:$offset), 0>;
 
-def : InstAlias<"j $offset",   (JAL X0, simm21_lsb0_jal:$offset)>;
-def : InstAlias<"jal $offset", (JAL X1, simm21_lsb0_jal:$offset)>;
+def : InstAlias<"j $offset",   (JAL NullReg, simm21_lsb0_jal:$offset)>;
+def : InstAlias<"jal $offset", (JAL ReturnReg, simm21_lsb0_jal:$offset)>;
 
 // Non-zero offset aliases of "jalr" are the lowest weight, followed by the
 // two-register form, then the one-register forms and finally "ret". The
 // "(${rs})" offset-less forms are covered by simm12_lo_optional.
-def : InstAlias<"jr $rs",                (JALR      X0, GPR:$rs, 0), 3>;
-def : InstAlias<"jr ${offset}(${rs})",   (JALR      X0, GPR:$rs, simm12_lo_optional:$offset)>;
-def : InstAlias<"jalr $rs",              (JALR      X1, GPR:$rs, 0), 3>;
-def : InstAlias<"jalr ${offset}(${rs})", (JALR      X1, GPR:$rs, simm12_lo_optional:$offset)>;
-def : InstAlias<"jalr $rd, $rs",         (JALR GPR:$rd, GPR:$rs, 0), 2>;
-def : InstAlias<"ret",                   (JALR      X0,      X1, 0), 4>;
+def : InstAlias<"jr $rs",                (JALR      NullReg, PtrReg:$rs, 0), 3>;
+def : InstAlias<"jr ${offset}(${rs})",   (JALR      NullReg, PtrReg:$rs, simm12_lo_optional:$offset)>;
+def : InstAlias<"jalr $rs",              (JALR    ReturnReg, PtrReg:$rs, 0), 3>;
+def : InstAlias<"jalr ${offset}(${rs})", (JALR    ReturnReg, PtrReg:$rs, simm12_lo_optional:$offset)>;
+def : InstAlias<"jalr $rd, $rs",         (JALR   PtrReg:$rd, PtrReg:$rs, 0), 2>;
+def : InstAlias<"ret",                   (JALR      NullReg, ReturnReg,  0), 4>;
 
 // Non-canonical forms for jump targets also accepted by the assembler.
-def : InstAlias<"jr $rs, $offset",        (JALR      X0, GPR:$rs, simm12_lo:$offset), 0>;
-def : InstAlias<"jalr $rs, $offset",      (JALR      X1, GPR:$rs, simm12_lo:$offset), 0>;
-def : InstAlias<"jalr $rd, $rs, $offset", (JALR GPR:$rd, GPR:$rs, simm12_lo:$offset), 0>;
+def : InstAlias<"jr $rs, $offset",        (JALR      NullReg, PtrReg:$rs, simm12_lo:$offset), 0>;
+def : InstAlias<"jalr $rs, $offset",      (JALR    ReturnReg, PtrReg:$rs, simm12_lo:$offset), 0>;
+def : InstAlias<"jalr $rd, $rs, $offset", (JALR   PtrReg:$rd, PtrReg:$rs, simm12_lo:$offset), 0>;
 
 def : InstAlias<"fence", (FENCE 0xF, 0xF)>; // 0xF == iorw
 
@@ -1324,7 +1326,7 @@ def : InstAlias<"zext.b $rd, $rs", (ANDI GPR:$rd, GPR:$rs, 0xFF)>;
 
 // lpad is always available in the assembler and disassembler, even without
 // enabling Zicfilp, per psABI decision (riscv-non-isa/riscv-elf-psabi-doc#474).
-def : InstAlias<"lpad $imm20", (AUIPC X0, uimm20:$imm20)>;
+def : InstAlias<"lpad $imm20", (AUIPC NullReg, uimm20:$imm20)>;
 
 //===----------------------------------------------------------------------===//
 // .insn directive instructions
@@ -1866,27 +1868,27 @@ def PseudoLongBGEU : LongBccPseudo;
 
 let isBarrier = 1, isBranch = 1, isTerminator = 1 in
 def PseudoBR : Pseudo<(outs), (ins simm21_lsb0_jal:$imm20), [(br bb:$imm20)]>,
-               PseudoInstExpansion<(JAL X0, simm21_lsb0_jal:$imm20)>;
+               PseudoInstExpansion<(JAL NullReg, simm21_lsb0_jal:$imm20)>;
 
 let isBarrier = 1, isBranch = 1, isIndirectBranch = 1, isTerminator = 1 in {
-// Use GPRJALRNonX7 to avoid X7 which is reserved for landing pad labels
+// Use PtrJALRNonX7 to avoid X7 which is reserved for landing pad labels
 // in cf-protection-branch. The NonX7 constraint is applied unconditionally
 // to simplify the code at a negligible performance cost.
 def PseudoBRIND : Pseudo<(outs),
-                         (ins GPRJALRNonX7:$rs1, simm12_lo_optional:$imm12), []>,
-                  PseudoInstExpansion<(JALR X0, GPR:$rs1,
+                         (ins PtrJALRNonX7:$rs1, simm12_lo_optional:$imm12), []>,
+                  PseudoInstExpansion<(JALR NullReg, PtrReg:$rs1,
                                        simm12_lo_optional:$imm12)>;
-def PseudoBRINDX7 : Pseudo<(outs), (ins GPRX7:$rs1, simm12_lo_optional:$imm12),
+def PseudoBRINDX7 : Pseudo<(outs), (ins PtrX7:$rs1, simm12_lo_optional:$imm12),
                            []>,
-                    PseudoInstExpansion<(JALR X0, GPR:$rs1,
+                    PseudoInstExpansion<(JALR NullReg, PtrReg:$rs1,
                                          simm12_lo_optional:$imm12)>;
 }
 
-def : Pat<(riscv_sw_guarded_brind (BrindRegImm (iPTR GPRX7:$rs1), simm12_lo:$imm12)),
-          (PseudoBRINDX7 GPRX7:$rs1, simm12_lo:$imm12)>;
+def : Pat<(riscv_sw_guarded_brind (BrindRegImm (iPTR PtrX7:$rs1), simm12_lo:$imm12)),
+          (PseudoBRINDX7 PtrX7:$rs1, simm12_lo:$imm12)>;
 
-def : Pat<(brind (BrindRegImm (iPTR GPRJALRNonX7:$rs1), simm12_lo:$imm12)),
-          (PseudoBRIND GPRJALRNonX7:$rs1, simm12_lo:$imm12)>;
+def : Pat<(brind (BrindRegImm (iPTR PtrJALRNonX7:$rs1), simm12_lo:$imm12)),
+          (PseudoBRIND PtrJALRNonX7:$rs1, simm12_lo:$imm12)>;
 
 // PseudoCALLReg is a generic pseudo instruction for calls which will eventually
 // expand to auipc and jalr while encoding, with any given register used as the
@@ -1895,7 +1897,7 @@ def : Pat<(brind (BrindRegImm (iPTR GPRJALRNonX7:$rs1), simm12_lo:$imm12)),
 // Define isCodeGenOnly = 0 to support parsing assembly "call" instruction.
 let isCall = 1, isCodeGenOnly = 0, Size = 8, hasSideEffects = 0,
     mayStore = 0, mayLoad = 0 in
-def PseudoCALLReg : Pseudo<(outs GPR:$rd), (ins call_symbol:$func), [],
+def PseudoCALLReg : Pseudo<(outs PtrReg:$rd), (ins call_symbol:$func), [],
                            "call", "$rd, $func">,
                     Sched<[WriteIALU, WriteJalr, ReadJalr]>;
 
@@ -1933,7 +1935,7 @@ def PseudoCALLLpadAlign : Pseudo<(outs),
 let isCall = 1, Defs = [X1], Size = 8, hasSideEffects = 0, mayLoad = 0,
     mayStore = 0 in
 def PseudoCALLIndirectLpadAlign : Pseudo<(outs),
-                                         (ins GPRJALRNonX7:$rs1,
+                                         (ins PtrJALRNonX7:$rs1,
                                               uimm20_auipc:$lpad_label),
                                          []>,
                                   Sched<[WriteJalr, ReadJalr]>;
@@ -1944,20 +1946,20 @@ let Predicates = [HasStdExtSmrnmi] in
 def : Pat<(riscv_mnret_glue), (MNRET)>;
 
 let isCall = 1, Defs = [X1] in {
-// Use GPRJALRNonX7 to avoid X7 which is reserved for landing pad labels
+// Use PtrJALRNonX7 to avoid X7 which is reserved for landing pad labels
 // in cf-protection-branch. The NonX7 constraint is applied unconditionally
 // to simplify the code at a negligible performance cost.
-def PseudoCALLIndirect : Pseudo<(outs), (ins GPRJALRNonX7:$rs1),
-                                [(riscv_call GPRJALRNonX7:$rs1)]>,
-                         PseudoInstExpansion<(JALR X1, GPR:$rs1, 0)>;
-def PseudoCALLIndirectX7 : Pseudo<(outs), (ins GPRX7:$rs1),
-                                  [(riscv_sw_guarded_call GPRX7:$rs1)]>,
-                           PseudoInstExpansion<(JALR X1, GPR:$rs1, 0)>;
+def PseudoCALLIndirect : Pseudo<(outs), (ins PtrJALRNonX7:$rs1),
+                                [(riscv_call PtrJALRNonX7:$rs1)]>,
+                         PseudoInstExpansion<(JALR ReturnReg, PtrReg:$rs1, 0)>;
+def PseudoCALLIndirectX7 : Pseudo<(outs), (ins PtrX7:$rs1),
+                                  [(riscv_sw_guarded_call PtrX7:$rs1)]>,
+                           PseudoInstExpansion<(JALR ReturnReg, PtrReg:$rs1, 0)>;
 }
 
 let isBarrier = 1, isReturn = 1, isTerminator = 1 in
 def PseudoRET : Pseudo<(outs), (ins), [(riscv_ret_glue)]>,
-                PseudoInstExpansion<(JALR X0, X1, 0)>;
+                PseudoInstExpansion<(JALR NullReg, ReturnReg, 0)>;
 
 // PseudoTAIL is a pseudo instruction similar to PseudoCALL and will eventually
 // expand to auipc and jalr while encoding.
@@ -1976,7 +1978,7 @@ def PseudoTAIL : Pseudo<(outs), (ins call_symbol:$dst), [],
 // PseudoTAILReg is the asm form of "tail address, register" where the
 // register specifies the temp for AUIPC+JALR expansion.
 let isCodeGenOnly = 0, hasSideEffects = 0, mayLoad = 0, mayStore = 0 in
-def PseudoTAILReg : Pseudo<(outs GPR:$rs), (ins tail_call_symbol:$dst), [],
+def PseudoTAILReg : Pseudo<(outs PtrReg:$rs), (ins tail_call_symbol:$dst), [],
                             "tail", "$dst, $rs">,
                     Sched<[WriteIALU, WriteJalr, ReadJalr]>;
 // PseudoTAILX7 is CodeGenOnly; used when cf-protection-branch is active.
@@ -1987,15 +1989,15 @@ def PseudoTAILX7 : Pseudo<(outs), (ins call_symbol:$dst), []>,
 }
 
 let isCall = 1, isTerminator = 1, isReturn = 1, isBarrier = 1, Uses = [X2] in {
-// Use GPRTCNonX7 to avoid X7 which is reserved for landing pad labels
+// Use PtrTCNonX7 to avoid X7 which is reserved for landing pad labels
 // in cf-protection-branch. The NonX7 constraint is applied unconditionally
 // to simplify the code at a negligible performance cost.
-def PseudoTAILIndirect : Pseudo<(outs), (ins GPRTCNonX7:$rs1),
-                                [(riscv_tail GPRTCNonX7:$rs1)]>,
-                         PseudoInstExpansion<(JALR X0, GPR:$rs1, 0)>;
-def PseudoTAILIndirectX7 : Pseudo<(outs), (ins GPRX7:$rs1),
-                                  [(riscv_sw_guarded_tail GPRX7:$rs1)]>,
-                           PseudoInstExpansion<(JALR X0, GPR:$rs1, 0)>;
+def PseudoTAILIndirect : Pseudo<(outs), (ins PtrTCNonX7:$rs1),
+                                [(riscv_tail PtrTCNonX7:$rs1)]>,
+                         PseudoInstExpansion<(JALR NullReg, PtrReg:$rs1, 0)>;
+def PseudoTAILIndirectX7 : Pseudo<(outs), (ins PtrX7:$rs1),
+                                  [(riscv_sw_guarded_tail PtrX7:$rs1)]>,
+                           PseudoInstExpansion<(JALR NullReg, PtrReg:$rs1, 0)>;
 }
 
 def : Pat<(riscv_tail (iPTR tglobaladdr:$dst)),
@@ -2009,7 +2011,7 @@ def : Pat<(riscv_sw_guarded_tail (iPTR texternalsym:$dst)),
 
 let isCall = 0, isBarrier = 1, isBranch = 1, isTerminator = 1, Size = 8,
     isCodeGenOnly = 0, hasSideEffects = 0, mayStore = 0, mayLoad = 0 in
-def PseudoJump : Pseudo<(outs GPR:$rd), (ins pseudo_jump_symbol:$target), [],
+def PseudoJump : Pseudo<(outs PtrReg:$rd), (ins pseudo_jump_symbol:$target), [],
                         "jump", "$target, $rd">,
                  Sched<[WriteIALU, WriteJalr, ReadJalr]>;
 
@@ -2099,8 +2101,8 @@ def tlsdesc_call_symbol : Operand<XLenVT> {
 // as a hint to the linker.
 let isCall = 1, isCodeGenOnly = 0, Size = 8, hasSideEffects = 0,
     mayStore = 0, mayLoad = 0 in
-def PseudoTLSDESCCall : Pseudo<(outs GPR:$rd),
-                         (ins GPR:$rs1, simm12_lo:$imm12, tlsdesc_call_symbol:$src), [],
+def PseudoTLSDESCCall : Pseudo<(outs PtrReg:$rd),
+                         (ins PtrReg:$rs1, simm12_lo:$imm12, tlsdesc_call_symbol:$src), [],
                          "jalr", "$rd, ${imm12}(${rs1}), $src">,
                          Sched<[WriteJalr, ReadJalr]> {
   let Defs = !listconcat([X10], TLSDESCVClobbers);

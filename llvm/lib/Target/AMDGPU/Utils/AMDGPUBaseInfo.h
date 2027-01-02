@@ -1041,12 +1041,6 @@ unsigned mapWMMA2AddrTo3AddrOpcode(unsigned Opc);
 void initDefaultAMDKernelCodeT(AMDGPUMCKernelCodeT &Header,
                                const MCSubtargetInfo &STI);
 
-bool isReadOnlySegment(const GlobalValue *GV);
-
-/// \returns True if constants should be emitted to .text section for given
-/// target triple \p TT, false otherwise.
-bool shouldEmitConstantsToTextSection(const Triple &TT);
-
 /// Returns a valid charcode or 0 in the first entry if this is a valid physical
 /// register name. Followed by the start register number, and the register
 /// width. Does not validate the number of registers exists in the class. Unlike

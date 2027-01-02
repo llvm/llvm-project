@@ -116,6 +116,7 @@ private:
   void ParseTypeSpecifierSeq(std::string &type_name);
   std::optional<std::string> ParseTypeSpecifier();
   std::optional<std::string> ParseTypeName();
+  std::vector<Token> ParseTypeDeclarators();
   CompilerType ResolveTypeDeclarators(CompilerType type,
                                       const std::vector<Token> &ptr_operators);
 

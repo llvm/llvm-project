@@ -383,10 +383,8 @@ def err_ppc_impossible_musttail: Error<
   "external calls cannot be tail called on PPC}0"
   >;
 def err_mips_impossible_musttail: Error<
-  "'musttail' attribute for this call is impossible because %select{"
-  "the MIPS16 ABI does not support tail calls|"
-  "MIPS N32/N64 PIC code cannot tail call a preemptible function}0"
-  >;
+  "'musttail' attribute for this call is impossible because the MIPS16 ABI "
+  "does not support tail calls">;
 def err_aix_musttail_unsupported: Error<
   "'musttail' attribute is not supported on AIX">;
 def err_musttail_noexcept_mismatch: Error<

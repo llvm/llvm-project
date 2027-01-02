@@ -12,13 +12,13 @@
 //
 //===----------------------------------------------------------------------===//
 
-
 #include "X86.h"
 #include "X86InstrInfo.h"
 #include "X86Subtarget.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/CodeGen/LazyMachineBlockFrequencyInfo.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBlockFrequencyInfo.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -29,6 +29,7 @@
 #include "llvm/CodeGen/TargetSchedule.h"
 #include "llvm/IR/Analysis.h"
 #include "llvm/IR/Function.h"
+#include "llvm/InitializePasses.h"
 
 using namespace llvm;
 
@@ -104,6 +105,13 @@ namespace {
   char X86PadShortFunctionsLegacy::ID = 0;
 }
 
+INITIALIZE_PASS_BEGIN(X86PadShortFunctionsLegacy, DEBUG_TYPE,
+                      "X86 Atom pad short functions", false, false)
+INITIALIZE_PASS_DEPENDENCY(ProfileSummaryInfoWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(LazyMachineBlockFrequencyInfoPass)
+INITIALIZE_PASS_END(X86PadShortFunctionsLegacy, DEBUG_TYPE,
+                    "X86 Atom pad short functions", false, false)
+
 FunctionPass *llvm::createX86PadShortFunctionsLegacyPass() {
   return new X86PadShortFunctionsLegacy();
 }
@@ -124,6 +132,7 @@ bool X86PadShortFunctionsLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 X86PadShortFunctionsPass::run(MachineFunction &MF,
                               MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   X86PadShortFunctionsImpl Impl;
   bool Changed = Impl.runOnMachineFunction(
       MF,

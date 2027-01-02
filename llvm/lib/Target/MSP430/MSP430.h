@@ -55,11 +55,16 @@ class MSP430BranchSelectPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
 };
 
 FunctionPass *createMSP430BranchSelectLegacyPass();
 
 void initializeMSP430AsmPrinterPass(PassRegistry &);
+void initializeMSP430BranchSelectLegacyPassPass(PassRegistry &);
 void initializeMSP430DAGToDAGISelLegacyPass(PassRegistry &);
 
 } // namespace llvm

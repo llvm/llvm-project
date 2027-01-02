@@ -786,6 +786,11 @@ DecodeStatus AMDGPUDisassembler::getInstruction(MCInst &MI, uint64_t &Size,
                         DecW, Address, CS))
         break;
 
+      if (isGFX1260Only() &&
+          tryDecodeInst(DecoderTableGFX126096, DecoderTableGFX1260_FAKE1696, MI,
+                        DecW, Address, CS))
+        break;
+
       if (isGFX1250() &&
           tryDecodeInst(DecoderTableGFX125096, DecoderTableGFX1250_FAKE1696, MI,
                         DecW, Address, CS))
@@ -875,6 +880,11 @@ DecodeStatus AMDGPUDisassembler::getInstruction(MCInst &MI, uint64_t &Size,
       if (isGFX10() && tryDecodeInst(DecoderTableGFX1064, MI, QW, Address, CS))
         break;
 
+      if (isGFX1260Only() &&
+          tryDecodeInst(DecoderTableGFX126064, DecoderTableGFX1260_FAKE1664, MI,
+                        QW, Address, CS))
+        break;
+
       if (isGFX1250() &&
           tryDecodeInst(DecoderTableGFX125064, DecoderTableGFX1250_FAKE1664, MI,
                         QW, Address, CS))
@@ -961,6 +971,11 @@ DecodeStatus AMDGPUDisassembler::getInstruction(MCInst &MI, uint64_t &Size,
                         Address, CS))
         break;
 
+      if (isGFX1260Only() &&
+          tryDecodeInst(DecoderTableGFX126032, DecoderTableGFX1260_FAKE1632, MI,
+                        DW, Address, CS))
+        break;
+
       if (isGFX1250() &&
           tryDecodeInst(DecoderTableGFX125032, DecoderTableGFX1250_FAKE1632, MI,
                         DW, Address, CS))
@@ -999,13 +1014,13 @@ DecodeStatus AMDGPUDisassembler::getInstruction(MCInst &MI, uint64_t &Size,
       convertVOP3DPPInst(MI); // Regular VOP3 case
   }
 
-  convertTrue16OpSel(MI);
-
   if (AMDGPU::isMAC(MI.getOpcode())) {
     // Insert dummy unused src2_modifiers.
     insertNamedMCOperand(MI, MCOperand::createImm(0),
                          AMDGPU::OpName::src2_modifiers);
   }
+
+  convertTrue16OpSel(MI);
 
   if (MI.getOpcode() == AMDGPU::V_CVT_SR_BF8_F32_e64_dpp ||
       MI.getOpcode() == AMDGPU::V_CVT_SR_FP8_F32_e64_dpp) {
@@ -2579,6 +2594,10 @@ bool AMDGPUDisassembler::isGFX12Plus() const {
 }
 
 bool AMDGPUDisassembler::isGFX1250() const { return AMDGPU::isGFX1250(STI); }
+
+bool AMDGPUDisassembler::isGFX1260Only() const {
+  return STI.hasFeature(AMDGPU::FeatureGFX1260Insts);
+}
 
 bool AMDGPUDisassembler::isGFX1250Plus() const {
   return AMDGPU::isGFX1250Plus(STI);

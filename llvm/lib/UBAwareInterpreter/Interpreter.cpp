@@ -136,6 +136,10 @@ class InstExecutor : public InstVisitor<InstExecutor, void>,
   AnyValue None;
   std::list<AnyValue> UnsupportedConstantValues;
   Library Lib;
+  Function &EntryFunc;
+  SmallVector<AnyValue> EntryArgs;
+  SmallVector<IntrusiveRefCntPtr<MemoryObject>> EntryByValArgs;
+  AnyValue &EntryRetVal;
 
   const AnyValue &getValue(Value *V) {
     if (auto *C = dyn_cast<Constant>(V)) {
@@ -1140,10 +1144,8 @@ public:
   InstExecutor(Context &C, EventHandler &H, Function &F,
                ArrayRef<AnyValue> Args, AnyValue &RetVal)
       : ExecutorBase(C, H), DL(Ctx.getDataLayout()),
-        Lib(Ctx, Handler, DL, static_cast<ExecutorBase &>(*this)) {
-    CallStack.emplace_back(F, /*CallSite=*/nullptr, /*LastFrame=*/nullptr, Args,
-                           RetVal, Ctx.getTLIImpl());
-  }
+        Lib(Ctx, Handler, DL, static_cast<ExecutorBase &>(*this)), EntryFunc(F),
+        EntryArgs(Args.begin(), Args.end()), EntryRetVal(RetVal) {}
 
   void visitReturnInst(ReturnInst &RI) {
     if (auto *RV = RI.getReturnValue())
@@ -1190,15 +1192,7 @@ public:
     reportImmediateUB() << "Unreachable code.";
   }
 
-  void visitCallBrInst(CallBrInst &CI) {
-    if (isNoopInlineAsm(CI.getCalledOperand(), CI.getType())) {
-      jumpTo(CI, CI.getDefaultDest());
-      return;
-    }
-
-    Handler.onUnrecognizedInstruction(CI);
-    setFailed();
-  }
+  void visitCallBrInst(CallBrInst &CI) { enterCall(CI); }
 
   void visitIndirectBrInst(IndirectBrInst &IBI) {
     auto &Target = getValue(IBI.getAddress());
@@ -1218,38 +1212,67 @@ public:
     reportImmediateUB() << "Indirect branch on invalid target BB.";
   }
 
+  bool finishCalleeReturn(Function *Callee, Type *RetTy,
+                          AttributeList CallSiteAttrs, AnyValue &RetVal) {
+    if (CallSiteAttrs.hasFnAttr(Attribute::NoReturn) ||
+        (Callee && Callee->doesNotReturn())) {
+      reportImmediateUB() << "Return from a noreturn function/callsite.";
+      return false;
+    }
+
+    if (!RetTy->isVoidTy()) {
+      // Handle attributes on the return value (Attributes from resolved callee
+      // should be applied if available).
+      AttributeSet AttrsAtCallSite = CallSiteAttrs.getRetAttrs();
+      AttributeSet AttrsAtCallee =
+          Callee ? Callee->getAttributes().getRetAttrs() : AttributeSet();
+      handleAttributes(RetTy, RetVal, AttrsAtCallSite, AttrsAtCallee);
+      if (hasProgramExited())
+        return false;
+    }
+    return true;
+  }
+
+  void
+  freeByValArgs(SmallVectorImpl<IntrusiveRefCntPtr<MemoryObject>> &ByValArgs) {
+    for (auto &ByValArg : ByValArgs)
+      Ctx.free(*ByValArg);
+    ByValArgs.clear();
+  }
+
   void returnFromCallee() {
     if (hasProgramExited())
       return;
 
     auto &CB = cast<CallBase>(*CurrentFrame->PC);
-    if (CB.doesNotReturn() || (CurrentFrame->ResolvedCallee &&
-                               CurrentFrame->ResolvedCallee->doesNotReturn()))
-      reportImmediateUB() << "Return from a noreturn function/callsite.";
-
     AnyValue &RetVal = CurrentFrame->CalleeRetVal;
     if (Function *Oracle = getSpeculativeLoadOracle(CB)) {
       // RetVal is the oracle's result; use it to complete the load.
       handleAttributes(Oracle->getReturnType(), RetVal, AttributeSet(),
                        Oracle->getAttributes().getRetAttrs());
+      if (hasProgramExited())
+        return;
       RetVal =
           callSpeculativeLoadIntrinsic(CB, CurrentFrame->CalleeArgs[0], RetVal);
       if (hasProgramExited())
         return;
     }
     CurrentFrame->CalleeArgs.clear();
-    if (Type *RetTy = CB.getType(); !RetTy->isVoidTy()) {
-      // Handle attributes on the return value (Attributes from resolved callee
-      // should be applied if available).
-      AttributeSet AttrsAtCallSite = CB.getRetAttributes();
-      AttributeSet AttrsAtCallee =
-          CurrentFrame->ResolvedCallee->getAttributes().getRetAttrs();
+
+    Type *RetTy = CB.getType();
+    if (!RetTy->isVoidTy()) {
       if (auto *FPMO = dyn_cast<FPMathOperator>(&CB)) {
         if (FastMathFlags FMF = FPMO->getFastMathFlags(); FMF.any())
           RetVal = handleFMFFlags(std::move(RetVal), FMF, /*IsInput=*/false);
       }
-      handleAttributes(RetTy, RetVal, AttrsAtCallSite, AttrsAtCallee);
+    }
+    if (!finishCalleeReturn(CurrentFrame->ResolvedCallee, RetTy,
+                            CB.getAttributes(), RetVal))
+      return;
+    if (!RetTy->isVoidTy()) {
       handleMetadata(RetTy, RetVal, CB);
+      if (hasProgramExited())
+        return;
     }
     if (CurrentFrame->HasInaccessibleStackObjects) {
       setFrameStackInaccessible(*CurrentFrame, false);
@@ -1257,12 +1280,15 @@ public:
     }
     setResult(CB, std::move(RetVal));
 
-    for (auto &ByValArg : CurrentFrame->CalleeByValArgs)
-      Ctx.free(*ByValArg);
-    CurrentFrame->CalleeByValArgs.clear();
+    freeByValArgs(CurrentFrame->CalleeByValArgs);
+
+    if (hasProgramExited())
+      return;
 
     if (auto *II = dyn_cast<InvokeInst>(&CB))
       jumpTo(*II, II->getNormalDest());
+    else if (auto *CBI = dyn_cast<CallBrInst>(&CB))
+      jumpTo(*CBI, CBI->getDefaultDest());
     else if (CurrentFrame->State == FrameState::Pending)
       ++CurrentFrame->PC;
   }
@@ -2518,6 +2544,8 @@ public:
       return callVPArithmetic(CB, Args);
 
     default:
+      if (auto Res = Handler.onUnsupportedIntrinsic(CB, Args, *this))
+        return *Res;
       Handler.onUnrecognizedInstruction(CB);
       setFailed();
       return AnyValue();
@@ -2684,40 +2712,35 @@ public:
              "Unexpected stack object accessibility state.");
       Obj->setIsInaccessible(Inaccessible);
     }
-    if (F.LastFrame) {
-      for (auto &Obj : F.LastFrame->CalleeByValArgs) {
-        assert(Obj->isInaccessible() != Inaccessible &&
-               "Unexpected byval object accessibility state.");
-        Obj->setIsInaccessible(Inaccessible);
-      }
+    auto &ByValArgs =
+        F.LastFrame ? F.LastFrame->CalleeByValArgs : EntryByValArgs;
+    for (auto &Obj : ByValArgs) {
+      assert(Obj->isInaccessible() != Inaccessible &&
+             "Unexpected byval object accessibility state.");
+      Obj->setIsInaccessible(Inaccessible);
+    }
+  }
+
+  void checkVScaleRange(const Function &F) {
+    Attribute Attr = F.getFnAttribute(Attribute::VScaleRange);
+    if (!Attr.isValid())
+      return;
+    uint32_t VScale = Ctx.getVScale();
+    unsigned Min = Attr.getVScaleRangeMin();
+    std::optional<unsigned> Max = Attr.getVScaleRangeMax();
+    if (VScale < Min || (Max && VScale > *Max)) {
+      reportImmediateUB() << "The vscale value " << VScale << " violates "
+                          << Attr.getAsString() << " attribute on @"
+                          << F.getName() << ".";
     }
   }
 
   void enterCall(CallBase &CB) {
     Function *Callee = CB.getCalledFunction();
-    // TODO: handle initializes
-    auto &CalleeArgs = CurrentFrame->CalleeArgs;
-    assert(CalleeArgs.empty() &&
-           "Forgot to call returnFromCallee before entering a new call.");
-    for (Value *Arg : CB.args())
-      CalleeArgs.push_back(getValue(Arg));
+    auto *Asm = dyn_cast<InlineAsm>(CB.getCalledOperand());
 
-    if (!Callee) {
-      Value *CalledOperand = CB.getCalledOperand();
-      if (isNoopInlineAsm(CalledOperand, CB.getType())) {
-        CurrentFrame->ResolvedCallee = nullptr;
-        CurrentFrame->CalleeRetVal = AnyValue();
-        returnFromCallee();
-        return;
-      }
-
-      if (isa<InlineAsm>(CalledOperand)) {
-        Handler.onUnrecognizedInstruction(CB);
-        setFailed();
-        return;
-      }
-
-      auto &CalleeVal = getValue(CalledOperand);
+    if (!Callee && !Asm) {
+      auto &CalleeVal = getValue(CB.getCalledOperand());
       if (CalleeVal.isPoison()) {
         reportImmediateUB() << "Indirect call through poison function pointer.";
         return;
@@ -2737,111 +2760,74 @@ public:
       }
     }
 
-    assert(Callee && "Expected a resolved callee function.");
-    assert(
-        Callee->getFunctionType() == CB.getFunctionType() &&
-        "Expected the callee function type to match the call site signature.");
-    if (!Callee->isIntrinsic() &&
-        Callee->getCallingConv() != CB.getCallingConv()) {
-      reportImmediateUB()
-          << "Mismatched calling convention between callee and callsite.";
-      return;
-    }
-
-    // Copy byval arguments before marking caller stack objects inaccessible on
-    // tail calls.
-    for (auto [I, Arg] : enumerate(CB.args())) {
-      Type *ArgTy = Arg->getType();
-      AnyValue &ArgVal = CalleeArgs[I];
-
-      // CallBase::paramHasAttr also checks parameter attributes at known
-      // callee. We do it explicitly to avoid duplication.
-      AttributeSet AttrsAtCallSite = CB.getParamAttributes(I);
-      AttributeSet AttrsAtCallee = Callee->getAttributes().getParamAttrs(I);
-
-      if (ArgTy->isPointerTy()) {
-        auto *ByValTy = AttrsAtCallSite.getByValType();
-        auto *ByValTyFromCallee = AttrsAtCallee.getByValType();
-        if (ByValTy != ByValTyFromCallee) {
-          reportImmediateUB()
-              << "Mismatched byval attribute between callee and callsite.";
-          return;
-        }
-        if (ByValTy) {
-          if (ArgVal.isPoison()) {
-            reportImmediateUB() << "Invalid poison byval pointer argument.";
-            return;
-          }
-
-          uint64_t Size = Ctx.getEffectiveTypeAllocSize(ByValTy);
-          MaybeAlign AllocAlign = AttrsAtCallSite.getAlignment();
-          // Ignore the alignment at the callsite when it is set on the callee.
-          if (MaybeAlign CalleeAlign = AttrsAtCallee.getAlignment())
-            AllocAlign = CalleeAlign;
-          if (!AllocAlign.has_value()) {
-            // If the alignment is not specified, we use the default ABI
-            // alignment. This is the default behavior of
-            // TargetLoweringBase::getByValTypeAlignment.
-            AllocAlign = DL.getABITypeAlign(ByValTy);
-          }
-          assert(I < Callee->arg_size() &&
-                 "Byval pointers cannot be passed via variadic arguments.");
-          if (Ctx.exceedsMaxObjectSize(Size, ArgTy->getPointerAddressSpace())) {
-            reportImmediateUB()
-                << "Byval argument with size that exceeds the maximum object "
-                   "size. Size: "
-                << Size;
-            return;
-          }
-          auto Obj = Ctx.allocate(
-              Size, AllocAlign->value(), Callee->getArg(I)->getName(),
-              ArgTy->getPointerAddressSpace(), MemInitKind::Uninitialized,
-              MemAllocKind::Stack);
-          if (!Obj) {
-            reportError()
-                << "Insufficient stack space for byval pointer argument.";
-            return;
-          }
-          if (auto [MO, Offset] = verifyMemAccess(
-                  ArgVal.asPointer(), Size,
-                  std::max(AllocAlign.value(),
-                           AttrsAtCallSite.getAlignment().valueOrOne()),
-                  /*IsStore=*/false);
-              MO)
-            copy(MO->getBytes().slice(Offset, Size), Obj->getBytes().begin());
-          else
-            return;
-          CurrentFrame->CalleeByValArgs.push_back(Obj);
-          ArgVal = Ctx.deriveFromMemoryObject(std::move(Obj));
-        }
+    if (Callee) {
+      assert(Callee->getFunctionType() == CB.getFunctionType() &&
+             "Expected the callee function type to match the call site "
+             "signature.");
+      if (!Callee->isIntrinsic() &&
+          Callee->getCallingConv() != CB.getCallingConv()) {
+        reportImmediateUB()
+            << "Mismatched calling convention between callee and callsite.";
+        return;
       }
     }
 
-    if (CB.isTailCall()) {
-      setFrameStackInaccessible(*CurrentFrame, true);
-      CurrentFrame->HasInaccessibleStackObjects = true;
+    SmallVector<Function *, 4> CallCallees;
+    if (Callee && CB.getCalleesMetadata(CallCallees) &&
+        !is_contained(CallCallees, Callee)) {
+      reportImmediateUB() << "The callee @" << Callee->getName()
+                          << " is not listed in the !callees metadata "
+                          << *CB.getMetadata(LLVMContext::MD_callees);
+      return;
     }
 
-    // Handle parameter attributes (Attributes from resolved callee should be
-    // applied if available).
-    for (auto [I, Arg] : enumerate(CB.args())) {
-      Type *ArgTy = Arg->getType();
-      AnyValue &ArgVal = CalleeArgs[I];
-      AttributeSet AttrsAtCallSite = CB.getParamAttributes(I);
-      AttributeSet AttrsAtCallee = Callee->getAttributes().getParamAttrs(I);
-      handleAttributes(ArgTy, ArgVal, AttrsAtCallSite, AttrsAtCallee);
+    auto &CalleeArgs = CurrentFrame->CalleeArgs;
+    assert(CalleeArgs.empty() &&
+           "Forgot to call returnFromCallee before entering a new call.");
+    for (Value *Arg : CB.args())
+      CalleeArgs.push_back(getValue(Arg));
+
+    SmallVector<Type *, 8> VarArgTypes;
+    ArrayRef<Type *> ArgTypes = CB.getFunctionType()->params();
+    if (CB.getFunctionType()->isVarArg()) {
+      VarArgTypes.reserve(CB.arg_size());
+      for (Value *Arg : CB.args())
+        VarArgTypes.push_back(Arg->getType());
+      ArgTypes = VarArgTypes;
     }
-    if (hasProgramExited())
+    if (!prepareCalleeEntry(Callee, CB.getAttributes(), ArgTypes,
+                            CB.isTailCall(), CalleeArgs,
+                            CurrentFrame->CalleeByValArgs))
       return;
 
     CurrentFrame->ResolvedCallee = Callee;
+    if (Asm) {
+      if (isNoopInlineAsm(Asm, CB.getType())) {
+        // TODO: Compute the result from the tied input operands in CalleeArgs
+        // instead of returning an empty value.
+        CurrentFrame->CalleeRetVal = AnyValue();
+        returnFromCallee();
+        return;
+      }
+
+      // TODO: Give external handlers a chance to handle unrecognized inline
+      // asm before failing.
+      Handler.onUnrecognizedInstruction(CB);
+      setFailed();
+      return;
+    }
     ArrayRef<AnyValue> Args = CalleeArgs;
     if (Function *Oracle = getSpeculativeLoadOracle(CB)) {
+      checkVScaleRange(*Oracle);
+      if (hasProgramExited())
+        return;
       Args = Args.drop_front(3);
       for (auto [Arg, ArgVal] :
            zip_equal(Oracle->args(), MutableArrayRef(CalleeArgs).drop_front(3)))
         handleAttributes(Arg.getType(), ArgVal, AttributeSet(),
                          Arg.getAttributes());
+      if (hasProgramExited())
+        return;
       Callee = Oracle;
     }
     if (Callee->isIntrinsic()) {
@@ -2865,6 +2851,107 @@ public:
       CallStack.emplace_back(*Callee, &CB, CurrentFrame, Args, RetVal,
                              Ctx.getTLIImpl());
     }
+  }
+
+  bool prepareCalleeEntry(
+      Function *Callee, std::optional<AttributeList> CallSiteAttrs,
+      ArrayRef<Type *> ArgTypes, bool IsTailCall,
+      MutableArrayRef<AnyValue> CalleeArgs,
+      SmallVectorImpl<IntrusiveRefCntPtr<MemoryObject>> &ByValArgs) {
+    if (Callee) {
+      checkVScaleRange(*Callee);
+      if (hasProgramExited())
+        return false;
+    }
+
+    // TODO: handle initializes
+    if (Callee) {
+      // Copy byval arguments before marking caller stack objects inaccessible
+      // on tail calls.
+      for (auto [I, ArgTy] : enumerate(ArgTypes)) {
+        AnyValue &ArgVal = CalleeArgs[I];
+        AttributeSet AttrsAtCallSite =
+            CallSiteAttrs ? CallSiteAttrs->getParamAttrs(I) : AttributeSet();
+        AttributeSet AttrsAtCallee = Callee->getAttributes().getParamAttrs(I);
+
+        if (ArgTy->isPointerTy()) {
+          auto *ByValTyFromCallee = AttrsAtCallee.getByValType();
+          auto *ByValTy = CallSiteAttrs ? AttrsAtCallSite.getByValType()
+                                        : ByValTyFromCallee;
+          if (ByValTy != ByValTyFromCallee) {
+            reportImmediateUB()
+                << "Mismatched byval attribute between callee and callsite.";
+            return false;
+          }
+          if (ByValTy) {
+            if (ArgVal.isPoison()) {
+              reportImmediateUB() << "Invalid poison byval pointer argument.";
+              return false;
+            }
+
+            uint64_t Size = Ctx.getEffectiveTypeAllocSize(ByValTy);
+            MaybeAlign AllocAlign = AttrsAtCallSite.getAlignment();
+            // Ignore the alignment at the callsite when it is set on the
+            // callee.
+            if (MaybeAlign CalleeAlign = AttrsAtCallee.getAlignment())
+              AllocAlign = CalleeAlign;
+            if (!AllocAlign.has_value()) {
+              // If the alignment is not specified, we use the default ABI
+              // alignment. This is the default behavior of
+              // TargetLoweringBase::getByValTypeAlignment.
+              AllocAlign = DL.getABITypeAlign(ByValTy);
+            }
+            assert(I < Callee->arg_size() &&
+                   "Byval pointers cannot be passed via variadic arguments.");
+            if (Ctx.exceedsMaxObjectSize(Size,
+                                         ArgTy->getPointerAddressSpace())) {
+              reportImmediateUB()
+                  << "Byval argument with size that exceeds the maximum object "
+                     "size. Size: "
+                  << Size;
+              return false;
+            }
+            auto Obj = Ctx.allocate(
+                Size, AllocAlign->value(), Callee->getArg(I)->getName(),
+                ArgTy->getPointerAddressSpace(), MemInitKind::Uninitialized,
+                MemAllocKind::Stack);
+            if (!Obj) {
+              reportError()
+                  << "Insufficient stack space for byval pointer argument.";
+              return false;
+            }
+            if (auto [MO, Offset] = verifyMemAccess(
+                    ArgVal.asPointer(), Size,
+                    std::max(AllocAlign.value(),
+                             AttrsAtCallSite.getAlignment().valueOrOne()),
+                    /*IsStore=*/false);
+                MO)
+              copy(MO->getBytes().slice(Offset, Size), Obj->getBytes().begin());
+            else
+              return false;
+            ByValArgs.push_back(Obj);
+            ArgVal = Ctx.deriveFromMemoryObject(std::move(Obj));
+          }
+        }
+      }
+    }
+
+    if (IsTailCall) {
+      assert(CurrentFrame && "Expected a caller frame for tail call.");
+      setFrameStackInaccessible(*CurrentFrame, true);
+      CurrentFrame->HasInaccessibleStackObjects = true;
+    }
+
+    // Handle parameter attributes (Attributes from resolved callee should be
+    // applied if available).
+    for (auto [I, ArgTy] : enumerate(ArgTypes)) {
+      AttributeSet AttrsAtCallSite =
+          CallSiteAttrs ? CallSiteAttrs->getParamAttrs(I) : AttributeSet();
+      AttributeSet AttrsAtCallee =
+          Callee ? Callee->getAttributes().getParamAttrs(I) : AttributeSet();
+      handleAttributes(ArgTy, CalleeArgs[I], AttrsAtCallSite, AttrsAtCallee);
+    }
+    return !hasProgramExited();
   }
 
   void visitCallInst(CallInst &CI) { enterCall(CI); }
@@ -3343,6 +3430,16 @@ public:
       setFailed();
   }
 
+  void visitVAArgInst(VAArgInst &I) {
+    auto &VAPtr = getValue(I.getPointerOperand());
+    if (auto Res = Handler.onVAArg(I, VAPtr, *this)) {
+      setResult(I, *Res);
+      return;
+    }
+    Handler.onUnrecognizedInstruction(I);
+    setFailed();
+  }
+
   void visitInstruction(Instruction &I) {
     Handler.onUnrecognizedInstruction(I);
     setFailed();
@@ -3469,11 +3566,23 @@ public:
   ProgramExitInfo runMainLoop() {
     uint32_t MaxSteps = Ctx.getMaxSteps();
     uint32_t Steps = 0;
+    assert(
+        (EntryArgs.size() == EntryFunc.arg_size() ||
+         (EntryFunc.isVarArg() && EntryArgs.size() >= EntryFunc.arg_size())) &&
+        "Expected enough arguments to call the function.");
+    assert(!EntryFunc.isDeclaration() &&
+           "Entry function must be a definition.");
+    if (prepareCalleeEntry(&EntryFunc, /*CallSiteAttrs=*/std::nullopt,
+                           EntryFunc.getFunctionType()->params(),
+                           /*IsTailCall=*/false, EntryArgs, EntryByValArgs))
+      CallStack.emplace_back(EntryFunc, /*CallSite=*/nullptr,
+                             /*LastFrame=*/nullptr, EntryArgs, EntryRetVal,
+                             Ctx.getTLIImpl());
     while (!hasProgramExited() && !CallStack.empty()) {
       Frame &Top = CallStack.back();
       CurrentFrame = &Top;
       if (Top.State == FrameState::Entry) {
-        Handler.onFunctionEntry(Top.Func, Top.Args, Top.CallSite);
+        Handler.onFunctionEntry(Top.Func, Top.Args, Top.CallSite, *this);
       } else {
         assert(Top.State == FrameState::Pending &&
                "Expected to return from a callee.");
@@ -3514,18 +3623,25 @@ public:
       if (Top.State == FrameState::Exit) {
         assert((Top.Func.getReturnType()->isVoidTy() || !Top.RetVal.isNone()) &&
                "Expected return value to be set on function exit.");
-        Handler.onFunctionExit(Top.Func, Top.RetVal);
+        Handler.onFunctionExit(Top.Func, Top.RetVal, *this);
         // Free stack objects allocated in this frame.
         for (auto &Obj : Top.Allocas)
           Ctx.free(*Obj);
         CallStack.pop_back();
+        CurrentFrame = nullptr;
       } else {
         assert(Top.State == FrameState::Pending &&
                "Expected to enter a callee.");
       }
     }
-    if (!hasProgramExited())
-      requestProgramExit(ProgramExitInfo::ProgramExitKind::Returned);
+    if (!hasProgramExited()) {
+      EntryArgs.clear();
+      if (finishCalleeReturn(&EntryFunc, EntryFunc.getReturnType(),
+                             AttributeList(), EntryRetVal)) {
+        freeByValArgs(EntryByValArgs);
+        requestProgramExit(ProgramExitInfo::ProgramExitKind::Returned);
+      }
+    }
     return *getExitInfo();
   }
 };

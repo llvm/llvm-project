@@ -35,7 +35,8 @@
 # CHECK-NEXT: [[RET]] [[Immediate]] 1
 # CHECK-NEXT: [[RET]] [[PhyReg_GR32_AD]] 2
 
-# Instructions inside a BUNDLE get triplets, the BUNDLE header does not.
+# Instructions inside a BUNDLE get triplets. The BUNDLE header, CFI, pseudo
+# probes and debug instructions do not.
 # CHECK-NEXT: [[MOV:[0-9]+]] [[PhyReg_RCX:[0-9]+]] 1
 # CHECK-NEXT: [[MOV]] [[Immediate]] 2
 # CHECK-NEXT: [[MOV]] [[MOV]] 0
@@ -104,5 +105,8 @@ body:             |
       $rcx = MOV64ri 0
       $rdx = MOV64ri 1
     }
+    CFI_INSTRUCTION def_cfa_offset 16
+    PSEUDO_PROBE 1, 1, 0, 0
+    DBG_PHI $eax, 1
     RET 0
 ...

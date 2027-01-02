@@ -12,8 +12,6 @@ def CodeGenToolOptions : OptionsStruct;
 
 defm : BoolField<"addrsig", "false",
   "Emit an address-significance table">;
-defm : ValueField<"align-loops", "unsigned", "0",
-  "Default alignment for loops">;
 defm : BoolField<"basic-block-address-map", "false",
   "Emit the basic block address map section">;
 defm : ValueField<"basic-block-sections", "StringRef", "\"none\"",

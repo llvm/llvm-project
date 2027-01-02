@@ -10,6 +10,7 @@
 
 #include <cassert>
 
+#include "MCInstrDescView.h"
 #include "MCTargetDesc/RISCVMCTargetDesc.h"
 #include "TestBase.h"
 #include "llvm/MC/TargetRegistry.h"
@@ -21,6 +22,7 @@ namespace llvm {
 namespace exegesis {
 namespace {
 
+using testing::HasSubstr;
 using testing::IsEmpty;
 using testing::Not;
 
@@ -44,6 +46,18 @@ TEST_F(RISCVTargetTest, DefaultPfmCounters) {
   EXPECT_EQ(
       State.getExegesisTarget().getPfmCounters("unknown_cpu").CycleCounter,
       Expected);
+}
+
+TEST_F(RISCVTargetTest, RegClassByHwModeOperand) {
+  const Instruction &Instr = State.getIC().getInstr(RISCV::LB);
+  const Operand &BaseOp = Instr.Operands[1];
+  ASSERT_TRUE(BaseOp.getExplicitOperandInfo().isLookupRegClassByHwMode());
+  EXPECT_EQ(BaseOp.getExplicitRegClassID(), unsigned(RISCV::GPRRegClassID));
+
+  std::string Dump;
+  raw_string_ostream OS(Dump);
+  Instr.dump(State.getRegInfo(), State.getRATC(), OS);
+  EXPECT_THAT(Dump, HasSubstr("Op1 Explicit Use Memory RegClass(GPR)"));
 }
 
 } // namespace

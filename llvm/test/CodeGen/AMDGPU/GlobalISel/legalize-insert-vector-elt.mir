@@ -857,3 +857,148 @@ body: |
     %6:_(s64) = G_BITCAST %5
     $vgpr0_vgpr1 = COPY %6
 ...
+
+---
+name: insert_vector_elt_v2i128_varidx_i32
+
+body: |
+  bb.0:
+    liveins: $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, $vgpr8_vgpr9_vgpr10_vgpr11, $vgpr12
+
+    ; CHECK-LABEL: name: insert_vector_elt_v2i128_varidx_i32
+    ; CHECK: liveins: $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, $vgpr8_vgpr9_vgpr10_vgpr11, $vgpr12
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(<2 x i128>) = COPY $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(i128) = COPY $vgpr8_vgpr9_vgpr10_vgpr11
+    ; CHECK-NEXT: [[COPY2:%[0-9]+]]:_(i32) = COPY $vgpr12
+    ; CHECK-NEXT: [[BITCAST:%[0-9]+]]:_(<4 x i64>) = G_BITCAST [[COPY]](<2 x i128>)
+    ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 2
+    ; CHECK-NEXT: [[MUL:%[0-9]+]]:_(i32) = G_MUL [[COPY2]], [[C]]
+    ; CHECK-NEXT: [[BITCAST1:%[0-9]+]]:_(<2 x i64>) = G_BITCAST [[COPY1]](i128)
+    ; CHECK-NEXT: [[UV:%[0-9]+]]:_(i64), [[UV1:%[0-9]+]]:_(i64) = G_UNMERGE_VALUES [[BITCAST1]](<2 x i64>)
+    ; CHECK-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
+    ; CHECK-NEXT: [[ADD:%[0-9]+]]:_(i32) = G_ADD [[MUL]], [[C1]]
+    ; CHECK-NEXT: [[IVEC:%[0-9]+]]:_(<4 x i64>) = G_INSERT_VECTOR_ELT [[BITCAST]], [[UV]](i64), [[ADD]](i32)
+    ; CHECK-NEXT: [[C2:%[0-9]+]]:_(i32) = G_CONSTANT i32 1
+    ; CHECK-NEXT: [[ADD1:%[0-9]+]]:_(i32) = G_ADD [[MUL]], [[C2]]
+    ; CHECK-NEXT: [[IVEC1:%[0-9]+]]:_(<4 x i64>) = G_INSERT_VECTOR_ELT [[IVEC]], [[UV1]](i64), [[ADD1]](i32)
+    ; CHECK-NEXT: [[BITCAST2:%[0-9]+]]:_(<2 x i128>) = G_BITCAST [[IVEC1]](<4 x i64>)
+    ; CHECK-NEXT: $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7 = COPY [[BITCAST2]](<2 x i128>)
+    %0:_(<2 x i128>) = COPY $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7
+    %1:_(i128) = COPY $vgpr8_vgpr9_vgpr10_vgpr11
+    %2:_(i32) = COPY $vgpr12
+    %3:_(<2 x i128>) = G_INSERT_VECTOR_ELT %0, %1, %2
+    $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7 = COPY %3
+...
+
+---
+name: insert_vector_elt_v4i128_varidx_i32
+
+body: |
+  bb.0:
+    liveins: $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, $vgpr16_vgpr17_vgpr18_vgpr19, $vgpr20
+
+    ; CHECK-LABEL: name: insert_vector_elt_v4i128_varidx_i32
+    ; CHECK: liveins: $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, $vgpr16_vgpr17_vgpr18_vgpr19, $vgpr20
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(<4 x i128>) = COPY $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(i128) = COPY $vgpr16_vgpr17_vgpr18_vgpr19
+    ; CHECK-NEXT: [[COPY2:%[0-9]+]]:_(i32) = COPY $vgpr20
+    ; CHECK-NEXT: [[BITCAST:%[0-9]+]]:_(<8 x i64>) = G_BITCAST [[COPY]](<4 x i128>)
+    ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 2
+    ; CHECK-NEXT: [[MUL:%[0-9]+]]:_(i32) = G_MUL [[COPY2]], [[C]]
+    ; CHECK-NEXT: [[BITCAST1:%[0-9]+]]:_(<2 x i64>) = G_BITCAST [[COPY1]](i128)
+    ; CHECK-NEXT: [[UV:%[0-9]+]]:_(i64), [[UV1:%[0-9]+]]:_(i64) = G_UNMERGE_VALUES [[BITCAST1]](<2 x i64>)
+    ; CHECK-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
+    ; CHECK-NEXT: [[ADD:%[0-9]+]]:_(i32) = G_ADD [[MUL]], [[C1]]
+    ; CHECK-NEXT: [[IVEC:%[0-9]+]]:_(<8 x i64>) = G_INSERT_VECTOR_ELT [[BITCAST]], [[UV]](i64), [[ADD]](i32)
+    ; CHECK-NEXT: [[C2:%[0-9]+]]:_(i32) = G_CONSTANT i32 1
+    ; CHECK-NEXT: [[ADD1:%[0-9]+]]:_(i32) = G_ADD [[MUL]], [[C2]]
+    ; CHECK-NEXT: [[IVEC1:%[0-9]+]]:_(<8 x i64>) = G_INSERT_VECTOR_ELT [[IVEC]], [[UV1]](i64), [[ADD1]](i32)
+    ; CHECK-NEXT: [[BITCAST2:%[0-9]+]]:_(<4 x i128>) = G_BITCAST [[IVEC1]](<8 x i64>)
+    ; CHECK-NEXT: $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15 = COPY [[BITCAST2]](<4 x i128>)
+    %0:_(<4 x i128>) = COPY $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15
+    %1:_(i128) = COPY $vgpr16_vgpr17_vgpr18_vgpr19
+    %2:_(i32) = COPY $vgpr20
+    %3:_(<4 x i128>) = G_INSERT_VECTOR_ELT %0, %1, %2
+    $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7_vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15 = COPY %3
+...
+
+---
+# i96 is not a multiple of 64, so the vector is bitcast to 32-bit elements
+# instead: three new elements per old one, a ratio that is neither 2 nor a
+# power of 2.
+name: insert_vector_elt_v2i96_varidx_i32
+
+body: |
+  bb.0:
+    liveins: $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5, $vgpr6_vgpr7_vgpr8, $vgpr9
+
+    ; CHECK-LABEL: name: insert_vector_elt_v2i96_varidx_i32
+    ; CHECK: liveins: $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5, $vgpr6_vgpr7_vgpr8, $vgpr9
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(<6 x i32>) = COPY $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5
+    ; CHECK-NEXT: [[UV:%[0-9]+]]:_(<3 x i32>), [[UV1:%[0-9]+]]:_(<3 x i32>) = G_UNMERGE_VALUES [[COPY]](<6 x i32>)
+    ; CHECK-NEXT: [[BITCAST:%[0-9]+]]:_(i96) = G_BITCAST [[UV]](<3 x i32>)
+    ; CHECK-NEXT: [[BITCAST1:%[0-9]+]]:_(i96) = G_BITCAST [[UV1]](<3 x i32>)
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(i96) = COPY $vgpr6_vgpr7_vgpr8
+    ; CHECK-NEXT: [[COPY2:%[0-9]+]]:_(i32) = COPY $vgpr9
+    ; CHECK-NEXT: [[BITCAST2:%[0-9]+]]:_(<3 x i32>) = G_BITCAST [[BITCAST]](i96)
+    ; CHECK-NEXT: [[BITCAST3:%[0-9]+]]:_(<3 x i32>) = G_BITCAST [[BITCAST1]](i96)
+    ; CHECK-NEXT: [[CONCAT_VECTORS:%[0-9]+]]:_(<6 x i32>) = G_CONCAT_VECTORS [[BITCAST2]](<3 x i32>), [[BITCAST3]](<3 x i32>)
+    ; CHECK-NEXT: [[C:%[0-9]+]]:_(i32) = G_CONSTANT i32 3
+    ; CHECK-NEXT: [[MUL:%[0-9]+]]:_(i32) = G_MUL [[COPY2]], [[C]]
+    ; CHECK-NEXT: [[BITCAST4:%[0-9]+]]:_(<3 x i32>) = G_BITCAST [[COPY1]](i96)
+    ; CHECK-NEXT: [[UV2:%[0-9]+]]:_(i32), [[UV3:%[0-9]+]]:_(i32), [[UV4:%[0-9]+]]:_(i32) = G_UNMERGE_VALUES [[BITCAST4]](<3 x i32>)
+    ; CHECK-NEXT: [[C1:%[0-9]+]]:_(i32) = G_CONSTANT i32 0
+    ; CHECK-NEXT: [[ADD:%[0-9]+]]:_(i32) = G_ADD [[MUL]], [[C1]]
+    ; CHECK-NEXT: [[IVEC:%[0-9]+]]:_(<6 x i32>) = G_INSERT_VECTOR_ELT [[CONCAT_VECTORS]], [[UV2]](i32), [[ADD]](i32)
+    ; CHECK-NEXT: [[C2:%[0-9]+]]:_(i32) = G_CONSTANT i32 1
+    ; CHECK-NEXT: [[ADD1:%[0-9]+]]:_(i32) = G_ADD [[MUL]], [[C2]]
+    ; CHECK-NEXT: [[IVEC1:%[0-9]+]]:_(<6 x i32>) = G_INSERT_VECTOR_ELT [[IVEC]], [[UV3]](i32), [[ADD1]](i32)
+    ; CHECK-NEXT: [[C3:%[0-9]+]]:_(i32) = G_CONSTANT i32 2
+    ; CHECK-NEXT: [[ADD2:%[0-9]+]]:_(i32) = G_ADD [[MUL]], [[C3]]
+    ; CHECK-NEXT: [[IVEC2:%[0-9]+]]:_(<6 x i32>) = G_INSERT_VECTOR_ELT [[IVEC1]], [[UV4]](i32), [[ADD2]](i32)
+    ; CHECK-NEXT: [[UV5:%[0-9]+]]:_(<3 x i32>), [[UV6:%[0-9]+]]:_(<3 x i32>) = G_UNMERGE_VALUES [[IVEC2]](<6 x i32>)
+    ; CHECK-NEXT: [[BITCAST5:%[0-9]+]]:_(i96) = G_BITCAST [[UV5]](<3 x i32>)
+    ; CHECK-NEXT: [[BITCAST6:%[0-9]+]]:_(i96) = G_BITCAST [[UV6]](<3 x i32>)
+    ; CHECK-NEXT: [[BITCAST7:%[0-9]+]]:_(<3 x i32>) = G_BITCAST [[BITCAST5]](i96)
+    ; CHECK-NEXT: [[BITCAST8:%[0-9]+]]:_(<3 x i32>) = G_BITCAST [[BITCAST6]](i96)
+    ; CHECK-NEXT: [[CONCAT_VECTORS1:%[0-9]+]]:_(<6 x i32>) = G_CONCAT_VECTORS [[BITCAST7]](<3 x i32>), [[BITCAST8]](<3 x i32>)
+    ; CHECK-NEXT: $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5 = COPY [[CONCAT_VECTORS1]](<6 x i32>)
+    %4:_(<6 x i32>) = COPY $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5
+    %0:_(<2 x i96>) = G_BITCAST %4
+    %1:_(i96) = COPY $vgpr6_vgpr7_vgpr8
+    %2:_(i32) = COPY $vgpr9
+    %3:_(<2 x i96>) = G_INSERT_VECTOR_ELT %0, %1, %2
+    %5:_(<6 x i32>) = G_BITCAST %3
+    $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5 = COPY %5
+...
+
+---
+# Constant index: the base index folds away, so each new element is written
+# at a known position.
+name: insert_vector_elt_v2i128_constidx
+
+body: |
+  bb.0:
+    liveins: $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, $vgpr8_vgpr9_vgpr10_vgpr11
+
+    ; CHECK-LABEL: name: insert_vector_elt_v2i128_constidx
+    ; CHECK: liveins: $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, $vgpr8_vgpr9_vgpr10_vgpr11
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(<2 x i128>) = COPY $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7
+    ; CHECK-NEXT: [[COPY1:%[0-9]+]]:_(i128) = COPY $vgpr8_vgpr9_vgpr10_vgpr11
+    ; CHECK-NEXT: [[BITCAST:%[0-9]+]]:_(<4 x i64>) = G_BITCAST [[COPY]](<2 x i128>)
+    ; CHECK-NEXT: [[BITCAST1:%[0-9]+]]:_(<2 x i64>) = G_BITCAST [[COPY1]](i128)
+    ; CHECK-NEXT: [[UV:%[0-9]+]]:_(i64), [[UV1:%[0-9]+]]:_(i64) = G_UNMERGE_VALUES [[BITCAST1]](<2 x i64>)
+    ; CHECK-NEXT: [[UV2:%[0-9]+]]:_(i64), [[UV3:%[0-9]+]]:_(i64), [[UV4:%[0-9]+]]:_(i64), [[UV5:%[0-9]+]]:_(i64) = G_UNMERGE_VALUES [[BITCAST]](<4 x i64>)
+    ; CHECK-NEXT: [[BUILD_VECTOR:%[0-9]+]]:_(<4 x i64>) = G_BUILD_VECTOR [[UV2]](i64), [[UV3]](i64), [[UV]](i64), [[UV1]](i64)
+    ; CHECK-NEXT: [[BITCAST2:%[0-9]+]]:_(<2 x i128>) = G_BITCAST [[BUILD_VECTOR]](<4 x i64>)
+    ; CHECK-NEXT: $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7 = COPY [[BITCAST2]](<2 x i128>)
+    %0:_(<2 x i128>) = COPY $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7
+    %1:_(i128) = COPY $vgpr8_vgpr9_vgpr10_vgpr11
+    %2:_(i32) = G_CONSTANT i32 1
+    %3:_(<2 x i128>) = G_INSERT_VECTOR_ELT %0, %1, %2
+    $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7 = COPY %3
+...

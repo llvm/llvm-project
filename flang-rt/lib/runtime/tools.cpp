@@ -203,8 +203,8 @@ RT_API_ATTRS void ShallowCopyInner(const Descriptor &to, const Descriptor &from,
 
 // ShallowCopy helper for specialising the variants based on array rank
 template <typename P>
-RT_API_ATTRS void ShallowCopyRank(const Descriptor &to, const Descriptor &from,
-    bool toIsContiguous, bool fromIsContiguous) {
+RT_DEVICE_NOINLINE RT_API_ATTRS void ShallowCopyRank(const Descriptor &to,
+    const Descriptor &from, bool toIsContiguous, bool fromIsContiguous) {
   INTERNAL_CHECK(to.rank() == from.rank());
   // Specialize only common low ranks; use generic fallback for higher ranks
   switch (to.rank()) {
@@ -233,8 +233,8 @@ RT_API_ATTRS void ShallowCopyRank(const Descriptor &to, const Descriptor &from,
   }
 }
 
-RT_API_ATTRS void ShallowCopy(const Descriptor &to, const Descriptor &from,
-    bool toIsContiguous, bool fromIsContiguous) {
+RT_DEVICE_NOINLINE RT_API_ATTRS void ShallowCopy(const Descriptor &to,
+    const Descriptor &from, bool toIsContiguous, bool fromIsContiguous) {
   std::size_t elementBytes{to.ElementBytes()};
   // Checking the type at runtime and making sure the pointer passed to memcpy
   // has a type that matches the element type makes it possible for the compiler
@@ -457,8 +457,9 @@ static RT_API_ATTRS void ShallowCopyModifiedSuffixInner(const Descriptor &to,
 }
 
 template <typename P>
-static RT_API_ATTRS void ShallowCopyModifiedSuffixRank(const Descriptor &to,
-    const Descriptor &from, bool toIsContiguous, bool fromIsContiguous) {
+static RT_DEVICE_NOINLINE RT_API_ATTRS void ShallowCopyModifiedSuffixRank(
+    const Descriptor &to, const Descriptor &from, bool toIsContiguous,
+    bool fromIsContiguous) {
   INTERNAL_CHECK(to.rank() == from.rank());
   // Mirror ShallowCopyRank's rank specialization policy.
   switch (to.rank()) {
@@ -485,7 +486,7 @@ static RT_API_ATTRS void ShallowCopyModifiedSuffixRank(const Descriptor &to,
   }
 }
 
-RT_API_ATTRS void ShallowCopyModifiedSuffix(
+RT_DEVICE_NOINLINE RT_API_ATTRS void ShallowCopyModifiedSuffix(
     const Descriptor &to, const Descriptor &from) {
   bool toIsContiguous{to.IsContiguous()};
   bool fromIsContiguous{from.IsContiguous()};

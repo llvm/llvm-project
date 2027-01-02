@@ -428,16 +428,6 @@ void MatcherGen::EmitOperatorMatchCode(const TreePatternNode &N,
     }
   }
 
-  // If this node has an output glue and isn't the root, remember it.
-  if (N.NodeHasProperty(SDNPOutGlue, CGP) && &N != &Pattern.getSrcPattern()) {
-    // TODO: This redundantly records nodes with both glues and chains.
-
-    // Record the node and remember it in our chained nodes list.
-    AddMatcher(new RecordMatcher("'" + N.getOperator()->getName().str() +
-                                     "' glue output node",
-                                 NextRecordedOperandNo));
-  }
-
   // If this node is known to have an input glue or if it *might* have an input
   // glue, capture it as the glue input of the pattern.
   if (N.NodeHasProperty(SDNPOptInGlue, CGP) ||

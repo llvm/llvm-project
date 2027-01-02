@@ -1098,3 +1098,11 @@ mlir::Value createLShR(mlir::OpBuilder &bld, mlir::Value lhs, unsigned rhs) {
   mlir::Value rhsVal = getConst(bld, lhs.getLoc(), lhs.getType(), rhs);
   return mlir::LLVM::LShrOp::create(bld, lhs.getLoc(), lhs, rhsVal);
 }
+
+bool hasBooleanRepresentation(mlir::Type type) {
+  if (const auto vecTy = mlir::dyn_cast<cir::VectorType>(type))
+    return mlir::isa<cir::BoolType>(vecTy.getElementType());
+  if (const auto matTy = mlir::dyn_cast<cir::MatrixType>(type))
+    return mlir::isa<cir::BoolType>(matTy.getElementType());
+  return mlir::isa<cir::BoolType>(type);
+}

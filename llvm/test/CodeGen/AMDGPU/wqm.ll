@@ -676,10 +676,6 @@ main_body:
 
 ; Check that WWM is turned on correctly across basic block boundaries.
 ; if..then..endif version
-;SI-CHECK: buffer_load_dword
-;VI-CHECK: flat_load_dword
-;SI-CHECK: buffer_load_dword
-;VI-CHECK: flat_load_dword
 define amdgpu_ps float @test_wwm6_then() {
 ; GFX9-W64-LABEL: test_wwm6_then:
 ; GFX9-W64:       ; %bb.0: ; %main_body
@@ -746,10 +742,6 @@ endif:
 
 ; Check that WWM is turned on correctly across basic block boundaries.
 ; loop version
-;SI-CHECK: buffer_load_dword
-;VI-CHECK: flat_load_dword
-;SI-CHECK: buffer_load_dword
-;VI-CHECK: flat_load_dword
 define amdgpu_ps float @test_wwm6_loop() {
 ; GFX9-W64-LABEL: test_wwm6_loop:
 ; GFX9-W64:       ; %bb.0: ; %main_body
@@ -1133,10 +1125,6 @@ main_body:
 
 ; Check that Strict WQM is turned on correctly across basic block boundaries.
 ; if..then..endif version
-;SI-CHECK: buffer_load_dword
-;VI-CHECK: flat_load_dword
-;SI-CHECK: buffer_load_dword
-;VI-CHECK: flat_load_dword
 define amdgpu_ps float @test_strict_wqm6_then() {
 ; GFX9-W64-LABEL: test_strict_wqm6_then:
 ; GFX9-W64:       ; %bb.0: ; %main_body
@@ -1207,10 +1195,6 @@ endif:
 
 ; Check that Strict WQM is turned on correctly across basic block boundaries.
 ; loop version
-;SI-CHECK: buffer_load_dword
-;VI-CHECK: flat_load_dword
-;SI-CHECK: buffer_load_dword
-;VI-CHECK: flat_load_dword
 define amdgpu_ps float @test_strict_wqm6_loop() {
 ; GFX9-W64-LABEL: test_strict_wqm6_loop:
 ; GFX9-W64:       ; %bb.0: ; %main_body
@@ -2543,10 +2527,6 @@ main_body:
 
 ; Check that WWM is turned on correctly across basic block boundaries.
 ; if..then..endif version
-;SI-CHECK: buffer_load_dword
-;VI-CHECK: flat_load_dword
-;SI-CHECK: buffer_load_dword
-;VI-CHECK: flat_load_dword
 define amdgpu_ps float @test_strict_wwm6_then() {
 ; GFX9-W64-LABEL: test_strict_wwm6_then:
 ; GFX9-W64:       ; %bb.0: ; %main_body

@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "orc-rt/bedrock/QueueingTaskDispatcher.h"
+#include "orc-rt/bedrock/CallAsyncAndBlockCurrentThread.h"
 #include "orc-rt/bedrock/TaskDispatcher.h"
 #include "gtest/gtest.h"
 
@@ -172,6 +173,87 @@ TEST_F(QueueingTaskDispatcherTest, ConcurrentProducerAndDrainer) {
     EXPECT_EQ(Log[I], I);
 
   EXPECT_FALSE(Q.pop_back()) << "Queue should be empty after final drain";
+}
+
+using ReturnIntFn = move_only_function<void(int) noexcept>;
+
+TEST_F(QueueingTaskDispatcherTest,
+       CallAsyncAndBlockCurrentThreadSynchronousCompletionRunsNoTasks) {
+  // If Op completes synchronously, the call should return without running any
+  // queued tasks.
+  QueueingTaskDispatcher R(Q);
+  R.dispatch(recordingTask(0));
+
+  int Result =
+      callAsyncAndBlockCurrentThread(R, [](ReturnIntFn Return) { Return(42); });
+
+  EXPECT_EQ(Result, 42);
+  EXPECT_TRUE(Log.empty()) << "No tasks should have run";
+  EXPECT_TRUE(Q.pop_front()) << "Task 0 should still be queued";
+}
+
+TEST_F(QueueingTaskDispatcherTest,
+       CallAsyncAndBlockCurrentThreadDrainsUntilReady) {
+  // ensureProgressUntil should run queued tasks in FIFO order on the calling
+  // thread until the result is available, then stop, leaving later tasks in the
+  // queue.
+  QueueingTaskDispatcher R(Q);
+  R.dispatch(recordingTask(0));
+
+  int Result = callAsyncAndBlockCurrentThread(R, [&](ReturnIntFn Return) {
+    R.dispatch([Return = std::move(Return)]() mutable {
+      RecordingLog->push_back(1);
+      Return(42);
+    });
+    R.dispatch(recordingTask(2));
+  });
+
+  EXPECT_EQ(Result, 42);
+  ASSERT_EQ(Log.size(), 2u);
+  EXPECT_EQ(Log[0], 0u);
+  EXPECT_EQ(Log[1], 1u);
+
+  QueueingTaskDispatcher<>::runFIFOUntilEmpty(Q);
+  ASSERT_EQ(Log.size(), 3u) << "Task 2 should have been left in the queue";
+  EXPECT_EQ(Log[2], 2u);
+}
+
+TEST_F(QueueingTaskDispatcherTest,
+       CallAsyncAndBlockCurrentThreadMultiStepCompletion) {
+  // Completion may require a chain of tasks, each dispatched by the previous
+  // one. ensureProgressUntil should keep draining until the chain completes.
+  QueueingTaskDispatcher R(Q);
+
+  int Result = callAsyncAndBlockCurrentThread(R, [&](ReturnIntFn Return) {
+    R.dispatch([&R, Return = std::move(Return)]() mutable {
+      R.dispatch([Return = std::move(Return)]() mutable { Return(42); });
+    });
+  });
+
+  EXPECT_EQ(Result, 42);
+  EXPECT_FALSE(Q.pop_front()) << "Queue should be empty";
+}
+
+TEST_F(QueueingTaskDispatcherTest, CallAsyncAndBlockCurrentThreadNested) {
+  // A task run by ensureProgressUntil may itself call
+  // callAsyncAndBlockCurrentThread. The nested call should drain the queue
+  // until its own result is ready, after which the outer call should complete.
+  QueueingTaskDispatcher R(Q);
+
+  int Result = callAsyncAndBlockCurrentThread(R, [&](ReturnIntFn OuterReturn) {
+    R.dispatch([&R, OuterReturn = std::move(OuterReturn)]() mutable {
+      int Inner =
+          callAsyncAndBlockCurrentThread(R, [&](ReturnIntFn InnerReturn) {
+            R.dispatch([InnerReturn = std::move(InnerReturn)]() mutable {
+              InnerReturn(41);
+            });
+          });
+      OuterReturn(Inner + 1);
+    });
+  });
+
+  EXPECT_EQ(Result, 42);
+  EXPECT_FALSE(Q.pop_front()) << "Queue should be empty";
 }
 
 } // namespace

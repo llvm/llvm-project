@@ -1263,6 +1263,17 @@ static LogicalResult reduceMatchAndRewriteHelper(OpTy op, uint64_t axis,
   auto elementTy = resultTy.getElementType();
   Value input = op->getOperand(0);
 
+  // The result type must match the shape inferred by --tosa-infer-shapes
+  // (the input shape with the reduced axis set to 1); otherwise the
+  // `tensor.expand_shape` below cannot infer its output shape from the source.
+  SmallVector<int64_t> inferredShape(inputTy.getShape());
+  if (inputTy.getRank() > 0)
+    inferredShape[axis] = 1;
+  if (inferredShape != resultTy.getShape())
+    return rewriter.notifyMatchFailure(
+        op, "result type does not match the shape inferred from the input; "
+            "run --tosa-infer-shapes before --tosa-to-linalg");
+
   // Accumulate BF16 sums and products in FP32.
   constexpr bool isArithmeticReduction =
       std::is_same_v<OpTy, tosa::ReduceSumOp> ||

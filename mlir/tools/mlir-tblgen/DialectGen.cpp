@@ -24,7 +24,6 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Signals.h"
-#include "llvm/TableGen/Error.h"
 #include "llvm/TableGen/Record.h"
 #include "llvm/TableGen/TableGenBackend.h"
 
@@ -38,21 +37,6 @@ static llvm::cl::OptionCategory dialectGenCat("Options for -gen-dialect-*");
 static llvm::cl::opt<std::string>
     selectedDialect("dialect", llvm::cl::desc("The dialect to gen for"),
                     llvm::cl::cat(dialectGenCat), llvm::cl::CommaSeparated);
-
-static void populateDiscardableAttributes(
-    Dialect &dialect, const llvm::DagInit *discardableAttrDag,
-    SmallVector<std::pair<std::string, std::string>> &discardableAttributes) {
-  for (int i : llvm::seq<int>(0, discardableAttrDag->getNumArgs())) {
-    const llvm::Init *arg = discardableAttrDag->getArg(i);
-
-    StringRef givenName = discardableAttrDag->getArgNameStr(i);
-    if (givenName.empty())
-      PrintFatalError(dialect.getDef()->getLoc(),
-                      "discardable attributes must be named");
-    discardableAttributes.push_back(
-        {givenName.str(), arg->getAsUnquotedString()});
-  }
-}
 
 std::optional<Dialect>
 tblgen::findDialectToGenerate(ArrayRef<Dialect> dialects) {
@@ -353,19 +337,15 @@ static void emitDialectDecl(Dialect &dialect, raw_ostream &os) {
     if (dialect.hasOperationInterfaceFallback())
       os << operationInterfaceFallbackDecl;
 
-    const llvm::DagInit *discardableAttrDag =
-        dialect.getDiscardableAttributes();
-    SmallVector<std::pair<std::string, std::string>> discardableAttributes;
-    populateDiscardableAttributes(dialect, discardableAttrDag,
-                                  discardableAttributes);
-
-    for (const auto &attrPair : discardableAttributes) {
-      std::string camelNameUpper = llvm::convertToCamelFromSnakeCase(
-          attrPair.first, /*capitalizeFirst=*/true);
-      std::string camelName = llvm::convertToCamelFromSnakeCase(
-          attrPair.first, /*capitalizeFirst=*/false);
-      os << llvm::formatv(discardableAttrHelperDecl, camelNameUpper,
-                          attrPair.first, attrPair.second, camelName,
+    const llvm::DagInit *attrs = dialect.getDiscardableAttributes();
+    for (unsigned i : llvm::seq(attrs->getNumArgs())) {
+      StringRef name = attrs->getArgNameStr(i);
+      std::string camelNameUpper =
+          llvm::convertToCamelFromSnakeCase(name, /*capitalizeFirst=*/true);
+      std::string camelName =
+          llvm::convertToCamelFromSnakeCase(name, /*capitalizeFirst=*/false);
+      os << llvm::formatv(discardableAttrHelperDecl, camelNameUpper, name,
+                          attrs->getArg(i)->getAsUnquotedString(), camelName,
                           dialect.getName());
     }
 
@@ -483,14 +463,11 @@ static void emitDialectDef(Dialect &dialect, const RecordKeeper &records,
   StringRef superClassName =
       dialect.isExtensible() ? "ExtensibleDialect" : "Dialect";
 
-  const llvm::DagInit *discardableAttrDag = dialect.getDiscardableAttributes();
-  SmallVector<std::pair<std::string, std::string>> discardableAttributes;
-  populateDiscardableAttributes(dialect, discardableAttrDag,
-                                discardableAttributes);
+  const llvm::DagInit *attrs = dialect.getDiscardableAttributes();
   std::string discardableAttributesInit;
-  for (const auto &attrPair : discardableAttributes) {
+  for (unsigned i : llvm::seq(attrs->getNumArgs())) {
     std::string camelName = llvm::convertToCamelFromSnakeCase(
-        attrPair.first, /*capitalizeFirst=*/false);
+        attrs->getArgNameStr(i), /*capitalizeFirst=*/false);
     llvm::raw_string_ostream os(discardableAttributesInit);
     os << ", " << camelName << "AttrName(context)";
   }

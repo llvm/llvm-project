@@ -176,7 +176,6 @@ FindAvailableLoadedValue(LoadInst *Load, BatchAAResults &AA, bool *IsLoadCSE,
 /// holds (loaded before the store and not modified in between).
 LLVM_ABI bool isStorePreservingMemoryLocation(const StoreInst *SI,
                                               const MemoryLocation &MemLoc,
-                                              Align MemLocAlign,
                                               BatchAAResults &AA,
                                               unsigned ScanLimit);
 

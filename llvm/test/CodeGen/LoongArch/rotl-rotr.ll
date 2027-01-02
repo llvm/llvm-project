@@ -840,12 +840,12 @@ define signext i32 @rotr_64_trunc_32(i64 %x, i64 %y) nounwind {
 ; LA32S-NEXT:    srl.w $a1, $a1, $a4
 ; LA32S-NEXT:    masknez $a1, $a1, $a5
 ; LA32S-NEXT:    or $a1, $a3, $a1
-; LA32S-NEXT:    sub.w $a3, $zero, $a2
-; LA32S-NEXT:    sll.w $a0, $a0, $a3
 ; LA32S-NEXT:    ori $a3, $zero, 32
-; LA32S-NEXT:    sub.w $a2, $a3, $a2
-; LA32S-NEXT:    srai.w $a2, $a2, 31
-; LA32S-NEXT:    and $a0, $a2, $a0
+; LA32S-NEXT:    sub.w $a3, $a3, $a2
+; LA32S-NEXT:    srai.w $a3, $a3, 31
+; LA32S-NEXT:    sub.w $a2, $zero, $a2
+; LA32S-NEXT:    sll.w $a0, $a0, $a2
+; LA32S-NEXT:    and $a0, $a3, $a0
 ; LA32S-NEXT:    or $a0, $a1, $a0
 ; LA32S-NEXT:    ret
 ;

@@ -31,9 +31,6 @@ static void addPadding(BinaryStreamWriter &Writer) {
   }
 }
 
-static SegmentInjection InjectFieldList(TypeLeafKind::LF_FIELDLIST);
-static SegmentInjection InjectMethodOverloadList(TypeLeafKind::LF_METHODLIST);
-
 static constexpr uint32_t ContinuationLength = sizeof(ContinuationRecord);
 static constexpr uint32_t MaxSegmentLength =
     MaxRecordLength - ContinuationLength;
@@ -58,6 +55,10 @@ void ContinuationRecordBuilder::begin(ContinuationRecordKind RecordKind) {
   assert(SegmentWriter.getOffset() == 0);
   assert(SegmentWriter.getLength() == 0);
 
+  // TODO: Make these constexpr to avoid calling constructors here.
+  static const SegmentInjection InjectFieldList(TypeLeafKind::LF_FIELDLIST);
+  static const SegmentInjection InjectMethodOverloadList(
+      TypeLeafKind::LF_METHODLIST);
   const SegmentInjection *FLI =
       (RecordKind == ContinuationRecordKind::FieldList)
           ? &InjectFieldList

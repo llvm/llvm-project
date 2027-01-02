@@ -72,6 +72,7 @@ LIBC_INLINE_VAR constexpr double LOG_10_LO_12 =
 
 // Fast-path Ziv error bound for exp10:
 LIBC_INLINE_VAR constexpr double EXP10_ERR_D = 0x1.8p-64;
+#endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 
 // Exact powers of 10 in double precision: 10^1, 10^2, ..., 10^22.
 LIBC_INLINE_VAR constexpr double EXP10_EXACT[22] = {
@@ -98,7 +99,6 @@ LIBC_INLINE_VAR constexpr double EXP10_EXACT[22] = {
     0x1.b1ae4d6e2ef50p+69, // 10^21
     0x1.0f0cf064dd592p+73, // 10^22
 };
-#endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 
 LIBC_ALWAYS_INLINE double exp10(double x) {
   using FPBits = fputil::FPBits<double>;

@@ -899,8 +899,6 @@ void Writer::scanSymbols() {
         continue;
       if (defined->overridesWeakDef)
         addNonWeakDefinition(defined);
-      if (!defined->isAbsolute() && isCodeSection(*defined->isec()))
-        in.unwindInfo->addSymbol(defined);
     } else if (const auto *dysym = dyn_cast<DylibSymbol>(sym)) {
       // This branch intentionally doesn't check isLive().
       if (dysym->isDynamicLookup())
@@ -919,19 +917,6 @@ void Writer::scanSymbols() {
         in.objcStubs->addEntry(sym);
       }
     }
-  }
-
-  for (const InputFile *file : inputFiles) {
-    if (auto *objFile = dyn_cast<ObjFile>(file))
-      for (Symbol *sym : objFile->symbols) {
-        if (auto *defined = dyn_cast_or_null<Defined>(sym)) {
-          if (!defined->isLive())
-            continue;
-          if (!defined->isExternal() && !defined->isAbsolute() &&
-              isCodeSection(*defined->isec()))
-            in.unwindInfo->addSymbol(defined);
-        }
-      }
   }
 }
 
@@ -1283,7 +1268,7 @@ template <class LP> void Writer::createOutputSections() {
 
 void Writer::finalizeAddresses() {
   TimeTraceScope timeScope("Finalize addresses");
-  uint64_t pageSize = target->getPageSize();
+  const uint64_t segmentAlignment = config->segmentAlignment;
 
   // We could parallelize this loop, but local benchmarking indicates it is
   // faster to do it all in the main thread.
@@ -1315,8 +1300,8 @@ void Writer::finalizeAddresses() {
     // alignToPowerOf2() before (instead of after) computing fileSize to ensure
     // that the segments are contiguous. We handle addr / vmSize similarly for
     // the same reason.
-    fileOff = alignToPowerOf2(fileOff, pageSize);
-    addr = alignToPowerOf2(addr, pageSize);
+    fileOff = alignToPowerOf2(fileOff, segmentAlignment);
+    addr = alignToPowerOf2(addr, segmentAlignment);
     seg->vmSize = addr - seg->addr;
     seg->fileSize = fileOff - seg->fileOff;
     seg->assignAddressesToStartEndSymbols();

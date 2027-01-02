@@ -14,7 +14,7 @@
 name:            test
 body: |
   bb.0.entry:
-    liveins: $r24, $r25, $r31r30
+    liveins: $r20, $r24, $r25, $r31r30
 
     ; CHECK-LABEL: test
 
@@ -39,4 +39,37 @@ body: |
     ; CHECK-TINY-NEXT: STPtrRr killed $r31r30, killed $r25
     ; CHECK-TINY-NOT:  SUBIRdK
     STDPtrQRr killed $r31r30, 9, killed $r25
+
+    ; The largest displacement that fits in STD is left alone:
+    ; CHECK-NEXT:      STDPtrQRr $r29r28, 63, $r20
+    ; CHECK-TINY:      $r28 = SUBIRdK killed $r28, 193, implicit-def $sreg
+    ; CHECK-TINY-NEXT: $r29 = SBCIRdK killed $r29, 255, implicit-def $sreg, implicit killed $sreg
+    ; CHECK-TINY-NEXT: STPtrRr $r29r28, $r20
+    ; CHECK-TINY-NEXT: $r28 = SUBIRdK killed $r28, 63, implicit-def $sreg
+    ; CHECK-TINY-NEXT: $r29 = SBCIRdK killed $r29, 0, implicit-def $sreg, implicit killed $sreg
+    STDPtrQRr $r29r28, 63, $r20
+
+    ; Larger displacements are expanded on non-tiny devices too:
+    ; CHECK-NEXT:      $r28 = SUBIRdK killed $r28, 192, implicit-def $sreg
+    ; CHECK-NEXT:      $r29 = SBCIRdK killed $r29, 255, implicit-def $sreg, implicit killed $sreg
+    ; CHECK-NEXT:      STPtrRr $r29r28, $r20
+    ; CHECK-NEXT:      $r28 = SUBIRdK killed $r28, 64, implicit-def $sreg
+    ; CHECK-NEXT:      $r29 = SBCIRdK killed $r29, 0, implicit-def $sreg, implicit killed $sreg
+    ; CHECK-TINY-NEXT: $r28 = SUBIRdK killed $r28, 192, implicit-def $sreg
+    ; CHECK-TINY-NEXT: $r29 = SBCIRdK killed $r29, 255, implicit-def $sreg, implicit killed $sreg
+    ; CHECK-TINY-NEXT: STPtrRr $r29r28, $r20
+    ; CHECK-TINY-NEXT: $r28 = SUBIRdK killed $r28, 64, implicit-def $sreg
+    ; CHECK-TINY-NEXT: $r29 = SBCIRdK killed $r29, 0, implicit-def $sreg, implicit killed $sreg
+    STDPtrQRr $r29r28, 64, $r20
+
+    ; If the destination is killed, it's not adjusted back after the store:
+    ; CHECK-NEXT:      $r28 = SUBIRdK killed $r28, 192, implicit-def $sreg
+    ; CHECK-NEXT:      $r29 = SBCIRdK killed $r29, 255, implicit-def $sreg, implicit killed $sreg
+    ; CHECK-NEXT:      STPtrRr killed $r29r28, killed $r20
+    ; CHECK-NOT:       SUBIRdK
+    ; CHECK-TINY-NEXT: $r28 = SUBIRdK killed $r28, 192, implicit-def $sreg
+    ; CHECK-TINY-NEXT: $r29 = SBCIRdK killed $r29, 255, implicit-def $sreg, implicit killed $sreg
+    ; CHECK-TINY-NEXT: STPtrRr killed $r29r28, killed $r20
+    ; CHECK-TINY-NOT:  SUBIRdK
+    STDPtrQRr killed $r29r28, 64, killed $r20
 ...

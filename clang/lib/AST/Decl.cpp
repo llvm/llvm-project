@@ -274,7 +274,7 @@ LinkageInfo LinkageComputer::getLVForTemplateParameterList(
       for (unsigned i = 0, n = NTTP->getNumExpansionTypes(); i != n; ++i) {
         QualType type = NTTP->getExpansionType(i);
         if (!type->isDependentType())
-          LV.merge(getTypeLinkageAndVisibility(type));
+          LV.merge(getLVForType(*type, computation));
       }
       continue;
     }
@@ -341,7 +341,7 @@ LinkageComputer::getLVForTemplateArgumentList(ArrayRef<TemplateArgument> Args,
     }
 
     case TemplateArgument::NullPtr:
-      LV.merge(getTypeLinkageAndVisibility(Arg.getNullPtrType()));
+      LV.merge(getLVForType(*Arg.getNullPtrType(), computation));
       continue;
 
     case TemplateArgument::StructuralValue:
@@ -1057,7 +1057,7 @@ LinkageComputer::getLVForClassMember(const NamedDecl *D,
         // If no explicit visibility is specified yet, and this is an
         // instantiated member of a template, look up visibility there
         // as well.
-        LinkageInfo fromLV = from->getLinkageAndVisibility();
+        LinkageInfo fromLV = getDeclLinkageAndVisibility(from);
         LV.mergeMaybeWithVisibility(fromLV, considerVisibility);
       }
     }
@@ -1189,7 +1189,11 @@ ObjCStringFormatFamily NamedDecl::getObjCFStringFormattingFamily() const {
   return SFF_None;
 }
 
-Linkage NamedDecl::getLinkageInternal() const {
+Linkage NamedDecl::getLinkageInternalImpl() const {
+  if (hasAttr<InternalLinkageAttr>())
+    return Linkage::Internal;
+  if (hasCachedLinkage())
+    return getCachedLinkage();
   // We don't care about visibility here, so ask for the cheapest
   // possible visibility analysis.
   return LinkageComputer{}
@@ -1235,6 +1239,8 @@ Linkage NamedDecl::getFormalLinkage() const {
 }
 
 LinkageInfo NamedDecl::getLinkageAndVisibility() const {
+  if (LinkageComputer *LC = getASTContext().getLinkageComputer())
+    return LC->getDeclLinkageAndVisibility(this);
   return LinkageComputer{}.getDeclLinkageAndVisibility(this);
 }
 
@@ -1337,7 +1343,8 @@ LinkageInfo LinkageComputer::getLVForClosure(const DeclContext *DC,
   else if (isa<ParmVarDecl>(ContextDecl))
     Owner =
         dyn_cast<NamedDecl>(ContextDecl->getDeclContext()->getRedeclContext());
-  else if (isa<ImplicitConceptSpecializationDecl>(ContextDecl)) {
+  else if (isa<ImplicitConceptSpecializationDecl, CXXExpansionStmtDecl>(
+               ContextDecl)) {
     // Replace with the concept's owning decl, which is either a namespace or a
     // TU, so this needs a dyn_cast.
     Owner = dyn_cast<NamedDecl>(ContextDecl->getDeclContext());
@@ -1589,6 +1596,11 @@ LinkageInfo LinkageComputer::computeLVForDecl(const NamedDecl *D,
 /// getLVForDecl - Get the linkage and visibility for the given declaration.
 LinkageInfo LinkageComputer::getLVForDecl(const NamedDecl *D,
                                           LVComputationKind computation) {
+  if (!computation.IgnoreAllVisibility) {
+    if (std::optional<LinkageInfo> LI = lookup(D, computation))
+      return *LI;
+  }
+
   // Internal_linkage attribute overrides other considerations.
   if (D->hasAttr<InternalLinkageAttr>())
     return LinkageInfo::internal();
@@ -1596,15 +1608,13 @@ LinkageInfo LinkageComputer::getLVForDecl(const NamedDecl *D,
   if (computation.IgnoreAllVisibility && D->hasCachedLinkage())
     return LinkageInfo(D->getCachedLinkage(), DefaultVisibility, false);
 
-  if (std::optional<LinkageInfo> LI = lookup(D, computation))
-    return *LI;
-
   LinkageInfo LV = computeLVForDecl(D, computation);
   if (D->hasCachedLinkage())
     assert(D->getCachedLinkage() == LV.getLinkage());
 
   D->setCachedLinkage(LV.getLinkage());
-  cache(D, computation, LV);
+  if (!computation.IgnoreAllVisibility)
+    cache(D, computation, LV);
 
 #ifndef NDEBUG
   // In C (because of gnu inline) and in c++ with microsoft extensions an
@@ -3440,9 +3450,12 @@ bool FunctionDecl::isImmediateFunction() const {
         .getConstructor()
         ->isImmediateFunction();
 
-  if (FunctionDecl *P = getTemplateInstantiationPattern();
-      P && P->isImmediateFunction())
-    return true;
+  if (const FunctionDecl *P = getTemplateInstantiationPattern()) {
+    if (const FunctionDecl *Def = P->getDefinition())
+      P = Def;
+    if (P->isImmediateFunction())
+      return true;
+  }
 
   // CWG2656: The conversion functions of a lambda, like its static invoker, are
   // immediate if its call operator is.
@@ -3916,7 +3929,7 @@ unsigned FunctionDecl::getBuiltinID(bool ConsiderWrapperFunctions) const {
   // As AMDGCN implementation of OpenMP does not have a device-side standard
   // library, none of the predefined library functions except printf and malloc
   // should be treated as a builtin i.e. 0 should be returned for them.
-  if (Context.getTargetInfo().getTriple().isAMDGCN() &&
+  if (Context.getTargetInfo().getTriple().isAMDGPU() &&
       Context.getLangOpts().OpenMPIsTargetDevice &&
       Context.BuiltinInfo.isPredefinedLibFunction(BuiltinID) &&
       !(BuiltinID == Builtin::BIprintf || BuiltinID == Builtin::BImalloc))

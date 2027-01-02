@@ -257,15 +257,15 @@ define i64 @f_ugt_i64(i64 %a, ptr %b) nounwind {
 ; CHECK-NEXT:    l32i a8, a4, 4
 ; CHECK-NEXT:    movi a9, 0
 ; CHECK-NEXT:    movi a10, 1
-; CHECK-NEXT:    or a7, a10, a10
+; CHECK-NEXT:    movi a7, 1
 ; CHECK-NEXT:    bltu a8, a3, .LBB15_2
 ; CHECK-NEXT:  # %bb.1:
-; CHECK-NEXT:    or a7, a9, a9
+; CHECK-NEXT:    movi a7, 0
 ; CHECK-NEXT:  .LBB15_2:
 ; CHECK-NEXT:    l32i a11, a4, 0
 ; CHECK-NEXT:    bltu a11, a2, .LBB15_4
 ; CHECK-NEXT:  # %bb.3:
-; CHECK-NEXT:    or a10, a9, a9
+; CHECK-NEXT:    movi a10, 0
 ; CHECK-NEXT:  .LBB15_4:
 ; CHECK-NEXT:    beq a3, a8, .LBB15_6
 ; CHECK-NEXT:  # %bb.5:
@@ -292,15 +292,15 @@ define i64 @f_uge_i64(i64 %a, ptr %b) nounwind {
 ; CHECK-NEXT:    l32i a8, a4, 4
 ; CHECK-NEXT:    movi a9, 0
 ; CHECK-NEXT:    movi a10, 1
-; CHECK-NEXT:    or a7, a10, a10
+; CHECK-NEXT:    movi a7, 1
 ; CHECK-NEXT:    bgeu a3, a8, .LBB16_2
 ; CHECK-NEXT:  # %bb.1:
-; CHECK-NEXT:    or a7, a9, a9
+; CHECK-NEXT:    movi a7, 0
 ; CHECK-NEXT:  .LBB16_2:
 ; CHECK-NEXT:    l32i a11, a4, 0
 ; CHECK-NEXT:    bgeu a2, a11, .LBB16_4
 ; CHECK-NEXT:  # %bb.3:
-; CHECK-NEXT:    or a10, a9, a9
+; CHECK-NEXT:    movi a10, 0
 ; CHECK-NEXT:  .LBB16_4:
 ; CHECK-NEXT:    beq a3, a8, .LBB16_6
 ; CHECK-NEXT:  # %bb.5:
@@ -327,15 +327,15 @@ define i64 @f_ult_i64(i64 %a, ptr %b) nounwind {
 ; CHECK-NEXT:    l32i a8, a4, 4
 ; CHECK-NEXT:    movi a9, 0
 ; CHECK-NEXT:    movi a10, 1
-; CHECK-NEXT:    or a7, a10, a10
+; CHECK-NEXT:    movi a7, 1
 ; CHECK-NEXT:    bltu a3, a8, .LBB17_2
 ; CHECK-NEXT:  # %bb.1:
-; CHECK-NEXT:    or a7, a9, a9
+; CHECK-NEXT:    movi a7, 0
 ; CHECK-NEXT:  .LBB17_2:
 ; CHECK-NEXT:    l32i a11, a4, 0
 ; CHECK-NEXT:    bltu a2, a11, .LBB17_4
 ; CHECK-NEXT:  # %bb.3:
-; CHECK-NEXT:    or a10, a9, a9
+; CHECK-NEXT:    movi a10, 0
 ; CHECK-NEXT:  .LBB17_4:
 ; CHECK-NEXT:    beq a3, a8, .LBB17_6
 ; CHECK-NEXT:  # %bb.5:
@@ -362,15 +362,15 @@ define i64 @f_ule_i64(i64 %a, ptr %b) nounwind {
 ; CHECK-NEXT:    l32i a8, a4, 4
 ; CHECK-NEXT:    movi a9, 0
 ; CHECK-NEXT:    movi a10, 1
-; CHECK-NEXT:    or a7, a10, a10
+; CHECK-NEXT:    movi a7, 1
 ; CHECK-NEXT:    bgeu a8, a3, .LBB18_2
 ; CHECK-NEXT:  # %bb.1:
-; CHECK-NEXT:    or a7, a9, a9
+; CHECK-NEXT:    movi a7, 0
 ; CHECK-NEXT:  .LBB18_2:
 ; CHECK-NEXT:    l32i a11, a4, 0
 ; CHECK-NEXT:    bgeu a11, a2, .LBB18_4
 ; CHECK-NEXT:  # %bb.3:
-; CHECK-NEXT:    or a10, a9, a9
+; CHECK-NEXT:    movi a10, 0
 ; CHECK-NEXT:  .LBB18_4:
 ; CHECK-NEXT:    beq a3, a8, .LBB18_6
 ; CHECK-NEXT:  # %bb.5:
@@ -397,15 +397,15 @@ define i64 @f_sgt_i64(i64 %a, ptr %b) nounwind {
 ; CHECK-NEXT:    l32i a8, a4, 4
 ; CHECK-NEXT:    movi a9, 0
 ; CHECK-NEXT:    movi a10, 1
-; CHECK-NEXT:    or a7, a10, a10
+; CHECK-NEXT:    movi a7, 1
 ; CHECK-NEXT:    blt a8, a3, .LBB19_2
 ; CHECK-NEXT:  # %bb.1:
-; CHECK-NEXT:    or a7, a9, a9
+; CHECK-NEXT:    movi a7, 0
 ; CHECK-NEXT:  .LBB19_2:
 ; CHECK-NEXT:    l32i a11, a4, 0
 ; CHECK-NEXT:    bltu a11, a2, .LBB19_4
 ; CHECK-NEXT:  # %bb.3:
-; CHECK-NEXT:    or a10, a9, a9
+; CHECK-NEXT:    movi a10, 0
 ; CHECK-NEXT:  .LBB19_4:
 ; CHECK-NEXT:    beq a3, a8, .LBB19_6
 ; CHECK-NEXT:  # %bb.5:
@@ -432,15 +432,15 @@ define i64 @f_sge_i64(i64 %a, ptr %b) nounwind {
 ; CHECK-NEXT:    l32i a8, a4, 4
 ; CHECK-NEXT:    movi a9, 0
 ; CHECK-NEXT:    movi a10, 1
-; CHECK-NEXT:    or a7, a10, a10
+; CHECK-NEXT:    movi a7, 1
 ; CHECK-NEXT:    bge a3, a8, .LBB20_2
 ; CHECK-NEXT:  # %bb.1:
-; CHECK-NEXT:    or a7, a9, a9
+; CHECK-NEXT:    movi a7, 0
 ; CHECK-NEXT:  .LBB20_2:
 ; CHECK-NEXT:    l32i a11, a4, 0
 ; CHECK-NEXT:    bgeu a2, a11, .LBB20_4
 ; CHECK-NEXT:  # %bb.3:
-; CHECK-NEXT:    or a10, a9, a9
+; CHECK-NEXT:    movi a10, 0
 ; CHECK-NEXT:  .LBB20_4:
 ; CHECK-NEXT:    beq a3, a8, .LBB20_6
 ; CHECK-NEXT:  # %bb.5:
@@ -467,15 +467,15 @@ define i64 @f_slt_i64(i64 %a, ptr %b) nounwind {
 ; CHECK-NEXT:    l32i a8, a4, 4
 ; CHECK-NEXT:    movi a9, 0
 ; CHECK-NEXT:    movi a10, 1
-; CHECK-NEXT:    or a7, a10, a10
+; CHECK-NEXT:    movi a7, 1
 ; CHECK-NEXT:    blt a3, a8, .LBB21_2
 ; CHECK-NEXT:  # %bb.1:
-; CHECK-NEXT:    or a7, a9, a9
+; CHECK-NEXT:    movi a7, 0
 ; CHECK-NEXT:  .LBB21_2:
 ; CHECK-NEXT:    l32i a11, a4, 0
 ; CHECK-NEXT:    bltu a2, a11, .LBB21_4
 ; CHECK-NEXT:  # %bb.3:
-; CHECK-NEXT:    or a10, a9, a9
+; CHECK-NEXT:    movi a10, 0
 ; CHECK-NEXT:  .LBB21_4:
 ; CHECK-NEXT:    beq a3, a8, .LBB21_6
 ; CHECK-NEXT:  # %bb.5:
@@ -502,15 +502,15 @@ define i64 @f_sle_i64(i64 %a, ptr %b) nounwind {
 ; CHECK-NEXT:    l32i a8, a4, 4
 ; CHECK-NEXT:    movi a9, 0
 ; CHECK-NEXT:    movi a10, 1
-; CHECK-NEXT:    or a7, a10, a10
+; CHECK-NEXT:    movi a7, 1
 ; CHECK-NEXT:    bge a8, a3, .LBB22_2
 ; CHECK-NEXT:  # %bb.1:
-; CHECK-NEXT:    or a7, a9, a9
+; CHECK-NEXT:    movi a7, 0
 ; CHECK-NEXT:  .LBB22_2:
 ; CHECK-NEXT:    l32i a11, a4, 0
 ; CHECK-NEXT:    bgeu a11, a2, .LBB22_4
 ; CHECK-NEXT:  # %bb.3:
-; CHECK-NEXT:    or a10, a9, a9
+; CHECK-NEXT:    movi a10, 0
 ; CHECK-NEXT:  .LBB22_4:
 ; CHECK-NEXT:    beq a3, a8, .LBB22_6
 ; CHECK-NEXT:  # %bb.5:
@@ -529,4 +529,32 @@ define i64 @f_sle_i64(i64 %a, ptr %b) nounwind {
   %tst1 = icmp sle i64 %a, %val1
   %val2 = select i1 %tst1, i64 %a, i64 %val1
   ret i64 %val2
+}
+
+; Reduced from #252538
+declare void @callee(i32, i32, i32, i32, i32, i32, i32)
+
+define void @select_call_arg(i32 %a, i32 %b, i32 %c, i32 %d, i32 %e) nounwind {
+; CHECK-LABEL: select_call_arg:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    addi a8, a1, -32
+; CHECK-NEXT:    or a1, a8, a8
+; CHECK-NEXT:    s32i a0, a1, 28 # 4-byte Folded Spill
+; CHECK-NEXT:    s32i a2, a1, 0
+; CHECK-NEXT:    movi a8, 0
+; CHECK-NEXT:    or a7, a3, a3
+; CHECK-NEXT:    beq a2, a8, .LBB23_2
+; CHECK-NEXT:  # %bb.1:
+; CHECK-NEXT:    or a7, a4, a4
+; CHECK-NEXT:  .LBB23_2:
+; CHECK-NEXT:    l32r a8, .LCPI23_0
+; CHECK-NEXT:    callx0 a8
+; CHECK-NEXT:    l32i a0, a1, 28 # 4-byte Folded Reload
+; CHECK-NEXT:    addi a8, a1, 32
+; CHECK-NEXT:    or a1, a8, a8
+; CHECK-NEXT:    ret
+  %cmp = icmp eq i32 %a, 0
+  %sel = select i1 %cmp, i32 %b, i32 %c
+  call void @callee(i32 %a, i32 %b, i32 %c, i32 %d, i32 %e, i32 %sel, i32 %a)
+  ret void
 }

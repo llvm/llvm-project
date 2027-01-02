@@ -311,15 +311,7 @@ body: |
     ; CHECK: liveins: $x0
     ; CHECK-NEXT: {{  $}}
     ; CHECK-NEXT: [[DEF:%[0-9]+]]:_(i64) = G_IMPLICIT_DEF
-    ; CHECK-NEXT: [[C:%[0-9]+]]:_(i64) = G_CONSTANT i64 0
-    ; CHECK-NEXT: [[OR:%[0-9]+]]:_(i64) = G_OR [[DEF]], [[C]]
-    ; CHECK-NEXT: [[OR1:%[0-9]+]]:_(i64) = G_OR [[OR]], [[C]]
-    ; CHECK-NEXT: [[OR2:%[0-9]+]]:_(i64) = G_OR [[OR1]], [[C]]
-    ; CHECK-NEXT: [[OR3:%[0-9]+]]:_(i64) = G_OR [[OR2]], [[C]]
-    ; CHECK-NEXT: [[OR4:%[0-9]+]]:_(i64) = G_OR [[OR3]], [[C]]
-    ; CHECK-NEXT: [[OR5:%[0-9]+]]:_(i64) = G_OR [[OR4]], [[C]]
-    ; CHECK-NEXT: [[OR6:%[0-9]+]]:_(i64) = G_OR [[OR5]], [[C]]
-    ; CHECK-NEXT: %extract:_(i64) = COPY [[OR6]](i64)
+    ; CHECK-NEXT: %extract:_(i64) = COPY [[DEF]](i64)
     ; CHECK-NEXT: $x0 = COPY %extract(i64)
     ; CHECK-NEXT: RET_ReallyLR implicit $x0
     %val:_(i264) = G_IMPLICIT_DEF

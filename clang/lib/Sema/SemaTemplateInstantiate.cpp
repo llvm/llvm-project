@@ -35,13 +35,31 @@
 #include "clang/Sema/TemplateDeduction.h"
 #include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/Support/Compiler.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/SaveAndRestore.h"
 #include "llvm/Support/TimeProfiler.h"
+#include "llvm/Support/raw_ostream.h"
 #include <optional>
 
 using namespace clang;
 using namespace sema;
+
+LLVM_DUMP_METHOD void MultiLevelTemplateArgumentList::dump() const {
+  LangOptions LO;
+  LO.CPlusPlus = true;
+  LO.Bool = true;
+  PrintingPolicy PP(LO);
+  llvm::errs() << "NumRetainedOuterLevels: " << NumRetainedOuterLevels << "\n";
+  for (unsigned Depth = NumRetainedOuterLevels; Depth < getNumLevels();
+       ++Depth) {
+    llvm::errs() << Depth << ": ";
+    printTemplateArgumentList(
+        llvm::errs(), TemplateArgumentLists[getNumLevels() - Depth - 1].Args,
+        PP);
+    llvm::errs() << "\n";
+  }
+}
 
 //===----------------------------------------------------------------------===/
 // Template Instantiation Support
@@ -1810,6 +1828,10 @@ namespace {
         if (llvm::any_of(CD->getTemplateArguments(),
                          [](const auto &TA) { return TA.isDependent(); }))
           return CXXRecordDecl::LambdaDependencyKind::LDK_AlwaysDependent;
+      }
+      if (isa_and_present<CXXExpansionStmtDecl>(
+              LSI->Lambda->getLambdaContextDecl())) {
+        return CXXRecordDecl::LambdaDependencyKind::LDK_AlwaysDependent;
       }
       return inherited::ComputeLambdaDependency(LSI);
     }

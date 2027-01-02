@@ -332,7 +332,7 @@ def Zn4FPCLM01 : ProcResGroup<[Zn4FPCLM0, Zn4FPCLM1]>;
 // Agner, 21.8 Register renaming and out-of-order schedulers
 // The floating point register file has 192 vector registers
 // of 512b each in zen4.
-def Zn4FpPRF : RegisterFile<192, [VR64, VR128, VR256, VR512], [1, 1, 1, 1], [0, 1, 1],
+def Zn4FpPRF : RegisterFile<192, [VR64, VR128, VR256, VR512], [1, 1, 1, 1], [0, 1, 1, 1],
                             6,  // Max moves that can be eliminated per cycle.
                             0>; // Restrict move elimination to zero regs.
 
@@ -574,24 +574,28 @@ defm : Zn4WriteResInt<WriteLEA, [Zn4AGU012], 1, [1], 1>;     // LEA instructions
 // This write is used for slow LEA instructions.
 def Zn4Write3OpsLEA : SchedWriteRes<[Zn4ALU0123]> {
   let Latency = 2;
-  let ReleaseAtCycles = [1];
+  let ReleaseAtCycles = [2];
   let NumMicroOps = 2;
 }
 
-// On Znver4, a slow LEA is either a 3Ops LEA (base, index, offset),
-def Zn4SlowLEAPredicate : MCSchedPredicate<
-  CheckAny<[
-    // A 3-operand LEA (base, index, offset).
-    IsThreeOperandsLEAFn,
-  ]>
->;
+// On Znver4, a slow LEA is a 3Ops LEA (base, index, offset).
+def Zn4SlowLEAPredicate : MCSchedPredicate<IsThreeOperandsLEAFn>;
 
 def Zn4WriteLEA : SchedWriteVariant<[
     SchedVar<Zn4SlowLEAPredicate, [Zn4Write3OpsLEA]>,
     SchedVar<NoSchedPred,         [WriteLEA]>
 ]>;
 
-def : InstRW<[Zn4WriteLEA], (instrs LEA32r, LEA64r, LEA64_32r)>;
+def Zn4ReadLEAIndexAdv : SchedReadAdvance<1>;
+
+// A 3-operand LEA (base, index and offset) reads its index one cycle after
+// its base.
+def Zn4ReadLEAIndex : SchedReadVariant<[
+  SchedVar<Zn4SlowLEAPredicate, [Zn4ReadLEAIndexAdv]>,
+  SchedVar<NoSchedPred, [ReadDefault]>]>;
+
+def : InstRW<[Zn4WriteLEA, ReadDefault, ReadDefault, Zn4ReadLEAIndex],
+             (instrs LEA32r, LEA64r, LEA64_32r)>;
 
 // values from uops.info
 def Zn4SlowLEA16r : SchedWriteRes<[Zn4ALU0123]> {
@@ -879,28 +883,16 @@ def : InstRW<[Zn4WriteX87Div], (instrs DIV_FI16m, DIV_FI32m,
 defm : Zn4WriteResXMMPair<WriteFAddX, [Zn4FPFAdd01], 3, [1], 1>; // Floating point add/sub (XMM).
 defm : Zn4WriteResYMMPair<WriteFAddY, [Zn4FPFAdd01], 3, [1], 1>; // Floating point add/sub (YMM).
 defm : Zn4WriteResZMMPair<WriteFAddZ, [Zn4FPFAdd01], 3, [2], 1>; // Floating point add/sub (ZMM).
-defm : Zn4WriteResXMMPair<WriteFAdd64, [Zn4FPFAdd01], 3, [1], 1>;  // Floating point double add/sub.
-defm : Zn4WriteResXMMPair<WriteFAdd64X, [Zn4FPFAdd01], 3, [1], 1>; // Floating point double add/sub (XMM).
-defm : Zn4WriteResYMMPair<WriteFAdd64Y, [Zn4FPFAdd01], 3, [1], 1>; // Floating point double add/sub (YMM).
-defm : Zn4WriteResZMMPair<WriteFAdd64Z, [Zn4FPFAdd01], 3, [2], 1>; // Floating point double add/sub (ZMM).
-defm : Zn4WriteResXMMPair<WriteFCmp, [Zn4FPFMul01], 2, [2], 1>;  // Floating point compare.
+defm : Zn4WriteResXMMPair<WriteFCmp, [Zn4FPFMul01], 2, [1], 1>;  // Floating point compare.
 defm : Zn4WriteResXMMPair<WriteFCmpX, [Zn4FPFMul01], 2, [1], 1>; // Floating point compare (XMM).
 defm : Zn4WriteResYMMPair<WriteFCmpY, [Zn4FPFMul01], 2, [1], 1>; // Floating point compare (YMM).
 defm : Zn4WriteResZMMPair<WriteFCmpZ, [Zn4FPFMul01], 2, [2], 1>; // Floating point compare (ZMM).
-defm : Zn4WriteResXMMPair<WriteFCmp64, [Zn4FPFMul01], 1, [1], 1>;  // Floating point double compare.
-defm : Zn4WriteResXMMPair<WriteFCmp64X, [Zn4FPFMul01], 2, [1], 1>; // Floating point double compare (XMM).
-defm : Zn4WriteResYMMPair<WriteFCmp64Y, [Zn4FPFMul01], 2, [1], 1>; // Floating point double compare (YMM).
-defm : Zn4WriteResZMMPair<WriteFCmp64Z, [Zn4FPFMul01], 2, [2], 1>; // Floating point double compare (ZMM).
 defm : Zn4WriteResXMMPair<WriteFCom, [Zn4FPFMul01], 3, [2], 1>; // FIXME: latency not from llvm-exegesis  // Floating point compare to flags (X87).
 defm : Zn4WriteResXMMPair<WriteFComX, [Zn4FPFMul01], 4, [2], 2>;  // FIXME: latency not from llvm-exegesis // Floating point compare to flags (SSE).
 defm : Zn4WriteResXMMPair<WriteFMul, [Zn4FPFMul01], 3, [1], 1>;  // Floating point multiplication.
 defm : Zn4WriteResXMMPair<WriteFMulX, [Zn4FPFMul01], 3, [1], 1>; // Floating point multiplication (XMM).
 defm : Zn4WriteResYMMPair<WriteFMulY, [Zn4FPFMul01], 3, [1], 1>; // Floating point multiplication (YMM).
 defm : Zn4WriteResZMMPair<WriteFMulZ, [Zn4FPFMul01], 3, [2], 1>; // Floating point multiplication (ZMM).
-defm : Zn4WriteResXMMPair<WriteFMul64, [Zn4FPFMul01], 3, [1], 1>;  // Floating point double multiplication.
-defm : Zn4WriteResXMMPair<WriteFMul64X, [Zn4FPFMul01], 3, [1], 1>; // Floating point double multiplication (XMM).
-defm : Zn4WriteResYMMPair<WriteFMul64Y, [Zn4FPFMul01], 3, [1], 1>; // Floating point double multiplication (YMM).
-defm : Zn4WriteResZMMPair<WriteFMul64Z, [Zn4FPFMul01], 3, [2], 1>; // Floating point double multiplication (ZMM).
 defm : Zn4WriteResXMMPair<WriteFDiv, [Zn4FPFDiv], 11, [3], 1>;  // Floating point division.
 defm : Zn4WriteResXMMPair<WriteFDivX, [Zn4FPFDiv], 11, [3], 1>; // Floating point division (XMM).
 defm : Zn4WriteResYMMPair<WriteFDivY, [Zn4FPFDiv], 11, [3], 1>; // Floating point division (YMM).
@@ -1542,6 +1534,42 @@ def : IsOptimizableRegisterMove<[
     VMOVUPDYrr, VMOVUPDYrr_REV,
     VMOVDQAYrr, VMOVDQAYrr_REV,
     VMOVDQUYrr, VMOVDQUYrr_REV,
+
+    // AVX-512 XMM variants.
+    VMOVAPSZ128rr, VMOVAPSZ128rr_REV,
+    VMOVUPSZ128rr, VMOVUPSZ128rr_REV,
+    VMOVAPDZ128rr, VMOVAPDZ128rr_REV,
+    VMOVUPDZ128rr, VMOVUPDZ128rr_REV,
+    VMOVDQA32Z128rr, VMOVDQA32Z128rr_REV,
+    VMOVDQA64Z128rr, VMOVDQA64Z128rr_REV,
+    VMOVDQU8Z128rr, VMOVDQU8Z128rr_REV,
+    VMOVDQU16Z128rr, VMOVDQU16Z128rr_REV,
+    VMOVDQU32Z128rr, VMOVDQU32Z128rr_REV,
+    VMOVDQU64Z128rr, VMOVDQU64Z128rr_REV,
+
+    // AVX-512 YMM variants.
+    VMOVAPSZ256rr, VMOVAPSZ256rr_REV,
+    VMOVUPSZ256rr, VMOVUPSZ256rr_REV,
+    VMOVAPDZ256rr, VMOVAPDZ256rr_REV,
+    VMOVUPDZ256rr, VMOVUPDZ256rr_REV,
+    VMOVDQA32Z256rr, VMOVDQA32Z256rr_REV,
+    VMOVDQA64Z256rr, VMOVDQA64Z256rr_REV,
+    VMOVDQU8Z256rr, VMOVDQU8Z256rr_REV,
+    VMOVDQU16Z256rr, VMOVDQU16Z256rr_REV,
+    VMOVDQU32Z256rr, VMOVDQU32Z256rr_REV,
+    VMOVDQU64Z256rr, VMOVDQU64Z256rr_REV,
+
+    // AVX-512 ZMM variants.
+    VMOVAPSZrr, VMOVAPSZrr_REV,
+    VMOVUPSZrr, VMOVUPSZrr_REV,
+    VMOVAPDZrr, VMOVAPDZrr_REV,
+    VMOVUPDZrr, VMOVUPDZrr_REV,
+    VMOVDQA32Zrr, VMOVDQA32Zrr_REV,
+    VMOVDQA64Zrr, VMOVDQA64Zrr_REV,
+    VMOVDQU8Zrr, VMOVDQU8Zrr_REV,
+    VMOVDQU16Zrr, VMOVDQU16Zrr_REV,
+    VMOVDQU32Zrr, VMOVDQU32Zrr_REV,
+    VMOVDQU64Zrr, VMOVDQU64Zrr_REV,
   ], TruePred >
 ]>;
 
@@ -1639,8 +1667,6 @@ def Zn4WriteFCmp64: SchedWriteRes<[Zn4FPFMisc01]> {
   let NumMicroOps = 1;
 }
 def : InstRW<[Zn4WriteFCmp64], (instregex
-        "(V?)CMP(S|P)(S|D)(rr|rri|rr_Int)",
-        "(V?|VP?)(MAX|MIN|MINC|MAXC)(S|P|U)(S|D|Q)(Z?|Z128?|Z256?)(rr|rri|rrk|rrkz)(_Int?)",
         "VP(MAX|MIN)(SQ|UQ)(Z|Z128|Z256)(rr|rrk|rrkz)",
         "(V?)(MAX|MAXC|MIN|MINC)PD(Z|Z128|Z256?)(rr|rrk|rrkz)"
 	)>;

@@ -61,7 +61,6 @@ FunctionPass *createNVPTXLowerAllocaLegacyPass();
 FunctionPass *createNVPTXLowerUnreachableLegacyPass(bool TrapUnreachable,
                                                     bool NoTrapAfterNoreturn);
 FunctionPass *createNVPTXLowerAggrCopiesLegacyPass();
-FunctionPass *createNVPTXMarkKernelPtrsGlobalPass();
 FunctionPass *createNVPTXTagInvariantLoadsPass();
 FunctionPass *createNVPTXIRPeepholePass();
 MachineFunctionPass *createNVPTXPeepholeLegacyPass();
@@ -89,7 +88,7 @@ void initializeNVVMIntrRangePass(PassRegistry &);
 void initializeNVPTXAAWrapperPassPass(PassRegistry &);
 void initializeNVPTXExternalAAWrapperPass(PassRegistry &);
 void initializeNVPTXPeepholeLegacyPassPass(PassRegistry &);
-void initializeNVPTXMarkKernelPtrsGlobalLegacyPassPass(PassRegistry &);
+void initializeNVPTXReplaceImageHandlesLegacyPassPass(PassRegistry &);
 void initializeNVPTXTagInvariantLoadLegacyPassPass(PassRegistry &);
 void initializeNVPTXIRPeepholePass(PassRegistry &);
 void initializeNVPTXPrologEpilogLegacyPassPass(PassRegistry &);
@@ -195,12 +194,6 @@ public:
   PreservedAnalyses run(Function &F, FunctionAnalysisManager &FAM);
 };
 
-class NVPTXMarkKernelPtrsGlobalPass
-    : public OptionalPassInfoMixin<NVPTXMarkKernelPtrsGlobalPass> {
-public:
-  PreservedAnalyses run(Function &F, FunctionAnalysisManager &FAM);
-};
-
 class NVPTXTagInvariantLoadsPass
     : public OptionalPassInfoMixin<NVPTXTagInvariantLoadsPass> {
 public:
@@ -218,6 +211,10 @@ class NVPTXAddressFolderPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 class NVPTXForwardParamsPass
@@ -225,6 +222,10 @@ class NVPTXForwardParamsPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 class NVPTXISelDAGToDAGPass : public SelectionDAGISelPass {
@@ -257,6 +258,10 @@ class NVPTXReplaceImageHandlesPass
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 namespace NVPTX {

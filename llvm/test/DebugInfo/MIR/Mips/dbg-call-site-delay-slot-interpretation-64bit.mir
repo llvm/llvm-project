@@ -1,7 +1,7 @@
 ## Test mips64:
-# RUN: llc -emit-call-site-info -start-after=machineverifier -filetype=obj -mtriple=mips64-linux-gnu %s -o -| llvm-dwarfdump -| FileCheck %s
+# RUN: llc -emit-call-site-info -start-before=mips-asm-printer -filetype=obj -mtriple=mips64-linux-gnu %s -o -| llvm-dwarfdump -| FileCheck %s
 ## Test mips64el:
-# RUN: llc -emit-call-site-info -start-after=machineverifier -filetype=obj -mtriple=mips64el-linux-gnu %s -o -| llvm-dwarfdump -| FileCheck %s
+# RUN: llc -emit-call-site-info -start-before=mips-asm-printer -filetype=obj -mtriple=mips64el-linux-gnu %s -o -| llvm-dwarfdump -| FileCheck %s
 
 ## Built from source:
 ## extern int __attribute__((noinline)) sum(int a, int b);
@@ -10,7 +10,7 @@
 ##   *adr = val + sum(val, val);
 ## }
 ## Using command:
-## clang -g -O2 -target mips64-linux-gnu m.c -c -mllvm -stop-before=machineverifier
+## clang -g -O2 -target mips64-linux-gnu m.c -c -mllvm -stop-before=mips-asm-printer
 ## Check that call site interpretation analysis can interpret calls with delay slot and
 ## parameters set outside and inside of the call delay slot.
 

@@ -930,7 +930,7 @@ public:
       return;
     }
 
-    if (TT.isAMDGCN()) {
+    if (TT.isAMDGPU()) {
       // Fixup legacy "amdgcn" triples to "amdgpu"
       TT.setArch(llvm::Triple::amdgpu, TT.getSubArch());
       if (TT.getVendor() == llvm::Triple::UnknownVendor)

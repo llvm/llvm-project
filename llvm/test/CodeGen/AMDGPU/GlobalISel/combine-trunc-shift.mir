@@ -71,6 +71,7 @@ body:             |
 
 ---
 name:            s16_trunc_s64_lshr_16
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -96,6 +97,7 @@ body:             |
 
 ---
 name:            s16_trunc_s64_ashr_16
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -121,6 +123,7 @@ body:             |
 
 ---
 name:            s16_trunc_s64_lshr_17_nofold
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -147,6 +150,7 @@ body:             |
 
 ---
 name:            s26_trunc_s64_lshr_6
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0
@@ -174,6 +178,7 @@ body:             |
 
 ---
 name:            s26_trunc_s64_lshr_7_nofold
+legalized:       true
 body:             |
   bb.0:
     liveins: $vgpr0

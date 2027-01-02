@@ -93,6 +93,16 @@ page](https://llvm.org/releases/).
   Programs and module files that depend on the old result must be recompiled.
   ([#248855](https://github.com/llvm/llvm-project/pull/248855))
 
+- Fixed the `CHDIR` extension, which did not pass the length of `NAME` to the
+  runtime. Fortran character values have no NUL terminator, so `chdir()` could
+  read past the end of the value and fail. As in gfortran, trailing blanks in
+  `NAME` are now ignored, and on failure `STATUS` is the system `errno` value
+  (previously `-1`).
+  The runtime entry point `_FortranAChdir` now takes additional arguments
+  (nameLength, sourceFile, line) so objects that call `CHDIR` and were
+  compiled by an older Flang must be recompiled before they are linked with the
+  new runtime.
+  ([#252138](https://github.com/llvm/llvm-project/pull/252138))
 
 ## Non-comprehensive list of changes in this release
 
@@ -169,6 +179,13 @@ page](https://llvm.org/releases/).
   instead of 2 and 4 bytes.
 
 ## New Compiler Flags
+- Added `-fbacktrace` and `-fno-backtrace`. A fatal runtime error, `ERROR STOP`,
+  `ABORT`, or a fatal signal prints a stack trace. This is the default.
+  `-fno-backtrace` disables those traces. `CALL BACKTRACE()` is not affected
+  by the option. `FLANG_ERROR_BACKTRACE` overrides the option when it is
+  already set. See
+  [RuntimeEnvironment.md](RuntimeEnvironment.md).
+
 - Added `-fno-out-of-bounds-subscripts`, which restores the previous behavior of
   rejecting an out-of-range constant subscript with an error. See the entry above
   for the change in default behavior.
@@ -178,6 +195,12 @@ page](https://llvm.org/releases/).
   comma-separated list of `invalid`, `zero`, `overflow`, `underflow`, `inexact`,
   and the extension `denormal`, or `none` to disable halting. See the Flang
   command line reference for the supported targets and details.
+
+- Added the gfortran-compatible `-fmax-errors=<N>` flag, which stops reporting
+  diagnostics after `<N>` errors. `0` means no limit. `-Wfatal-errors` is
+  equivalent to `-fmax-errors=1`. It takes precedence over `-fmax-errors`.
+  When the limit is reached, including with `-Wfatal-errors`, flang now prints
+  `compilation terminated: error limit of <N> reached.`
 
 - Added `-gz` and `-gz=<format>` flags to enable compression of DWARF debug
   sections. Supported formats are `zlib`, `zstd`, and `none`.

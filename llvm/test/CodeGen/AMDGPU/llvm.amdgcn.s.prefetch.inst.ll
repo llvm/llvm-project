@@ -666,7 +666,7 @@ define amdgpu_ps void @prefetch_inst_blockaddress() {
 ; GFX12-LABEL: prefetch_inst_blockaddress:
 ; GFX12:       ; %bb.0: ; %entry
 ; GFX12-NEXT:    s_getpc_b64 s[0:1]
-; GFX12-NEXT:    s_add_nc_u64 s[0:1], s[0:1], .Ltmp0
+; GFX12-NEXT:    s_add_nc_u64 s[0:1], s[0:1], .Ltmp0+4
 ; GFX12-NEXT:    s_prefetch_inst s[0:1], 0x0, null, 31
 ; GFX12-NEXT:  .Ltmp0: ; Block address taken
 ; GFX12-NEXT:  ; %bb.1: ; %bb
@@ -679,7 +679,7 @@ define amdgpu_ps void @prefetch_inst_blockaddress() {
 ; GFX1250-NEXT:    v_nop
 ; GFX1250-NEXT:    global_prefetch_b8 v0, s[64:65] scope:SCOPE_SE
 ; GFX1250-NEXT:    s_get_pc_i64 s[0:1]
-; GFX1250-NEXT:    s_add_nc_u64 s[0:1], s[0:1], .Ltmp0
+; GFX1250-NEXT:    s_add_nc_u64 s[0:1], s[0:1], .Ltmp0+4
 ; GFX1250-NEXT:    s_prefetch_inst s[0:1], 0x0, null, 31
 ; GFX1250-NEXT:  .Ltmp0: ; Block address taken
 ; GFX1250-NEXT:  ; %bb.1: ; %bb

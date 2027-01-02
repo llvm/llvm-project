@@ -49,6 +49,7 @@
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -139,6 +140,10 @@ public:
   StringRef getPassName() const override { return "X86 cmov Conversion"; }
   bool runOnMachineFunction(MachineFunction &MF) override;
   void getAnalysisUsage(AnalysisUsage &AU) const override;
+
+  MachineFunctionProperties getRequiredProperties() const override {
+    return MachineFunctionProperties().setIsSSA();
+  }
 
   /// Pass identification, replacement for typeid.
   static char ID;
@@ -937,6 +942,7 @@ bool X86CmovConversionLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 X86CmovConversionPass::run(MachineFunction &MF,
                            MachineFunctionAnalysisManager &MFAM) {
+  MFPropsModifier _(*this, MF);
   MachineLoopInfo *MLI = &MFAM.getResult<MachineLoopAnalysis>(MF);
   X86CmovConversionImpl Impl(MLI);
   bool Changed = Impl.runOnMachineFunction(MF);

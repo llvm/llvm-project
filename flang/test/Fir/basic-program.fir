@@ -115,6 +115,8 @@ func.func @_QQmain() {
 // PASSES-NEXT:   AttachDeclareScope
 
 // PASSES-NEXT: Inliner
+// PASSES-NEXT: 'func.func' Pipeline
+// PASSES-NEXT:   SimplifyContiguousArrayCoor
 // PASSES-NEXT: SimplifyRegionLite
 // PASSES-NEXT: CSE
 // PASSES-NEXT:   (S) 0 num-cse'd - Number of operations CSE'd

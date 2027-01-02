@@ -9,6 +9,7 @@
 #ifndef LLVM_LIB_TARGET_AMDGPU_SIPEEPHOLESDWA_H
 #define LLVM_LIB_TARGET_AMDGPU_SIPEEPHOLESDWA_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {
@@ -17,6 +18,10 @@ class SIPeepholeSDWAPass : public OptionalPassInfoMixin<SIPeepholeSDWAPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setIsSSA();
+  }
 };
 
 } // namespace llvm

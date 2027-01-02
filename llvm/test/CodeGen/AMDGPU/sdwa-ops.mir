@@ -44,12 +44,15 @@ body:             |
 
 ...
 
-# test for VCC interference on sdwa, should generate 1 xform only
+# test for VCC interference on sdwa, should not transform the second add
 # GFX9-LABEL: name:            test2_add_co_sdwa
 # GFX9: V_ADD_CO_U32_sdwa
-# GFX9: V_ADDC_U32_e64
-# GFX9-NOT: V_ADD_CO_U32_sdwa
-# GFX9-NOT: V_ADDC_U32_e32
+# GFX9-NEXT: V_AND_B32_e32
+# GFX9-NEXT: V_ADD_CO_U32_e64
+# GFX9-NEXT: V_ADDC_U32_e64
+# GFX9: V_ADDC_U32_e64 {{.*}}, $vcc, 0
+# GFX9: V_ADD_CO_U32_sdwa
+# GFX9-NEXT: V_ADDC_U32_e64 {{.*}}, $vcc, 0
 ---
 name:            test2_add_co_sdwa
 liveins:
@@ -75,11 +78,11 @@ body:             |
     %15:vreg_64 = REG_SEQUENCE %5, %subreg.sub0, %13, %subreg.sub1
     GLOBAL_STORE_DWORDX2_SADDR %4.sub0, %15, %1, 0, 0, implicit $exec, implicit $exec :: (store (s64))
 
-    %7:vgpr_32 = V_AND_B32_e32 %2, %0, implicit $exec
-    %8:vgpr_32, %9:sreg_64_xexec = V_ADD_CO_U32_e64 %4.sub0, %7, 0, implicit $exec
-    %10:vgpr_32, dead %11:sreg_64_xexec = V_ADDC_U32_e64 %4.sub1, %0, %9, 0, implicit $exec
-    %12:vreg_64 = REG_SEQUENCE %8, %subreg.sub0, %10, %subreg.sub1
-    GLOBAL_STORE_DWORDX2_SADDR %4.sub0, %12, %1, 0, 0, implicit $exec, implicit $exec :: (store (s64))
+    %16:vgpr_32 = V_AND_B32_e32 %2, %0, implicit $exec
+    %17:vgpr_32, %18:sreg_64_xexec = V_ADD_CO_U32_e64 %4.sub0, %16, 0, implicit $exec
+    %19:vgpr_32, dead %20:sreg_64_xexec = V_ADDC_U32_e64 %4.sub1, %0, %18, 0, implicit $exec
+    %21:vreg_64 = REG_SEQUENCE %17, %subreg.sub0, %19, %subreg.sub1
+    GLOBAL_STORE_DWORDX2_SADDR %4.sub0, %21, %1, 0, 0, implicit $exec, implicit $exec :: (store (s64))
 
 ...
 

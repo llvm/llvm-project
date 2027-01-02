@@ -425,7 +425,8 @@ StringRef getFuncNameWithoutPrefix(StringRef PGOFuncName, StringRef FileName) {
 // \p FuncName is the string used as profile lookup key for the function. A
 // symbol is created to hold the name. Return the legalized symbol name.
 std::string getPGOFuncNameVarName(StringRef FuncName,
-                                  GlobalValue::LinkageTypes Linkage) {
+                                  GlobalValue::LinkageTypes Linkage,
+                                  const Triple &TT) {
   std::string VarName = std::string(getInstrProfNameVarPrefix());
   VarName += FuncName;
 
@@ -433,7 +434,12 @@ std::string getPGOFuncNameVarName(StringRef FuncName,
     return VarName;
 
   // Now fix up illegal chars in local VarName that may upset the assembler.
-  const char InvalidChars[] = "-:;<>/\"'";
+  std::string InvalidChars = "-:;<>/\"'";
+  // While some assemblers tolerate '.' in an identifier, ptxas does not.  The
+  // '.' might come from a source file path (e.g. a '.c' extension) used to
+  // disambiguate FuncName.
+  if (TT.isNVPTX())
+    InvalidChars += '.';
   size_t FoundPos = VarName.find_first_of(InvalidChars);
   while (FoundPos != std::string::npos) {
     VarName[FoundPos] = '_';
@@ -469,9 +475,9 @@ GlobalVariable *createPGOFuncNameVar(Module &M,
 
   auto *Value =
       ConstantDataArray::getString(M.getContext(), PGOFuncName, false);
-  auto *FuncNameVar =
-      new GlobalVariable(M, Value->getType(), true, Linkage, Value,
-                         getPGOFuncNameVarName(PGOFuncName, Linkage));
+  auto *FuncNameVar = new GlobalVariable(
+      M, Value->getType(), true, Linkage, Value,
+      getPGOFuncNameVarName(PGOFuncName, Linkage, M.getTargetTriple()));
 
   setPGOFuncVisibility(M, FuncNameVar);
   return FuncNameVar;

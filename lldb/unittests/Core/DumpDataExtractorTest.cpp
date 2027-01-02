@@ -14,6 +14,7 @@
 #include "lldb/Utility/Endian.h"
 #include "lldb/Utility/StreamString.h"
 #include "gtest/gtest.h"
+#include <array>
 #include <complex>
 #include <limits>
 
@@ -128,6 +129,14 @@ static void TestDump(const std::vector<T> data, lldb::Format format,
                LLDB_INVALID_ADDRESS, format, expected);
 }
 
+// Not sure we can rely on having uint128_t everywhere so emulate it with two
+// uint64_t in the byte order of the host.
+static std::array<uint64_t, 2> UInt128(uint64_t high, uint64_t low) {
+  if (endian::InlHostByteOrder() == eByteOrderBig)
+    return {high, low};
+  return {low, high};
+}
+
 TEST_F(DumpDataExtractorTest, Formats) {
   TestDump<uint8_t>(1, lldb::eFormatDefault, "0x01");
   TestDump<uint8_t>(1, lldb::eFormatBoolean, "true");
@@ -163,7 +172,7 @@ TEST_F(DumpDataExtractorTest, Formats) {
   TestDump(0xcafef00d, lldb::Format::eFormatHex, "0xcafef00d");
   TestDump(0xcafef00d, lldb::Format::eFormatHexUppercase, "0xCAFEF00D");
   TestDump(0.456, lldb::Format::eFormatFloat, "0.45600000000000002");
-  TestDump(std::vector<uint64_t>{0x47ae147ae147ae14, 0x40011147ae147ae1},
+  TestDump(UInt128(0x40011147ae147ae1, 0x47ae147ae147ae14),
            lldb::Format::eFormatFloat128,
            "4.26999999999999999999999999999999963");
   TestDump(9, lldb::Format::eFormatOctal, "011");
@@ -256,13 +265,11 @@ TEST_F(DumpDataExtractorTest, Formats) {
       },
       lldb::Format::eFormatVectorOfFloat64, "{NaN NaN NaN NaN}");
 
-  // Not sure we can rely on having uint128_t everywhere so emulate with
-  // uint64_t.
-  TestDump(
-      std::vector<uint64_t>{0x1, 0x1111222233334444, 0xaaaabbbbccccdddd, 0x0},
-      lldb::Format::eFormatVectorOfUInt128,
-      "{0x11112222333344440000000000000001 "
-      "0x0000000000000000aaaabbbbccccdddd}");
+  TestDump(std::vector{UInt128(0x1111222233334444, 0x1),
+                       UInt128(0x0, 0xaaaabbbbccccdddd)},
+           lldb::Format::eFormatVectorOfUInt128,
+           "{0x11112222333344440000000000000001 "
+           "0x0000000000000000aaaabbbbccccdddd}");
 
   TestDump(std::vector<int>{2, 4}, lldb::Format::eFormatComplexInteger,
            "2 + 4i");

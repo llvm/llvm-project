@@ -28,11 +28,9 @@
 #include "llvm/IR/Function.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Transforms/Utils/SizeOpts.h"
-#include <bitset>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
-#include <initializer_list>
 #include <optional>
 #include <vector>
 

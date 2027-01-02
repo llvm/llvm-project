@@ -30,6 +30,7 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeMSP430Target() {
   PassRegistry &PR = *PassRegistry::getPassRegistry();
   initializeMSP430AsmPrinterPass(PR);
   initializeMSP430DAGToDAGISelLegacyPass(PR);
+  initializeMSP430BranchSelectLegacyPassPass(PR);
 }
 
 static Reloc::Model getEffectiveRelocModel(const Triple &TT,

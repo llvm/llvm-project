@@ -29,8 +29,7 @@
 using namespace llvm;
 
 #define OPTADDRMODE_DESC "ARC load/store address mode"
-#define OPTADDRMODE_NAME "arc-addr-mode"
-#define DEBUG_TYPE "arc-addr-mode"
+#define DEBUG_TYPE "arc-opt-addr-mode"
 
 namespace llvm {
 
@@ -40,15 +39,15 @@ namespace llvm {
 #define VIEW_AFTER(Mode) (((Mode) & 0x0008) != 0)
 #define KILL_PASS(Mode) (((Mode) & 0x0010) != 0)
 
-FunctionPass *createARCOptAddrMode();
 } // end namespace llvm
 
 namespace {
-class ARCOptAddrMode : public MachineFunctionPass {
+
+class ARCOptAddrModeLegacy : public MachineFunctionPass {
 public:
   static char ID;
 
-  ARCOptAddrMode() : MachineFunctionPass(ID) {}
+  ARCOptAddrModeLegacy() : MachineFunctionPass(ID) {}
 
   StringRef getPassName() const override { return OPTADDRMODE_DESC; }
 
@@ -59,12 +58,18 @@ public:
   }
 
   bool runOnMachineFunction(MachineFunction &MF) override;
+};
+
+class ARCOptAddrModeImpl {
+public:
+  explicit ARCOptAddrModeImpl(MachineDominatorTree &MDT) : MDT(MDT) {}
+  bool run(MachineFunction &MF);
 
 private:
   const ARCSubtarget *AST = nullptr;
   const ARCInstrInfo *AII = nullptr;
   MachineRegisterInfo *MRI = nullptr;
-  MachineDominatorTree *MDT = nullptr;
+  MachineDominatorTree &MDT;
 
   // Tries to combine \p Ldst with increment of its base register to form
   // single post-increment instruction.
@@ -110,7 +115,7 @@ private:
 
 } // end anonymous namespace
 
-char ARCOptAddrMode::ID = 0;
+char ARCOptAddrModeLegacy::ID = 0;
 
 // Return true if \p Off can be used as immediate offset
 // operand of load/store instruction (S9 literal)
@@ -137,7 +142,7 @@ static bool isAddConstantOp(const MachineInstr &MI, int64_t &Amount) {
 
 // Return true if \p MI dominates of uses of virtual register \p VReg
 static bool dominatesAllUsesOf(const MachineInstr *MI, unsigned VReg,
-                               MachineDominatorTree *MDT,
+                               MachineDominatorTree &MDT,
                                MachineRegisterInfo *MRI) {
 
   assert(Register::isVirtualRegister(VReg) && "Expected virtual register!");
@@ -150,14 +155,14 @@ static bool dominatesAllUsesOf(const MachineInstr *MI, unsigned VReg,
       if (MBB->empty()) {
         const MachineBasicBlock *InstBB = MI->getParent();
         assert(InstBB != MBB && "Instruction found in empty MBB");
-        if (!MDT->dominates(InstBB, MBB))
+        if (!MDT.dominates(InstBB, MBB))
           return false;
         continue;
       }
       User = &*MBB->rbegin();
     }
 
-    if (!MDT->dominates(MI, User))
+    if (!MDT.dominates(MI, User))
       return false;
   }
   return true;
@@ -178,13 +183,13 @@ static bool isLoadStoreThatCanHandleDisplacement(const TargetInstrInfo *TII,
   return isValidLoadStoreOffset(Offset);
 }
 
-bool ARCOptAddrMode::noUseOfAddBeforeLoadOrStore(const MachineInstr *Add,
-                                                 const MachineInstr *Ldst) {
+bool ARCOptAddrModeImpl::noUseOfAddBeforeLoadOrStore(const MachineInstr *Add,
+                                                     const MachineInstr *Ldst) {
   Register R = Add->getOperand(0).getReg();
   return dominatesAllUsesOf(Ldst, R, MDT, MRI);
 }
 
-MachineInstr *ARCOptAddrMode::tryToCombine(MachineInstr &Ldst) {
+MachineInstr *ARCOptAddrModeImpl::tryToCombine(MachineInstr &Ldst) {
   assert(Ldst.mayLoadOrStore() && "LD/ST instruction expected");
 
   unsigned BasePos, OffsetPos;
@@ -233,7 +238,7 @@ MachineInstr *ARCOptAddrMode::tryToCombine(MachineInstr &Ldst) {
       continue;
 
     LLVM_DEBUG(MachineInstr *First = &Ldst; MachineInstr *Last = &Add;
-               if (MDT->dominates(Last, First)) std::swap(First, Last);
+               if (MDT.dominates(Last, First)) std::swap(First, Last);
                dbgs() << "[ABAW] Instructions " << *First << " and " << *Last
                       << " combined\n";
 
@@ -261,15 +266,15 @@ MachineInstr *ARCOptAddrMode::tryToCombine(MachineInstr &Ldst) {
 }
 
 MachineInstr *
-ARCOptAddrMode::canJoinInstructions(MachineInstr *Ldst, MachineInstr *Add,
-                                    SmallVectorImpl<MachineInstr *> *Uses) {
+ARCOptAddrModeImpl::canJoinInstructions(MachineInstr *Ldst, MachineInstr *Add,
+                                        SmallVectorImpl<MachineInstr *> *Uses) {
   assert(Ldst && Add && "NULL instruction passed");
 
   MachineInstr *First = Add;
   MachineInstr *Last = Ldst;
-  if (MDT->dominates(Ldst, Add))
+  if (MDT.dominates(Ldst, Add))
     std::swap(First, Last);
-  else if (!MDT->dominates(Add, Ldst))
+  else if (!MDT.dominates(Add, Ldst))
     return nullptr;
 
   LLVM_DEBUG(dbgs() << "canJoinInstructions: " << *First << *Last);
@@ -304,11 +309,11 @@ ARCOptAddrMode::canJoinInstructions(MachineInstr *Ldst, MachineInstr *Add,
   for (MachineInstr &MI : MRI->use_nodbg_instructions(BaseReg)) {
     if (&MI == Ldst || &MI == Add)
       continue;
-    if (&MI != Add && MDT->dominates(Ldst, &MI))
+    if (&MI != Add && MDT.dominates(Ldst, &MI))
       UsesAfterLdst.push_back(&MI);
-    else if (!MDT->dominates(&MI, Ldst))
+    else if (!MDT.dominates(&MI, Ldst))
       return nullptr;
-    if (MDT->dominates(Add, &MI))
+    if (MDT.dominates(Add, &MI))
       UsesAfterAdd.push_back(&MI);
   }
 
@@ -338,8 +343,9 @@ ARCOptAddrMode::canJoinInstructions(MachineInstr *Ldst, MachineInstr *Add,
   return Result;
 }
 
-bool ARCOptAddrMode::canFixPastUses(const ArrayRef<MachineInstr *> &Uses,
-                                    MachineOperand &Incr, unsigned BaseReg) {
+bool ARCOptAddrModeImpl::canFixPastUses(const ArrayRef<MachineInstr *> &Uses,
+                                        MachineOperand &Incr,
+                                        unsigned BaseReg) {
 
   assert(Incr.isImm() && "Expected immediate increment");
   int64_t NewOffset = Incr.getImm();
@@ -359,8 +365,8 @@ bool ARCOptAddrMode::canFixPastUses(const ArrayRef<MachineInstr *> &Uses,
   return true;
 }
 
-void ARCOptAddrMode::fixPastUses(ArrayRef<MachineInstr *> Uses,
-                                 unsigned NewBase, int64_t NewOffset) {
+void ARCOptAddrModeImpl::fixPastUses(ArrayRef<MachineInstr *> Uses,
+                                     unsigned NewBase, int64_t NewOffset) {
 
   for (MachineInstr *MI : Uses) {
     int64_t Amount;
@@ -385,7 +391,8 @@ void ARCOptAddrMode::fixPastUses(ArrayRef<MachineInstr *> Uses,
   }
 }
 
-bool ARCOptAddrMode::canHoistLoadStoreTo(MachineInstr *Ldst, MachineInstr *To) {
+bool ARCOptAddrModeImpl::canHoistLoadStoreTo(MachineInstr *Ldst,
+                                             MachineInstr *To) {
   if (Ldst->getParent() != To->getParent())
     return false;
   MachineBasicBlock::const_iterator MI(To), ME(Ldst),
@@ -406,7 +413,7 @@ bool ARCOptAddrMode::canHoistLoadStoreTo(MachineInstr *Ldst, MachineInstr *To) {
     if (!O.isReg() || !O.isUse())
       continue;
     MachineInstr *OpDef = MRI->getVRegDef(O.getReg());
-    if (!OpDef || !MDT->dominates(OpDef, To))
+    if (!OpDef || !MDT.dominates(OpDef, To))
       return false;
   }
   return true;
@@ -437,9 +444,9 @@ bool ARCOptAddrMode::canHoistLoadStoreTo(MachineInstr *Ldst, MachineInstr *To) {
 //   return true;
 // }
 
-void ARCOptAddrMode::changeToAddrMode(MachineInstr &Ldst, unsigned NewOpcode,
-                                      unsigned NewBase,
-                                      MachineOperand &NewOffset) {
+void ARCOptAddrModeImpl::changeToAddrMode(MachineInstr &Ldst,
+                                          unsigned NewOpcode, unsigned NewBase,
+                                          MachineOperand &NewOffset) {
   bool IsStore = Ldst.mayStore();
   unsigned BasePos, OffPos;
   MachineOperand Src = MachineOperand::CreateImm(0xDEADBEEF);
@@ -464,7 +471,7 @@ void ARCOptAddrMode::changeToAddrMode(MachineInstr &Ldst, unsigned NewOpcode,
   LLVM_DEBUG(dbgs() << "[ABAW] New Ldst: " << Ldst);
 }
 
-bool ARCOptAddrMode::processBasicBlock(MachineBasicBlock &MBB) {
+bool ARCOptAddrModeImpl::processBasicBlock(MachineBasicBlock &MBB) {
   bool Changed = false;
   for (auto MI = MBB.begin(), ME = MBB.end(); MI != ME; ++MI) {
     if (MI->isDebugValue())
@@ -483,10 +490,10 @@ bool ARCOptAddrMode::processBasicBlock(MachineBasicBlock &MBB) {
   return Changed;
 }
 
-bool ARCOptAddrMode::runOnMachineFunction(MachineFunction &MF) {
+bool ARCOptAddrModeImpl::run(MachineFunction &MF) {
   AST = &MF.getSubtarget<ARCSubtarget>();
   unsigned Mode = AST->getCLOpts().kill_addr_mode;
-  if (skipFunction(MF.getFunction()) || KILL_PASS(Mode))
+  if (KILL_PASS(Mode))
     return false;
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
@@ -498,7 +505,6 @@ bool ARCOptAddrMode::runOnMachineFunction(MachineFunction &MF) {
 
   AII = AST->getInstrInfo();
   MRI = &MF.getRegInfo();
-  MDT = &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
 
   bool Changed = false;
   for (auto &MBB : MF)
@@ -513,8 +519,29 @@ bool ARCOptAddrMode::runOnMachineFunction(MachineFunction &MF) {
   return Changed;
 }
 
+bool ARCOptAddrModeLegacy::runOnMachineFunction(MachineFunction &MF) {
+  if (skipFunction(MF.getFunction()))
+    return false;
+  MachineDominatorTree &MDT =
+      getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
+  return ARCOptAddrModeImpl(MDT).run(MF);
+}
+
+PreservedAnalyses
+ARCOptAddrModePass::run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM) {
+  MachineDominatorTree &MDT = MFAM.getResult<MachineDominatorTreeAnalysis>(MF);
+  if (!ARCOptAddrModeImpl(MDT).run(MF))
+    return PreservedAnalyses::all();
+  PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
+  PA.preserveSet<CFGAnalyses>();
+  return PA;
+}
+
 //===----------------------------------------------------------------------===//
 //                         Public Constructor Functions
 //===----------------------------------------------------------------------===//
 
-FunctionPass *llvm::createARCOptAddrMode() { return new ARCOptAddrMode(); }
+FunctionPass *llvm::createARCOptAddrModeLegacyPass() {
+  return new ARCOptAddrModeLegacy();
+}

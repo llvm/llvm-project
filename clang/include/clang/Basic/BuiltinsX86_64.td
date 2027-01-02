@@ -173,7 +173,7 @@ let Features = "avx512fp16", Attributes = [NoThrow, Const, RequiredVectorWidth<1
 }
 
 let Features = "movdiri", Attributes = [NoThrow] in {
-  def directstore_u64 : X86Builtin<"void(unsigned long int *, unsigned long int)">;
+  def directstore_u64 : X86Builtin<"void(unsigned long long int *, unsigned long long int)">;
 }
 
 let Features = "avx10.2", Attributes = [NoThrow, Const, RequiredVectorWidth<128>] in {
@@ -483,4 +483,15 @@ let Features = "acev1", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
   def top4mxhbf8ps_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Constant unsigned char, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
   def top4mxbf8ps_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Constant unsigned char, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
   def top4mxbssps_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Constant unsigned char, _Vector<256, int>, _Vector<64, char>, _Vector<64, char>)">;
+}
+
+// ACE FP16/FP32 outer products - user-facing and internal.
+let Features = "aceopfp16", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
+  def top2phps : X86Builtin<"void(_Constant unsigned char, _Vector<32, _Float16>, _Vector<32, _Float16>)">;
+  def top2phps_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Vector<256, int>, _Vector<32, _Float16>, _Vector<32, _Float16>)">;
+}
+
+let Features = "aceopfp32", Attributes = [NoThrow, RequiredVectorWidth<512>] in {
+  def top1ps_round : X86Builtin<"void(_Constant unsigned char, _Vector<16, float>, _Vector<16, float>, _Constant int)">;
+  def top1ps_internal : X86Builtin<"_Vector<256, int>(unsigned short, unsigned short, _Vector<256, int>, _Vector<16, float>, _Vector<16, float>, _Constant int)">;
 }

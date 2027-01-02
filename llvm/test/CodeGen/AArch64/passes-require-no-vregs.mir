@@ -1,0 +1,47 @@
+# REQUIRES: asserts
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-fix-cortex-a53-835769-pass -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-fix-cortex-a53-835769 -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-a57-fp-load-balancing -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-a57-fp-load-balancing -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-collect-loh -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-collect-loh -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-copyelim -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-copyelim -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-jump-tables -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-jump-tables -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-ldst-opt -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-ldst-opt -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-redundantcondbranch -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-redundantcondbranch -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-win-cfi -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-win-cfi -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-expand-pseudo -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-expand-pseudo -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-ptrauth -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-ptrauth -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-sls-hardening -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-sls-hardening -filetype=null %s 2>&1 | FileCheck %s
+
+# RUN: not llc -mtriple=aarch64 -run-pass=aarch64-srlt-define-superregs -filetype=null %s 2>&1 | FileCheck %s
+# RUN: not llc -mtriple=aarch64 -passes=aarch64-srlt-define-superregs -filetype=null %s 2>&1 | FileCheck %s
+
+# CHECK: MachineFunctionProperties required by {{.*}} pass are not met by function has_vregs.
+# CHECK-NEXT: Required properties: NoVRegs
+# CHECK-NEXT: Current properties: IsSSA, NoPHIs, TracksLiveness{{$}}
+---
+name:            has_vregs
+body:             |
+  bb.0:
+    liveins: $w0
+    %0:gpr32 = COPY $w0
+...

@@ -18,8 +18,6 @@
 #define LLVM_CODEGEN_PBQP_COSTALLOCATOR_H
 
 #include "llvm/ADT/DenseSet.h"
-#include <algorithm>
-#include <cstdint>
 #include <memory>
 
 namespace llvm {

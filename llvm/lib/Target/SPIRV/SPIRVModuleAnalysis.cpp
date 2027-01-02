@@ -118,6 +118,9 @@ getSymbolicOperandRequirements(SPIRV::OperandCategory::OperandCategory Category,
         }
       }
     }
+    // No capability is available and no extension can stand in for it.
+    if (ReqExts.empty())
+      return {false, {}, {}, VersionTuple(), VersionTuple()};
   }
   // If there are no capabilities, or we can't satisfy the version or
   // capability requirements, use the list of extensions (if the subtarget
@@ -1895,12 +1898,15 @@ void addInstrRequirements(const MachineInstr &MI,
     unsigned NumComponents = MI.getOperand(2).getImm();
     if (NumComponents == 8 || NumComponents == 16)
       Reqs.addCapability(SPIRV::Capability::Vector16);
-    else if (requiresLongVectorEXT(NumComponents))
-      // Such widths are only expressible as OpTypeVectorIdEXT.
-      reportFatalUsageError(
-          "OpTypeVector with " + Twine(NumComponents) +
-          " components requires the following SPIR-V extension: "
-          "SPV_EXT_long_vector");
+    else if (requiresLongVectorEXT(NumComponents)) {
+      if (!ST.canUseExtension(SPIRV::Extension::SPV_EXT_long_vector))
+        reportFatalUsageError(
+            "OpTypeVector with " + Twine(NumComponents) +
+            " components requires the following SPIR-V extension: "
+            "SPV_EXT_long_vector");
+      Reqs.addExtension(SPIRV::Extension::SPV_EXT_long_vector);
+      Reqs.addCapability(SPIRV::Capability::LongVectorEXT);
+    }
 
     maybeAddScatterGatherReq(MI, Reqs, ST);
     break;

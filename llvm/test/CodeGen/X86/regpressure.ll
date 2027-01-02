@@ -2,12 +2,15 @@
 ;; Both functions in this testcase should codegen to the same function, and
 ;; neither of them should require spilling anything to the stack.
 
-; RUN: llc < %s -mtriple=i686-- -stats 2>&1 | \
-; RUN:   not grep "Number of register spills"
+; RUN: llc < %s -mtriple=i686-- -stats 2>&1 | FileCheck %s
+
+; CHECK-NOT: Number of register spills
 
 ;; This can be compiled to use three registers if the loads are not
 ;; folded into the multiplies, 2 registers otherwise.
 
+; CHECK-LABEL: regpressure1:
+; CHECK-NOT: Number of register spills
 define i32 @regpressure1(ptr %P) {
 	%A = load i32, ptr %P		; <i32> [#uses=1]
 	%Bp = getelementptr i32, ptr %P, i32 1		; <ptr> [#uses=1]
@@ -40,6 +43,8 @@ define i32 @regpressure1(ptr %P) {
 	ret i32 %s9
 }
 
+; CHECK-LABEL: regpressure2:
+; CHECK-NOT: Number of register spills
 define i32 @regpressure2(ptr %P) {
 	%A = load i32, ptr %P		; <i32> [#uses=1]
 	%Bp = getelementptr i32, ptr %P, i32 1		; <ptr> [#uses=1]
@@ -72,6 +77,8 @@ define i32 @regpressure2(ptr %P) {
 	ret i32 %s9
 }
 
+; CHECK-LABEL: regpressure3:
+; CHECK-NOT: Number of register spills
 define i32 @regpressure3(ptr %P, i1 %Cond, ptr %Other) {
 	%A = load i16, ptr %P		; <i16> [#uses=1]
 	%Bp = getelementptr i16, ptr %P, i32 1		; <ptr> [#uses=1]

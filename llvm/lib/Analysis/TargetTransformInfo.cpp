@@ -401,7 +401,7 @@ std::optional<Value *> TargetTransformInfo::simplifyDemandedUseBitsIntrinsic(
 std::optional<Value *> TargetTransformInfo::simplifyDemandedVectorEltsIntrinsic(
     InstCombiner &IC, IntrinsicInst &II, APInt DemandedElts, APInt &UndefElts,
     APInt &UndefElts2, APInt &UndefElts3,
-    std::function<void(Instruction *, unsigned, APInt, APInt &)>
+    std::function<void(Instruction *, unsigned, APInt, APInt &, bool)>
         SimplifyAndSetOp) const {
   return TTIImpl->simplifyDemandedVectorEltsIntrinsic(
       IC, II, DemandedElts, UndefElts, UndefElts2, UndefElts3,

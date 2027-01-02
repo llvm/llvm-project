@@ -55,7 +55,7 @@ dialects, build system and language bindings.
 * Integer range analyses ([krzysz00](https://github.com/krzysz00))
 
 #### Accessory Dialects
-* ‘affine’ Dialect ([ftynse](https://github.com/ftynse))
+* ‘affine’ Dialect ([ftynse](https://github.com/ftynse), [bondhugula](https://github.com/bondhugula))
 * ‘dlti’ Dialect ([rolfmorel](https://github.com/rolfmorel))
 * ‘irdl’ Dialect ([math-fehr](https://github.com/math-fehr), [moxinilian](https://github.com/moxinilian))
 * ‘shape’ Dialect ([jpienaar](https://github.com/jpienaar))

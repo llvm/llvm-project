@@ -27,39 +27,24 @@ using namespace llvm;
 
 namespace {
 
-class PPCGenScalarMASSEntries : public ModulePass {
+class PPCGenScalarMASSEntriesLegacy : public ModulePass {
 public:
   static char ID;
 
-  PPCGenScalarMASSEntries() : ModulePass(ID) {
-    ScalarMASSFuncs = {
-#define TLI_DEFINE_SCALAR_MASS_FUNCS
-#include "llvm/Analysis/ScalarFuncs.def"
-    };
-  }
+  PPCGenScalarMASSEntriesLegacy() : ModulePass(ID) {}
 
   bool runOnModule(Module &M) override;
 
   StringRef getPassName() const override {
     return "PPC Generate Scalar MASS Entries";
   }
-
-  void getAnalysisUsage(AnalysisUsage &AU) const override {
-  }
-
-private:
-  std::map<StringRef, StringRef> ScalarMASSFuncs;
-  bool isCandidateSafeToLower(const CallInst &CI) const;
-  bool isFiniteCallSafe(const CallInst &CI) const;
-  bool createScalarMASSCall(StringRef MASSEntry, CallInst &CI,
-                            Function &Func) const;
 };
 
 } // namespace
 
 // Returns true if 'afn' flag exists on the call instruction with the math
 // function
-bool PPCGenScalarMASSEntries::isCandidateSafeToLower(const CallInst &CI) const {
+static bool isCandidateSafeToLower(const CallInst &CI) {
   // skip functions with no scalar or vector FP type (like cosisin)
   if (!isa<FPMathOperator>(CI))
     return false;
@@ -69,7 +54,7 @@ bool PPCGenScalarMASSEntries::isCandidateSafeToLower(const CallInst &CI) const {
 
 // Returns true if 'nnan', 'ninf' and 'nsz' flags exist on the call instruction
 // with the math function
-bool PPCGenScalarMASSEntries::isFiniteCallSafe(const CallInst &CI) const {
+static bool isFiniteCallSafe(const CallInst &CI) {
   // skip functions with no scalar or vector FP type (like cosisin)
   if (!isa<FPMathOperator>(CI))
     return false;
@@ -82,9 +67,8 @@ bool PPCGenScalarMASSEntries::isFiniteCallSafe(const CallInst &CI) const {
 /// Lowers scalar math functions to scalar MASS functions.
 ///     e.g.: tanh         --> __xl_tanh_finite or __xl_tanh
 /// Both function prototype and its callsite is updated during lowering.
-bool PPCGenScalarMASSEntries::createScalarMASSCall(StringRef MASSEntry,
-                                                   CallInst &CI,
-                                                   Function &Func) const {
+static bool createScalarMASSCall(StringRef MASSEntry, CallInst &CI,
+                                 Function &Func) {
   if (CI.use_empty())
     return false;
 
@@ -103,13 +87,12 @@ bool PPCGenScalarMASSEntries::createScalarMASSCall(StringRef MASSEntry,
   return true;
 }
 
-bool PPCGenScalarMASSEntries::runOnModule(Module &M) {
+static bool genScalarMASSEntries(Module &M) {
+  const std::map<StringRef, StringRef> ScalarMASSFuncs = {
+#define TLI_DEFINE_SCALAR_MASS_FUNCS
+#include "llvm/Analysis/ScalarFuncs.def"
+  };
   bool Changed = false;
-
-  auto *TPC = getAnalysisIfAvailable<TargetPassConfig>();
-  if (!TPC || skipModule(M))
-    return false;
-
   for (Function &Func : M) {
     if (!Func.isDeclaration())
       continue;
@@ -129,17 +112,30 @@ bool PPCGenScalarMASSEntries::runOnModule(Module &M) {
           Changed |= createScalarMASSCall(Iter->second, *CI, Func);
       }
   }
-
   return Changed;
 }
 
-char PPCGenScalarMASSEntries::ID = 0;
+bool PPCGenScalarMASSEntriesLegacy::runOnModule(Module &M) {
+  auto *TPC = getAnalysisIfAvailable<TargetPassConfig>();
+  if (!TPC || skipModule(M))
+    return false;
+  return genScalarMASSEntries(M);
+}
 
-char &llvm::PPCGenScalarMASSEntriesID = PPCGenScalarMASSEntries::ID;
+char PPCGenScalarMASSEntriesLegacy::ID = 0;
 
-INITIALIZE_PASS(PPCGenScalarMASSEntries, DEBUG_TYPE,
+char &llvm::PPCGenScalarMASSEntriesID = PPCGenScalarMASSEntriesLegacy::ID;
+
+INITIALIZE_PASS(PPCGenScalarMASSEntriesLegacy, DEBUG_TYPE,
                 "Generate Scalar MASS entries", false, false)
 
-ModulePass *llvm::createPPCGenScalarMASSEntriesPass() {
-  return new PPCGenScalarMASSEntries();
+ModulePass *llvm::createPPCGenScalarMASSEntriesLegacyPass() {
+  return new PPCGenScalarMASSEntriesLegacy();
+}
+
+PreservedAnalyses PPCGenScalarMASSEntriesPass::run(Module &M,
+                                                   ModuleAnalysisManager &MAM) {
+  if (!genScalarMASSEntries(M))
+    return PreservedAnalyses::all();
+  return PreservedAnalyses::none();
 }

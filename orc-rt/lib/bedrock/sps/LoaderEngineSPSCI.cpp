@@ -20,7 +20,7 @@
 namespace orc_rt::sps::ci {
 
 static Expected<LoaderEngine *> createLoaderEngine(Session &S) noexcept {
-  auto LE = std::make_unique<LoaderEngine>();
+  auto LE = std::make_unique<LoaderEngine>(S);
   auto LEPtr = LE.get();
 
   // Publish the instance before handing over ownership: if the name is

@@ -553,6 +553,8 @@
 // RUN: --implicit-check-not=__AMX_TILE__ %s
 // ACEV1-DAG: #define __ACEV1__ 1
 // ACEV1-DAG: #define __AVX10_1__ 1
+// ACEV1-DAG: #define __AVX10V1AUX__ 1
+// ACEV1-DAG: #define __AVX10_V2_AUX__ 1
 // ACEV1-DAG: #define __AVX512F__ 1
 // RUN: %clang -target x86_64-unknown-linux-gnu -march=x86-64 -mno-acev1 -x c \
 // RUN: -E -dM -o - %s | FileCheck  -check-prefix=NO-ACEV1 %s
@@ -566,14 +568,48 @@
 // RUN: -check-prefix=ACEV1-BASELINE %s
 // ACEV1-BASELINE-DAG: #define __ACEV1__ 1
 // ACEV1-BASELINE-DAG: #define __AVX10_1__ 1
+// ACEV1-BASELINE-DAG: #define __AVX10V1AUX__ 1
+// ACEV1-BASELINE-DAG: #define __AVX10_V2_AUX__ 1
 
 // RUN: %clang -target x86_64-unknown-linux-gnu -march=x86-64 -macev1 \
 // RUN: -mno-avx10.1 -x c -E -dM -o - %s | FileCheck -check-prefix=NO-ACEV1 %s
+
+// Clearing either Aux feature must also clear ACE (ACE implies both).
+// RUN: %clang -target x86_64-unknown-linux-gnu -march=x86-64 -macev1 \
+// RUN: -mno-avx10v1aux -x c -E -dM -o - %s | FileCheck \
+// RUN: -check-prefixes=NO-ACEV1,NO-AVX10_V1_AUX %s
+// RUN: %clang -target x86_64-unknown-linux-gnu -march=x86-64 -macev1 \
+// RUN: -mno-avx10v2aux -x c -E -dM -o - %s | FileCheck \
+// RUN: -check-prefixes=NO-ACEV1,NO-AVX10_V2_AUX %s
 
 // RUN: %clang -target x86_64-unknown-linux-gnu -march=x86-64 -macev1 \
 // RUN: -mamx-tile -x c -E -dM -o - %s | FileCheck -check-prefix=ACEV1-AMX %s
 // ACEV1-AMX-DAG: #define __ACEV1__ 1
 // ACEV1-AMX-DAG: #define __AMX_TILE__ 1
+
+// RUN: %clang -target x86_64-unknown-linux-gnu -march=x86-64 -maceopfp16 -x c \
+// RUN: -E -dM -o - %s | FileCheck -check-prefix=ACEOPFP16 \
+// RUN: --implicit-check-not=__ACEOPFP32__ %s
+// ACEOPFP16: #define __ACEOPFP16__ 1
+// ACEOPFP16: #define __ACEV1__ 1
+// ACEOPFP16: #define __AVX10_1__ 1
+// RUN: %clang -target x86_64-unknown-linux-gnu -march=x86-64 -mno-aceopfp16 -x c \
+// RUN: -E -dM -o - %s | FileCheck -check-prefix=NO-ACEOPFP16 %s
+// RUN: %clang -target x86_64-unknown-linux-gnu -march=x86-64 -maceopfp16 \
+// RUN: -mno-acev1 -x c -E -dM -o - %s | FileCheck -check-prefix=NO-ACEOPFP16 %s
+// NO-ACEOPFP16-NOT: #define __ACEOPFP16__ 1
+
+// RUN: %clang -target x86_64-unknown-linux-gnu -march=x86-64 -maceopfp32 -x c \
+// RUN: -E -dM -o - %s | FileCheck -check-prefix=ACEOPFP32 \
+// RUN: --implicit-check-not=__ACEOPFP16__ %s
+// ACEOPFP32: #define __ACEOPFP32__ 1
+// ACEOPFP32: #define __ACEV1__ 1
+// ACEOPFP32: #define __AVX10_1__ 1
+// RUN: %clang -target x86_64-unknown-linux-gnu -march=x86-64 -mno-aceopfp32 -x c \
+// RUN: -E -dM -o - %s | FileCheck -check-prefix=NO-ACEOPFP32 %s
+// RUN: %clang -target x86_64-unknown-linux-gnu -march=x86-64 -maceopfp32 \
+// RUN: -mno-acev1 -x c -E -dM -o - %s | FileCheck -check-prefix=NO-ACEOPFP32 %s
+// NO-ACEOPFP32-NOT: #define __ACEOPFP32__ 1
 
 // RUN: %clang -target i386-unknown-unknown -march=atom -mavxvnni -x c -E -dM -o - %s | FileCheck -match-full-lines --check-prefix=AVXVNNI %s
 
@@ -717,8 +753,12 @@
 
 // RUN: %clang -target i686-unknown-linux-gnu -march=atom -mavx10.1 -x c -E -dM -o - %s | FileCheck  -check-prefix=AVX10_1 %s
 // RUN: %clang -target i686-unknown-linux-gnu -march=atom -mavx10.1 -mno-avx512f -x c -E -dM -o - %s | FileCheck  -check-prefix=NO-AVX10_1 %s
-// RUN: %clang -target i686-unknown-linux-gnu -march=atom -mavx10.2 -x c -E -dM -o - %s | FileCheck  -check-prefixes=AVX10_1,AVX10_2 %s
-// RUN: %clang -target i686-unknown-linux-gnu -march=atom -mavx10.2 -mno-avx10.1 -x c -E -dM -o - %s | FileCheck  -check-prefixes=NO-AVX10_1,NO-AVX10_2 %s
+// RUN: %clang -target i686-unknown-linux-gnu -march=atom -mavx10.2 -x c -E -dM -o - %s | FileCheck  -check-prefixes=AVX10_1,AVX10_2,AVX10_V1_AUX,NO-ACEV1 %s
+// RUN: %clang -target i686-unknown-linux-gnu -march=atom -mavx10.2 -mno-avx10.1 -x c -E -dM -o - %s | FileCheck  -check-prefixes=NO-AVX10_1,NO-AVX10_2,NO-AVX10_V1_AUX %s
+// RUN: %clang -target i686-unknown-linux-gnu -march=atom -mavx10v1aux -x c -E -dM -o - %s | FileCheck  -check-prefixes=AVX10_1,AVX10_V1_AUX,AVX10_V1_AUX_ONLY,NO-ACEV1 %s
+// RUN: %clang -target i686-unknown-linux-gnu -march=atom -mno-avx10v1aux -x c -E -dM -o - %s | FileCheck  -check-prefix=NO-AVX10_V1_AUX %s
+// RUN: %clang -target i686-unknown-linux-gnu -march=atom -mavx10v1aux -mno-avx10.1 -x c -E -dM -o - %s | FileCheck  -check-prefix=NO-AVX10_V1_AUX %s
+// RUN: %clang -target i686-unknown-linux-gnu -march=atom -mavx10.2 -mno-avx10v1aux -x c -E -dM -o - %s | FileCheck  -check-prefixes=AVX10_1,NO-AVX10_V1_AUX,AVX10_V1_AUX_ONLY,NO-ACEV1 %s
 // RUN: %clang -target i686-unknown-linux-gnu -march=atom -mavx10v2aux -x c -E -dM -o - %s | FileCheck  -check-prefixes=AVX10_1,AVX10_V2_AUX %s
 // RUN: %clang -target i686-unknown-linux-gnu -march=atom -mno-avx10v2aux -x c -E -dM -o - %s | FileCheck  -check-prefix=NO-AVX10_V2_AUX %s
 // RUN: %clang -target i686-unknown-linux-gnu -march=atom -mavx10v2aux -mno-avx10.1 -x c -E -dM -o - %s | FileCheck  -check-prefix=NO-AVX10_V2_AUX %s
@@ -726,8 +766,11 @@
 // RUN: %clang -target i686-unknown-linux-gnu -march=atom -mno-avx10vpmldsabflydq -x c -E -dM -o - %s | FileCheck  -check-prefix=NO-AVX10VPMLDSABFLYDQ %s
 // RUN: %clang -target i686-unknown-linux-gnu -march=atom -mavx10vpmldsabflydq -mno-avx10.1 -x c -E -dM -o - %s | FileCheck  -check-prefix=NO-AVX10VPMLDSABFLYDQ %s
 // AVX10VPMLDSABFLYDQ: #define __AVX10VPMLDSABFLYDQ__ 1
+// AVX10_V1_AUX: #define __AVX10V1AUX__ 1
 // AVX10_1: #define __AVX10_1_512__ 1
 // AVX10_1: #define __AVX10_1__ 1
+// AVX10_V1_AUX_ONLY-NOT: #define __AVX10_2_512__ 1
+// AVX10_V1_AUX_ONLY-NOT: #define __AVX10_2__ 1
 // AVX10_V2_AUX-NOT: #define __AVX10_2_512__ 1
 // AVX10_V2_AUX-NOT: #define __AVX10_2__ 1
 // AVX10VPMLDSABFLYDQ-NOT: #define __AVX10_2_512__ 1
@@ -740,6 +783,7 @@
 // NO-AVX10_1-NOT: __AVX10_1__
 // NO-AVX10_1-NOT: __AVX10_2_512__
 // NO-AVX10_1-NOT: __AVX10_2__
+// NO-AVX10_V1_AUX-NOT: __AVX10V1AUX__
 // NO-AVX10_V2_AUX-NOT: __AVX10_V2_AUX__
 // NO-AVX10VPMLDSABFLYDQ-NOT: __AVX10VPMLDSABFLYDQ__
 // NO-AVX10_2: #define __AVX512F__ 1

@@ -1,5 +1,5 @@
-// RUN: not llvm-tblgen -gen-opt-parser-defs -I %p/../../include %s -DUNKNOWN 2>&1 | FileCheck %s --check-prefix=UNKNOWN
-// RUN: not llvm-tblgen -gen-opt-parser-defs -I %p/../../include %s -DCONDITION 2>&1 | FileCheck %s --check-prefix=CONDITION
+// RUN: not llvm-tblgen -gen-opt-parser-defs -I %llvm_include %s -DUNKNOWN 2>&1 | FileCheck %s --check-prefix=UNKNOWN
+// RUN: not llvm-tblgen -gen-opt-parser-defs -I %llvm_include %s -DCONDITION 2>&1 | FileCheck %s --check-prefix=CONDITION
 
 include "llvm/Option/LibraryOptions.td"
 

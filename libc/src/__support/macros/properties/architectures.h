@@ -1,9 +1,14 @@
-//===-- Compile time architecture detection ---------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Compile-time target architecture detection.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC___SUPPORT_MACROS_PROPERTIES_ARCHITECTURES_H
@@ -73,6 +78,32 @@
 #if defined(__hexagon__)
 #define LIBC_TARGET_ARCH_IS_HEXAGON
 #endif
+
+#if defined(__powerpc64__) || defined(__PPC64__)
+#define LIBC_TARGET_ARCH_IS_POWERPC64
+#elif defined(__powerpc__) || defined(__PPC__) || defined(_ARCH_PPC)
+#define LIBC_TARGET_ARCH_IS_POWERPC32
+#endif // PowerPC
+
+#if defined(LIBC_TARGET_ARCH_IS_POWERPC64) ||                                  \
+    defined(LIBC_TARGET_ARCH_IS_POWERPC32)
+#define LIBC_TARGET_ARCH_IS_ANY_POWERPC
+#endif // LIBC_TARGET_ARCH_IS_ANY_POWERPC
+
+#if defined(__loongarch__) && (__loongarch_grlen == 64)
+#define LIBC_TARGET_ARCH_IS_LOONGARCH64
+#elif defined(__loongarch__) && (__loongarch_grlen == 32)
+#define LIBC_TARGET_ARCH_IS_LOONGARCH32
+#endif // LoongArch
+
+#if defined(LIBC_TARGET_ARCH_IS_LOONGARCH64) ||                                \
+    defined(LIBC_TARGET_ARCH_IS_LOONGARCH32)
+#define LIBC_TARGET_ARCH_IS_ANY_LOONGARCH
+#endif // LIBC_TARGET_ARCH_IS_ANY_LOONGARCH
+
+#if defined(__s390x__)
+#define LIBC_TARGET_ARCH_IS_S390X
+#endif // __s390x__
 
 #if defined(__LFI__)
 #define LIBC_TARGET_ARCH_IS_LFI

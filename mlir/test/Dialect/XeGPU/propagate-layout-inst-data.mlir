@@ -950,6 +950,28 @@ gpu.module @test {
 }
 
 // -----
+// With boundary_check = false, the narrow 1x32xi4 row uses a 1D read.
+// Both loads use full-row inst_data with two adjacent i4 elements per lane.
+// Conflict resolution handles the mismatch with extui's layout.
+gpu.module @test {
+  // CHECK-LABEL: load_nd_i4_row_one_byte_per_lane
+  // CHECK: xegpu.load_nd {{.*}} <{layout = #xegpu.layout<inst_data = [1, 32], lane_layout = [1, 16], lane_data = [1, 2]>}>
+  // CHECK-SAME: -> vector<1x32xi4>
+  // CHECK: xegpu.load_nd {{.*}} <{layout = #xegpu.layout<inst_data = [1, 32], lane_layout = [1, 16], lane_data = [1, 2]>}>
+  // CHECK-SAME: -> vector<1x32xi4>
+  // CHECK: arith.extui {{.*}} {layout_result_0 = #xegpu.layout<inst_data = [1, 16], lane_layout = [1, 16], lane_data = [1, 1]>}
+  gpu.func @load_nd_i4_row_one_byte_per_lane(%src: memref<32x512xi4>, %dst: memref<32x512xi32>) kernel {
+    %t = xegpu.create_nd_tdesc %src : memref<32x512xi4> -> !xegpu.tensor_desc<1x32xi4, #xegpu.block_tdesc_attr<boundary_check = false>>
+    %v = xegpu.load_nd %t[0, 0] : !xegpu.tensor_desc<1x32xi4, #xegpu.block_tdesc_attr<boundary_check = false>> -> vector<1x32xi4>
+    %unused = xegpu.load_nd %t[0, 0] : !xegpu.tensor_desc<1x32xi4, #xegpu.block_tdesc_attr<boundary_check = false>> -> vector<1x32xi4>
+    %e = arith.extui %v : vector<1x32xi4> to vector<1x32xi32>
+    %o = xegpu.create_nd_tdesc %dst : memref<32x512xi32> -> !xegpu.tensor_desc<1x32xi32>
+    xegpu.store_nd %e, %o[0, 0] <{layout = #xegpu.layout<inst_data = [1, 16], lane_layout = [1, 16], lane_data = [1, 1]>}> : vector<1x32xi32>, !xegpu.tensor_desc<1x32xi32>
+    gpu.return
+  }
+}
+
+// -----
 // A transposed i32 block load only supports height 16 (width 8), so the 32-row
 // request is rejected and the load falls back to its own inst_data [16, 8].
 gpu.module @test {
@@ -1037,4 +1059,23 @@ func.func @reduction_reuses_slice_keeps_order(%src: memref<16x32x32xf16>, %m: !x
   xegpu.store_matrix %s, %m[0, 0] <{layout = #xegpu.layout<inst_data = [16, 32], lane_layout = [16, 1], lane_data = [1, 2], order = [0, 1]>}> : vector<16x1024xf16>, !xegpu.mem_desc<16x1024xf16>
   return
 }
+}
+
+// -----
+
+// A dpas that specifies only layout_cd gets A / B inst_data from the C/D M / N
+// and the uArch K, with lane layouts completed.
+gpu.module @test {
+  // CHECK-LABEL: gpu.func @dpas_ab_from_cd_inst_data
+  // CHECK: xegpu.dpas
+  // CHECK-SAME: layout_a = #xegpu.layout<inst_data = [4, 16], lane_layout = [1, 16], lane_data = [1, 1]>
+  // CHECK-SAME: layout_b = #xegpu.layout<inst_data = [16, 16], lane_layout = [1, 16], lane_data = [2, 1]>
+  // CHECK-SAME: layout_cd = #xegpu.layout<inst_data = [4, 16], lane_layout = [1, 16], lane_data = [1, 1]>
+  gpu.func @dpas_ab_from_cd_inst_data() kernel {
+    %a = arith.constant dense<1.0> : vector<16x32xf16>
+    %b = arith.constant dense<2.0> : vector<32x32xf16>
+    %d = xegpu.dpas %a, %b <{layout_cd = #xegpu.layout<inst_data = [4, 16]>}>
+      : vector<16x32xf16>, vector<32x32xf16> -> vector<16x32xf32>
+    gpu.return
+  }
 }

@@ -208,3 +208,347 @@ BB15:
 BB18:
   ret i32 %mul3168
 }
+
+define void @nonsched_select_or_copyable(i1 %cond, i1 %flag, ptr %p, ptr %px, ptr %pw, ptr %pz, ptr %out) {
+; CHECK-LABEL: define void @nonsched_select_or_copyable(
+; CHECK-SAME: i1 [[COND:%.*]], i1 [[FLAG:%.*]], ptr [[P:%.*]], ptr [[PX:%.*]], ptr [[PW:%.*]], ptr [[PZ:%.*]], ptr [[OUT:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[B1:%.*]] = load i1, ptr [[P]], align 1
+; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[PX]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp eq <4 x i32> [[TMP0]], zeroinitializer
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i1> poison, i1 [[B1]], i64 0
+; CHECK-NEXT:    [[TMP3:%.*]] = shufflevector <4 x i1> [[TMP2]], <4 x i1> poison, <4 x i32> <i32 poison, i32 0, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP4:%.*]] = shufflevector <4 x i1> [[TMP1]], <4 x i1> [[TMP3]], <4 x i32> <i32 0, i32 5, i32 2, i32 3>
+; CHECK-NEXT:    [[TMP5:%.*]] = insertelement <4 x i1> <i1 poison, i1 false, i1 poison, i1 poison>, i1 [[FLAG]], i64 0
+; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <4 x i1> [[TMP5]], <4 x i1> poison, <4 x i32> <i32 0, i32 1, i32 0, i32 0>
+; CHECK-NEXT:    [[TMP7:%.*]] = xor <4 x i1> [[TMP4]], [[TMP6]]
+; CHECK-NEXT:    [[TMP8:%.*]] = select <4 x i1> [[TMP1]], <4 x i1> splat (i1 true), <4 x i1> [[TMP7]]
+; CHECK-NEXT:    [[TMP9:%.*]] = load <4 x i32>, ptr [[PW]], align 4
+; CHECK-NEXT:    [[TMP10:%.*]] = load <4 x i32>, ptr [[PZ]], align 4
+; CHECK-NEXT:    [[TMP11:%.*]] = icmp eq <4 x i32> [[TMP9]], [[TMP10]]
+; CHECK-NEXT:    [[TMP12:%.*]] = xor <4 x i1> [[TMP11]], splat (i1 true)
+; CHECK-NEXT:    br i1 [[COND]], label %[[LEFT:.*]], label %[[RIGHT:.*]]
+; CHECK:       [[LEFT]]:
+; CHECK-NEXT:    br label %[[EXIT:.*]]
+; CHECK:       [[RIGHT]]:
+; CHECK-NEXT:    br label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[TMP13:%.*]] = phi <4 x i1> [ [[TMP8]], %[[LEFT]] ], [ [[TMP12]], %[[RIGHT]] ]
+; CHECK-NEXT:    [[TMP14:%.*]] = zext <4 x i1> [[TMP13]] to <4 x i32>
+; CHECK-NEXT:    store <4 x i32> [[TMP14]], ptr [[OUT]], align 4
+; CHECK-NEXT:    ret void
+;
+entry:
+  %b1 = load i1, ptr %p
+  %x0 = load i32, ptr %px
+  %px1 = getelementptr i32, ptr %px, i64 1
+  %px2 = getelementptr i32, ptr %px, i64 2
+  %px3 = getelementptr i32, ptr %px, i64 3
+  %x1 = load i32, ptr %px1
+  %x2 = load i32, ptr %px2
+  %x3 = load i32, ptr %px3
+  %c0 = icmp eq i32 %x0, 0
+  %a1 = icmp eq i32 %x1, 0
+  %c2 = icmp eq i32 %x2, 0
+  %c3 = icmp eq i32 %x3, 0
+  %b0 = xor i1 %c0, %flag
+  %b2 = xor i1 %c2, %flag
+  %b3 = xor i1 %c3, %flag
+  %s0 = select i1 %c0, i1 true, i1 %b0
+  %or1 = or i1 %a1, %b1
+  %s2 = select i1 %c2, i1 true, i1 %b2
+  %s3 = select i1 %c3, i1 true, i1 %b3
+  %w0 = load i32, ptr %pw
+  %pw1 = getelementptr i32, ptr %pw, i64 1
+  %pw2 = getelementptr i32, ptr %pw, i64 2
+  %pw3 = getelementptr i32, ptr %pw, i64 3
+  %w1 = load i32, ptr %pw1
+  %w2 = load i32, ptr %pw2
+  %w3 = load i32, ptr %pw3
+  %z0 = load i32, ptr %pz
+  %pz1 = getelementptr i32, ptr %pz, i64 1
+  %pz2 = getelementptr i32, ptr %pz, i64 2
+  %pz3 = getelementptr i32, ptr %pz, i64 3
+  %z1 = load i32, ptr %pz1
+  %z2 = load i32, ptr %pz2
+  %z3 = load i32, ptr %pz3
+  %d0 = icmp eq i32 %w0, %z0
+  %d1 = icmp eq i32 %w1, %z1
+  %d2 = icmp eq i32 %w2, %z2
+  %d3 = icmp eq i32 %w3, %z3
+  %e0 = xor i1 %d0, true
+  %e1 = xor i1 %d1, true
+  %e2 = xor i1 %d2, true
+  %e3 = xor i1 %d3, true
+  br i1 %cond, label %left, label %right
+
+left:
+  br label %exit
+
+right:
+  br label %exit
+
+exit:
+  %p0 = phi i1 [ %s0, %left ], [ %e0, %right ]
+  %p1 = phi i1 [ %or1, %left ], [ %e1, %right ]
+  %p2 = phi i1 [ %s2, %left ], [ %e2, %right ]
+  %p3 = phi i1 [ %s3, %left ], [ %e3, %right ]
+  %r0 = zext i1 %p0 to i32
+  %r1 = zext i1 %p1 to i32
+  %r2 = zext i1 %p2 to i32
+  %r3 = zext i1 %p3 to i32
+  %out1 = getelementptr i32, ptr %out, i64 1
+  %out2 = getelementptr i32, ptr %out, i64 2
+  %out3 = getelementptr i32, ptr %out, i64 3
+  store i32 %r0, ptr %out
+  store i32 %r1, ptr %out1
+  store i32 %r2, ptr %out2
+  store i32 %r3, ptr %out3
+  ret void
+}
+
+define void @dual_entry_select_or_copyable(i1 %cond, i1 %flag, ptr %p, ptr %q, ptr %px, ptr %pu, ptr %pw, ptr %out) {
+; CHECK-LABEL: define void @dual_entry_select_or_copyable(
+; CHECK-SAME: i1 [[COND:%.*]], i1 [[FLAG:%.*]], ptr [[P:%.*]], ptr [[Q:%.*]], ptr [[PX:%.*]], ptr [[PU:%.*]], ptr [[PW:%.*]], ptr [[OUT:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[U0:%.*]] = load i32, ptr [[PU]], align 4
+; CHECK-NEXT:    [[PU2:%.*]] = getelementptr i32, ptr [[PU]], i64 2
+; CHECK-NEXT:    [[UC0:%.*]] = icmp eq i32 [[U0]], 0
+; CHECK-NEXT:    [[W0:%.*]] = load i32, ptr [[PW]], align 4
+; CHECK-NEXT:    [[PW2:%.*]] = getelementptr i32, ptr [[PW]], i64 2
+; CHECK-NEXT:    [[WC0:%.*]] = icmp eq i32 [[W0]], 0
+; CHECK-NEXT:    [[B1:%.*]] = load i1, ptr [[P]], align 1
+; CHECK-NEXT:    [[TMP0:%.*]] = load <4 x i32>, ptr [[PX]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp eq <4 x i32> [[TMP0]], zeroinitializer
+; CHECK-NEXT:    [[TMP11:%.*]] = load <2 x i32>, ptr [[PU2]], align 4
+; CHECK-NEXT:    [[TMP12:%.*]] = icmp eq <2 x i32> [[TMP11]], zeroinitializer
+; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i1> poison, i1 [[UC0]], i64 0
+; CHECK-NEXT:    [[TMP5:%.*]] = insertelement <4 x i1> [[TMP4]], i1 [[B1]], i64 1
+; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <2 x i1> [[TMP12]], <2 x i1> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP7:%.*]] = shufflevector <4 x i1> [[TMP5]], <4 x i1> [[TMP6]], <4 x i32> <i32 0, i32 1, i32 4, i32 5>
+; CHECK-NEXT:    [[TMP22:%.*]] = insertelement <4 x i1> <i1 poison, i1 false, i1 poison, i1 poison>, i1 [[FLAG]], i64 0
+; CHECK-NEXT:    [[TMP23:%.*]] = shufflevector <4 x i1> [[TMP22]], <4 x i1> poison, <4 x i32> <i32 0, i32 1, i32 0, i32 0>
+; CHECK-NEXT:    [[TMP10:%.*]] = xor <4 x i1> [[TMP7]], [[TMP23]]
+; CHECK-NEXT:    [[TMP8:%.*]] = load <2 x i32>, ptr [[PW2]], align 4
+; CHECK-NEXT:    [[TMP9:%.*]] = icmp eq <2 x i32> [[TMP8]], zeroinitializer
+; CHECK-NEXT:    [[TMP13:%.*]] = insertelement <4 x i1> poison, i1 [[WC0]], i64 0
+; CHECK-NEXT:    [[TMP14:%.*]] = shufflevector <4 x i1> [[TMP5]], <4 x i1> [[TMP13]], <4 x i32> <i32 4, i32 1, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP15:%.*]] = shufflevector <2 x i1> [[TMP9]], <2 x i1> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
+; CHECK-NEXT:    [[TMP16:%.*]] = shufflevector <4 x i1> [[TMP14]], <4 x i1> [[TMP15]], <4 x i32> <i32 0, i32 1, i32 4, i32 5>
+; CHECK-NEXT:    [[TMP17:%.*]] = or <4 x i1> [[TMP1]], [[TMP16]]
+; CHECK-NEXT:    [[TMP18:%.*]] = select <4 x i1> [[TMP1]], <4 x i1> splat (i1 true), <4 x i1> [[TMP10]]
+; CHECK-NEXT:    [[TMP19:%.*]] = extractelement <4 x i1> [[TMP17]], i64 0
+; CHECK-NEXT:    store i1 [[TMP19]], ptr [[Q]], align 1
+; CHECK-NEXT:    br i1 [[COND]], label %[[LEFT:.*]], label %[[RIGHT:.*]]
+; CHECK:       [[LEFT]]:
+; CHECK-NEXT:    br label %[[EXIT:.*]]
+; CHECK:       [[RIGHT]]:
+; CHECK-NEXT:    br label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[TMP20:%.*]] = phi <4 x i1> [ [[TMP18]], %[[LEFT]] ], [ [[TMP17]], %[[RIGHT]] ]
+; CHECK-NEXT:    [[TMP21:%.*]] = zext <4 x i1> [[TMP20]] to <4 x i32>
+; CHECK-NEXT:    store <4 x i32> [[TMP21]], ptr [[OUT]], align 4
+; CHECK-NEXT:    ret void
+;
+entry:
+  %b1 = load i1, ptr %p
+  %x0 = load i32, ptr %px
+  %px1 = getelementptr i32, ptr %px, i64 1
+  %px2 = getelementptr i32, ptr %px, i64 2
+  %px3 = getelementptr i32, ptr %px, i64 3
+  %x1 = load i32, ptr %px1
+  %x2 = load i32, ptr %px2
+  %x3 = load i32, ptr %px3
+  %c0 = icmp eq i32 %x0, 0
+  %a1 = icmp eq i32 %x1, 0
+  %c2 = icmp eq i32 %x2, 0
+  %c3 = icmp eq i32 %x3, 0
+  %u0 = load i32, ptr %pu
+  %pu2 = getelementptr i32, ptr %pu, i64 2
+  %pu3 = getelementptr i32, ptr %pu, i64 3
+  %u2 = load i32, ptr %pu2
+  %u3 = load i32, ptr %pu3
+  %uc0 = icmp eq i32 %u0, 0
+  %uc2 = icmp eq i32 %u2, 0
+  %uc3 = icmp eq i32 %u3, 0
+  %b0 = xor i1 %uc0, %flag
+  %b2 = xor i1 %uc2, %flag
+  %b3 = xor i1 %uc3, %flag
+  %s0 = select i1 %c0, i1 true, i1 %b0
+  %or1 = or i1 %a1, %b1
+  %s2 = select i1 %c2, i1 true, i1 %b2
+  %s3 = select i1 %c3, i1 true, i1 %b3
+  %w0 = load i32, ptr %pw
+  %pw2 = getelementptr i32, ptr %pw, i64 2
+  %pw3 = getelementptr i32, ptr %pw, i64 3
+  %w2 = load i32, ptr %pw2
+  %w3 = load i32, ptr %pw3
+  %wc0 = icmp eq i32 %w0, 0
+  %wc2 = icmp eq i32 %w2, 0
+  %wc3 = icmp eq i32 %w3, 0
+  %o0 = or i1 %c0, %wc0
+  %o2 = or i1 %c2, %wc2
+  %o3 = or i1 %c3, %wc3
+  store i1 %o0, ptr %q
+  br i1 %cond, label %left, label %right
+
+left:
+  br label %exit
+
+right:
+  br label %exit
+
+exit:
+  %p0 = phi i1 [ %s0, %left ], [ %o0, %right ]
+  %p1 = phi i1 [ %or1, %left ], [ %or1, %right ]
+  %p2 = phi i1 [ %s2, %left ], [ %o2, %right ]
+  %p3 = phi i1 [ %s3, %left ], [ %o3, %right ]
+  %r0 = zext i1 %p0 to i32
+  %r1 = zext i1 %p1 to i32
+  %r2 = zext i1 %p2 to i32
+  %r3 = zext i1 %p3 to i32
+  %out1 = getelementptr i32, ptr %out, i64 1
+  %out2 = getelementptr i32, ptr %out, i64 2
+  %out3 = getelementptr i32, ptr %out, i64 3
+  store i32 %r0, ptr %out
+  store i32 %r1, ptr %out1
+  store i32 %r2, ptr %out2
+  store i32 %r3, ptr %out3
+  ret void
+}
+
+define void @or_same_op_select_and_or_entries(ptr %p, ptr %pa, ptr %pb, ptr %pc, ptr %pd, ptr %pe, ptr %pf, ptr %out) {
+; CHECK-LABEL: define void @or_same_op_select_and_or_entries(
+; CHECK-SAME: ptr [[P:%.*]], ptr [[PA:%.*]], ptr [[PB:%.*]], ptr [[PC:%.*]], ptr [[PD:%.*]], ptr [[PE:%.*]], ptr [[PF:%.*]], ptr [[OUT:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[X:%.*]] = load i1, ptr [[P]], align 1
+; CHECK-NEXT:    [[A0:%.*]] = load i32, ptr [[PA]], align 4
+; CHECK-NEXT:    [[PA2:%.*]] = getelementptr i32, ptr [[PA]], i64 2
+; CHECK-NEXT:    [[B0:%.*]] = load i32, ptr [[PB]], align 4
+; CHECK-NEXT:    [[PB2:%.*]] = getelementptr i32, ptr [[PB]], i64 2
+; CHECK-NEXT:    [[C0:%.*]] = load i32, ptr [[PC]], align 4
+; CHECK-NEXT:    [[PC2:%.*]] = getelementptr i32, ptr [[PC]], i64 2
+; CHECK-NEXT:    [[D0:%.*]] = load i32, ptr [[PD]], align 4
+; CHECK-NEXT:    [[PD2:%.*]] = getelementptr i32, ptr [[PD]], i64 2
+; CHECK-NEXT:    [[E0:%.*]] = load i1, ptr [[PE]], align 1
+; CHECK-NEXT:    [[PE2:%.*]] = getelementptr i1, ptr [[PE]], i64 2
+; CHECK-NEXT:    [[PE3:%.*]] = getelementptr i1, ptr [[PE]], i64 3
+; CHECK-NEXT:    [[E2:%.*]] = load i1, ptr [[PE2]], align 1
+; CHECK-NEXT:    [[E3:%.*]] = load i1, ptr [[PE3]], align 1
+; CHECK-NEXT:    [[F0:%.*]] = load i1, ptr [[PF]], align 1
+; CHECK-NEXT:    [[PF2:%.*]] = getelementptr i1, ptr [[PF]], i64 2
+; CHECK-NEXT:    [[PF3:%.*]] = getelementptr i1, ptr [[PF]], i64 3
+; CHECK-NEXT:    [[F2:%.*]] = load i1, ptr [[PF2]], align 1
+; CHECK-NEXT:    [[F3:%.*]] = load i1, ptr [[PF3]], align 1
+; CHECK-NEXT:    [[AI0:%.*]] = icmp eq i32 [[A0]], 0
+; CHECK-NEXT:    [[BI0:%.*]] = icmp eq i32 [[B0]], 0
+; CHECK-NEXT:    [[CI0:%.*]] = icmp eq i32 [[C0]], 0
+; CHECK-NEXT:    [[DI0:%.*]] = icmp eq i32 [[D0]], 0
+; CHECK-NEXT:    [[X0:%.*]] = xor i1 [[AI0]], [[BI0]]
+; CHECK-NEXT:    [[P0:%.*]] = xor i1 [[CI0]], [[DI0]]
+; CHECK-NEXT:    [[OR_XX:%.*]] = or i1 [[X]], [[X]]
+; CHECK-NEXT:    [[S0:%.*]] = select i1 [[X0]], i1 true, i1 [[E0]]
+; CHECK-NEXT:    [[O0:%.*]] = or i1 [[P0]], [[F0]]
+; CHECK-NEXT:    [[T0:%.*]] = xor i1 [[S0]], [[O0]]
+; CHECK-NEXT:    [[T1:%.*]] = xor i1 [[OR_XX]], [[OR_XX]]
+; CHECK-NEXT:    [[Z0:%.*]] = zext i1 [[T0]] to i32
+; CHECK-NEXT:    [[Z1:%.*]] = zext i1 [[T1]] to i32
+; CHECK-NEXT:    [[OUT1:%.*]] = getelementptr i32, ptr [[OUT]], i64 1
+; CHECK-NEXT:    [[OUT2:%.*]] = getelementptr i32, ptr [[OUT]], i64 2
+; CHECK-NEXT:    [[TMP0:%.*]] = load <2 x i32>, ptr [[PA2]], align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i32>, ptr [[PB2]], align 4
+; CHECK-NEXT:    [[TMP2:%.*]] = load <2 x i32>, ptr [[PC2]], align 4
+; CHECK-NEXT:    [[TMP3:%.*]] = load <2 x i32>, ptr [[PD2]], align 4
+; CHECK-NEXT:    [[TMP4:%.*]] = icmp eq <2 x i32> [[TMP0]], zeroinitializer
+; CHECK-NEXT:    [[TMP5:%.*]] = icmp eq <2 x i32> [[TMP1]], zeroinitializer
+; CHECK-NEXT:    [[TMP6:%.*]] = icmp eq <2 x i32> [[TMP2]], zeroinitializer
+; CHECK-NEXT:    [[TMP7:%.*]] = icmp eq <2 x i32> [[TMP3]], zeroinitializer
+; CHECK-NEXT:    [[TMP8:%.*]] = xor <2 x i1> [[TMP4]], [[TMP5]]
+; CHECK-NEXT:    [[TMP9:%.*]] = xor <2 x i1> [[TMP6]], [[TMP7]]
+; CHECK-NEXT:    [[TMP10:%.*]] = insertelement <2 x i1> poison, i1 [[E2]], i64 0
+; CHECK-NEXT:    [[TMP11:%.*]] = insertelement <2 x i1> [[TMP10]], i1 [[E3]], i64 1
+; CHECK-NEXT:    [[TMP12:%.*]] = select <2 x i1> [[TMP8]], <2 x i1> splat (i1 true), <2 x i1> [[TMP11]]
+; CHECK-NEXT:    [[TMP13:%.*]] = insertelement <2 x i1> poison, i1 [[F2]], i64 0
+; CHECK-NEXT:    [[TMP14:%.*]] = insertelement <2 x i1> [[TMP13]], i1 [[F3]], i64 1
+; CHECK-NEXT:    [[TMP15:%.*]] = or <2 x i1> [[TMP9]], [[TMP14]]
+; CHECK-NEXT:    [[TMP16:%.*]] = xor <2 x i1> [[TMP12]], [[TMP15]]
+; CHECK-NEXT:    store i32 [[Z0]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store i32 [[Z1]], ptr [[OUT1]], align 4
+; CHECK-NEXT:    [[TMP17:%.*]] = zext <2 x i1> [[TMP16]] to <2 x i32>
+; CHECK-NEXT:    store <2 x i32> [[TMP17]], ptr [[OUT2]], align 4
+; CHECK-NEXT:    ret void
+;
+entry:
+  %x = load i1, ptr %p
+  %a0 = load i32, ptr %pa
+  %pa2 = getelementptr i32, ptr %pa, i64 2
+  %pa3 = getelementptr i32, ptr %pa, i64 3
+  %a2 = load i32, ptr %pa2
+  %a3 = load i32, ptr %pa3
+  %b0 = load i32, ptr %pb
+  %pb2 = getelementptr i32, ptr %pb, i64 2
+  %pb3 = getelementptr i32, ptr %pb, i64 3
+  %b2 = load i32, ptr %pb2
+  %b3 = load i32, ptr %pb3
+  %c0 = load i32, ptr %pc
+  %pc2 = getelementptr i32, ptr %pc, i64 2
+  %pc3 = getelementptr i32, ptr %pc, i64 3
+  %c2 = load i32, ptr %pc2
+  %c3 = load i32, ptr %pc3
+  %d0 = load i32, ptr %pd
+  %pd2 = getelementptr i32, ptr %pd, i64 2
+  %pd3 = getelementptr i32, ptr %pd, i64 3
+  %d2 = load i32, ptr %pd2
+  %d3 = load i32, ptr %pd3
+  %e0 = load i1, ptr %pe
+  %pe2 = getelementptr i1, ptr %pe, i64 2
+  %pe3 = getelementptr i1, ptr %pe, i64 3
+  %e2 = load i1, ptr %pe2
+  %e3 = load i1, ptr %pe3
+  %f0 = load i1, ptr %pf
+  %pf2 = getelementptr i1, ptr %pf, i64 2
+  %pf3 = getelementptr i1, ptr %pf, i64 3
+  %f2 = load i1, ptr %pf2
+  %f3 = load i1, ptr %pf3
+  %ai0 = icmp eq i32 %a0, 0
+  %ai2 = icmp eq i32 %a2, 0
+  %ai3 = icmp eq i32 %a3, 0
+  %bi0 = icmp eq i32 %b0, 0
+  %bi2 = icmp eq i32 %b2, 0
+  %bi3 = icmp eq i32 %b3, 0
+  %ci0 = icmp eq i32 %c0, 0
+  %ci2 = icmp eq i32 %c2, 0
+  %ci3 = icmp eq i32 %c3, 0
+  %di0 = icmp eq i32 %d0, 0
+  %di2 = icmp eq i32 %d2, 0
+  %di3 = icmp eq i32 %d3, 0
+  %x0 = xor i1 %ai0, %bi0
+  %x2 = xor i1 %ai2, %bi2
+  %x3 = xor i1 %ai3, %bi3
+  %p0 = xor i1 %ci0, %di0
+  %p2 = xor i1 %ci2, %di2
+  %p3 = xor i1 %ci3, %di3
+  %or_xx = or i1 %x, %x
+  %s0 = select i1 %x0, i1 true, i1 %e0
+  %s2 = select i1 %x2, i1 true, i1 %e2
+  %s3 = select i1 %x3, i1 true, i1 %e3
+  %o0 = or i1 %p0, %f0
+  %o2 = or i1 %p2, %f2
+  %o3 = or i1 %p3, %f3
+  %t0 = xor i1 %s0, %o0
+  %t1 = xor i1 %or_xx, %or_xx
+  %t2 = xor i1 %s2, %o2
+  %t3 = xor i1 %s3, %o3
+  %z0 = zext i1 %t0 to i32
+  %z1 = zext i1 %t1 to i32
+  %z2 = zext i1 %t2 to i32
+  %z3 = zext i1 %t3 to i32
+  %out1 = getelementptr i32, ptr %out, i64 1
+  %out2 = getelementptr i32, ptr %out, i64 2
+  %out3 = getelementptr i32, ptr %out, i64 3
+  store i32 %z0, ptr %out
+  store i32 %z1, ptr %out1
+  store i32 %z2, ptr %out2
+  store i32 %z3, ptr %out3
+  ret void
+}

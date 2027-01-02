@@ -4621,6 +4621,9 @@ bool X86InstrInfo::getConstValDefinedInReg(const MachineInstr &MI,
   if (!MovMI->getOperand(1).isImm() || MovMI->getOperand(0).getReg() != MovReg)
     return false;
   ImmVal = MovMI->getOperand(1).getImm();
+  // SUBREG_TO_REG zero extends the 32-bit immediate.
+  if (MI.isSubregToReg())
+    ImmVal = static_cast<uint32_t>(ImmVal);
   return true;
 }
 

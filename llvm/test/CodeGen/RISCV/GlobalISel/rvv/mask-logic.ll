@@ -38,8 +38,7 @@ define <vscale x 1 x i1> @not_nxv1i1(<vscale x 1 x i1> %a) {
 ; CHECK-LABEL: not_nxv1i1:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e8, mf8, ta, ma
-; CHECK-NEXT:    vmset.m v8
-; CHECK-NEXT:    vmxor.mm v0, v0, v8
+; CHECK-NEXT:    vmnot.m v0, v0
 ; CHECK-NEXT:    ret
   %r = xor <vscale x 1 x i1> %a, splat (i1 true)
   ret <vscale x 1 x i1> %r
@@ -79,8 +78,7 @@ define <vscale x 8 x i1> @not_nxv8i1(<vscale x 8 x i1> %a) {
 ; CHECK-LABEL: not_nxv8i1:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e8, m1, ta, ma
-; CHECK-NEXT:    vmset.m v8
-; CHECK-NEXT:    vmxor.mm v0, v0, v8
+; CHECK-NEXT:    vmnot.m v0, v0
 ; CHECK-NEXT:    ret
   %r = xor <vscale x 8 x i1> %a, splat (i1 true)
   ret <vscale x 8 x i1> %r
@@ -120,8 +118,7 @@ define <vscale x 64 x i1> @not_nxv64i1(<vscale x 64 x i1> %a) {
 ; CHECK-LABEL: not_nxv64i1:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    vsetvli a0, zero, e8, m8, ta, ma
-; CHECK-NEXT:    vmset.m v8
-; CHECK-NEXT:    vmxor.mm v0, v0, v8
+; CHECK-NEXT:    vmnot.m v0, v0
 ; CHECK-NEXT:    ret
   %r = xor <vscale x 64 x i1> %a, splat (i1 true)
   ret <vscale x 64 x i1> %r

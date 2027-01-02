@@ -28,6 +28,7 @@ declare_args() {
 template("fuzzer") {
   assert(defined(invoker.dummy_main), "must set 'dummy_main' in $target_name")
   assert(defined(invoker.sources), "must set 'sources' for $target_name")
+
   executable(target_name) {
     forward_variables_from(invoker, "*", [ "dummy_main" ])
     if (llvm_lib_fuzzing_engine != "") {

@@ -2,6 +2,9 @@
 ; RUN: opt -passes=loop-vectorize -mtriple=aarch64 -mattr=+sve -force-vector-width=4 \
 ; RUN:     -force-vector-interleave=1 -epilogue-vectorization-force-VF=2 \
 ; RUN:     -epilogue-tail-folding-policy=prefer-fold-tail -S %s | FileCheck %s
+; RUN: opt -passes=loop-vectorize -mtriple=aarch64 -mattr=+sve -force-vector-width=4 \
+; RUN:     -force-vector-interleave=4 -epilogue-vectorization-force-VF=2 \
+; RUN:     -epilogue-tail-folding-policy=prefer-fold-tail -S %s | FileCheck --check-prefix=IC4 %s
 
 ; The epilogue is entered when bypassing the narrowed main vector loop.
 define void @narrowed_interleave_group(ptr noalias %dst, ptr noalias %src, i64 %n) {
@@ -149,6 +152,172 @@ define void @narrowed_interleave_group(ptr noalias %dst, ptr noalias %src, i64 %
 ; CHECK-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP4:![0-9]+]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
+;
+; IC4-LABEL: define void @narrowed_interleave_group(
+; IC4-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]], i64 [[N:%.*]]) #[[ATTR0:[0-9]+]] {
+; IC4-NEXT:  [[ITER_CHECK:.*:]]
+; IC4-NEXT:    br i1 false, label %[[VEC_EPILOG_SCALAR_PH:.*]], label %[[VECTOR_MAIN_LOOP_ITER_CHECK:.*]]
+; IC4:       [[VECTOR_MAIN_LOOP_ITER_CHECK]]:
+; IC4-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N]], 16
+; IC4-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[VEC_EPILOG_PH:.*]], label %[[VECTOR_PH:.*]]
+; IC4:       [[VECTOR_PH]]:
+; IC4-NEXT:    [[TMP0:%.*]] = and i64 [[N]], 3
+; IC4-NEXT:    [[N_VEC:%.*]] = sub i64 [[N]], [[TMP0]]
+; IC4-NEXT:    br label %[[VECTOR_BODY:.*]]
+; IC4:       [[VECTOR_BODY]]:
+; IC4-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; IC4-NEXT:    [[TMP1:%.*]] = add i64 [[INDEX]], 1
+; IC4-NEXT:    [[TMP2:%.*]] = add i64 [[INDEX]], 2
+; IC4-NEXT:    [[TMP3:%.*]] = add i64 [[INDEX]], 3
+; IC4-NEXT:    [[TMP4:%.*]] = getelementptr inbounds { i32, i32, i32, i32 }, ptr [[SRC]], i64 [[INDEX]], i32 0
+; IC4-NEXT:    [[TMP5:%.*]] = getelementptr inbounds { i32, i32, i32, i32 }, ptr [[SRC]], i64 [[TMP1]], i32 0
+; IC4-NEXT:    [[TMP6:%.*]] = getelementptr inbounds { i32, i32, i32, i32 }, ptr [[SRC]], i64 [[TMP2]], i32 0
+; IC4-NEXT:    [[TMP7:%.*]] = getelementptr inbounds { i32, i32, i32, i32 }, ptr [[SRC]], i64 [[TMP3]], i32 0
+; IC4-NEXT:    [[WIDE_LOAD:%.*]] = load <4 x i32>, ptr [[TMP4]], align 4
+; IC4-NEXT:    [[WIDE_LOAD1:%.*]] = load <4 x i32>, ptr [[TMP5]], align 4
+; IC4-NEXT:    [[WIDE_LOAD2:%.*]] = load <4 x i32>, ptr [[TMP6]], align 4
+; IC4-NEXT:    [[WIDE_LOAD3:%.*]] = load <4 x i32>, ptr [[TMP7]], align 4
+; IC4-NEXT:    [[TMP8:%.*]] = add <4 x i32> [[WIDE_LOAD]], splat (i32 1)
+; IC4-NEXT:    [[TMP9:%.*]] = add <4 x i32> [[WIDE_LOAD1]], splat (i32 1)
+; IC4-NEXT:    [[TMP10:%.*]] = add <4 x i32> [[WIDE_LOAD2]], splat (i32 1)
+; IC4-NEXT:    [[TMP11:%.*]] = add <4 x i32> [[WIDE_LOAD3]], splat (i32 1)
+; IC4-NEXT:    [[TMP12:%.*]] = getelementptr inbounds { i32, i32, i32, i32 }, ptr [[DST]], i64 [[INDEX]], i32 0
+; IC4-NEXT:    [[TMP13:%.*]] = getelementptr inbounds { i32, i32, i32, i32 }, ptr [[DST]], i64 [[TMP1]], i32 0
+; IC4-NEXT:    [[TMP14:%.*]] = getelementptr inbounds { i32, i32, i32, i32 }, ptr [[DST]], i64 [[TMP2]], i32 0
+; IC4-NEXT:    [[TMP15:%.*]] = getelementptr inbounds { i32, i32, i32, i32 }, ptr [[DST]], i64 [[TMP3]], i32 0
+; IC4-NEXT:    store <4 x i32> [[TMP8]], ptr [[TMP12]], align 4
+; IC4-NEXT:    store <4 x i32> [[TMP9]], ptr [[TMP13]], align 4
+; IC4-NEXT:    store <4 x i32> [[TMP10]], ptr [[TMP14]], align 4
+; IC4-NEXT:    store <4 x i32> [[TMP11]], ptr [[TMP15]], align 4
+; IC4-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
+; IC4-NEXT:    [[TMP16:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; IC4-NEXT:    br i1 [[TMP16]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
+; IC4:       [[MIDDLE_BLOCK]]:
+; IC4-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N]], [[N_VEC]]
+; IC4-NEXT:    br i1 [[CMP_N]], label %[[EXIT:.*]], label %[[VEC_EPILOG_ITER_CHECK:.*]]
+; IC4:       [[VEC_EPILOG_ITER_CHECK]]:
+; IC4-NEXT:    br i1 false, label %[[VEC_EPILOG_SCALAR_PH]], label %[[VEC_EPILOG_PH]]
+; IC4:       [[VEC_EPILOG_PH]]:
+; IC4-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
+; IC4-NEXT:    [[TRIP_COUNT_MINUS_VF:%.*]] = call i64 @llvm.usub.sat.i64(i64 [[N]], i64 2)
+; IC4-NEXT:    [[ACTIVE_LANE_MASK_ENTRY:%.*]] = call <2 x i1> @llvm.get.active.lane.mask.v2i1.i64(i64 [[VEC_EPILOG_RESUME_VAL]], i64 [[N]])
+; IC4-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <2 x i64> poison, i64 [[VEC_EPILOG_RESUME_VAL]], i64 0
+; IC4-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <2 x i64> [[BROADCAST_SPLATINSERT]], <2 x i64> poison, <2 x i32> zeroinitializer
+; IC4-NEXT:    [[INDUCTION:%.*]] = add nuw nsw <2 x i64> [[BROADCAST_SPLAT]], <i64 0, i64 1>
+; IC4-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
+; IC4:       [[VEC_EPILOG_VECTOR_BODY]]:
+; IC4-NEXT:    [[INDEX4:%.*]] = phi i64 [ 0, %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT28:%.*]], %[[PRED_STORE_CONTINUE27:.*]] ]
+; IC4-NEXT:    [[ACTIVE_LANE_MASK:%.*]] = phi <2 x i1> [ [[ACTIVE_LANE_MASK_ENTRY]], %[[VEC_EPILOG_PH]] ], [ [[ACTIVE_LANE_MASK_NEXT:%.*]], %[[PRED_STORE_CONTINUE27]] ]
+; IC4-NEXT:    [[VEC_IND:%.*]] = phi <2 x i64> [ [[INDUCTION]], %[[VEC_EPILOG_PH]] ], [ [[VEC_IND_NEXT:%.*]], %[[PRED_STORE_CONTINUE27]] ]
+; IC4-NEXT:    [[TMP17:%.*]] = add i64 [[INDEX4]], [[VEC_EPILOG_RESUME_VAL]]
+; IC4-NEXT:    [[TMP18:%.*]] = add i64 [[TMP17]], 1
+; IC4-NEXT:    [[WIDE_GEP:%.*]] = getelementptr inbounds [16 x i8], ptr [[SRC]], <2 x i64> [[VEC_IND]]
+; IC4-NEXT:    [[WIDE_MASKED_GATHER:%.*]] = call <2 x i32> @llvm.masked.gather.v2i32.v2p0(<2 x ptr> align 4 [[WIDE_GEP]], <2 x i1> [[ACTIVE_LANE_MASK]], <2 x i32> poison)
+; IC4-NEXT:    [[WIDE_GEP6:%.*]] = getelementptr inbounds i8, <2 x ptr> [[WIDE_GEP]], i64 4
+; IC4-NEXT:    [[WIDE_MASKED_GATHER7:%.*]] = call <2 x i32> @llvm.masked.gather.v2i32.v2p0(<2 x ptr> align 4 [[WIDE_GEP6]], <2 x i1> [[ACTIVE_LANE_MASK]], <2 x i32> poison)
+; IC4-NEXT:    [[WIDE_GEP9:%.*]] = getelementptr inbounds i8, <2 x ptr> [[WIDE_GEP]], i64 8
+; IC4-NEXT:    [[WIDE_MASKED_GATHER10:%.*]] = call <2 x i32> @llvm.masked.gather.v2i32.v2p0(<2 x ptr> align 4 [[WIDE_GEP9]], <2 x i1> [[ACTIVE_LANE_MASK]], <2 x i32> poison)
+; IC4-NEXT:    [[WIDE_GEP12:%.*]] = getelementptr inbounds i8, <2 x ptr> [[WIDE_GEP]], i64 12
+; IC4-NEXT:    [[WIDE_MASKED_GATHER13:%.*]] = call <2 x i32> @llvm.masked.gather.v2i32.v2p0(<2 x ptr> align 4 [[WIDE_GEP12]], <2 x i1> [[ACTIVE_LANE_MASK]], <2 x i32> poison)
+; IC4-NEXT:    [[TMP19:%.*]] = add <2 x i32> [[WIDE_MASKED_GATHER]], splat (i32 1)
+; IC4-NEXT:    [[TMP20:%.*]] = extractelement <2 x i1> [[ACTIVE_LANE_MASK]], i64 0
+; IC4-NEXT:    br i1 [[TMP20]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
+; IC4:       [[PRED_STORE_IF]]:
+; IC4-NEXT:    [[TMP21:%.*]] = getelementptr inbounds { i32, i32, i32, i32 }, ptr [[DST]], i64 [[TMP17]], i32 0
+; IC4-NEXT:    [[TMP22:%.*]] = extractelement <2 x i32> [[TMP19]], i64 0
+; IC4-NEXT:    store i32 [[TMP22]], ptr [[TMP21]], align 4
+; IC4-NEXT:    br label %[[PRED_STORE_CONTINUE]]
+; IC4:       [[PRED_STORE_CONTINUE]]:
+; IC4-NEXT:    [[TMP23:%.*]] = extractelement <2 x i1> [[ACTIVE_LANE_MASK]], i64 1
+; IC4-NEXT:    br i1 [[TMP23]], label %[[PRED_STORE_IF14:.*]], label %[[PRED_STORE_CONTINUE15:.*]]
+; IC4:       [[PRED_STORE_IF14]]:
+; IC4-NEXT:    [[TMP24:%.*]] = getelementptr inbounds { i32, i32, i32, i32 }, ptr [[DST]], i64 [[TMP18]], i32 0
+; IC4-NEXT:    [[TMP25:%.*]] = extractelement <2 x i32> [[TMP19]], i64 1
+; IC4-NEXT:    store i32 [[TMP25]], ptr [[TMP24]], align 4
+; IC4-NEXT:    br label %[[PRED_STORE_CONTINUE15]]
+; IC4:       [[PRED_STORE_CONTINUE15]]:
+; IC4-NEXT:    [[TMP26:%.*]] = add <2 x i32> [[WIDE_MASKED_GATHER7]], splat (i32 1)
+; IC4-NEXT:    br i1 [[TMP20]], label %[[PRED_STORE_IF16:.*]], label %[[PRED_STORE_CONTINUE17:.*]]
+; IC4:       [[PRED_STORE_IF16]]:
+; IC4-NEXT:    [[TMP27:%.*]] = getelementptr inbounds { i32, i32, i32, i32 }, ptr [[DST]], i64 [[TMP17]], i32 1
+; IC4-NEXT:    [[TMP28:%.*]] = extractelement <2 x i32> [[TMP26]], i64 0
+; IC4-NEXT:    store i32 [[TMP28]], ptr [[TMP27]], align 4
+; IC4-NEXT:    br label %[[PRED_STORE_CONTINUE17]]
+; IC4:       [[PRED_STORE_CONTINUE17]]:
+; IC4-NEXT:    br i1 [[TMP23]], label %[[PRED_STORE_IF18:.*]], label %[[PRED_STORE_CONTINUE19:.*]]
+; IC4:       [[PRED_STORE_IF18]]:
+; IC4-NEXT:    [[TMP29:%.*]] = getelementptr inbounds { i32, i32, i32, i32 }, ptr [[DST]], i64 [[TMP18]], i32 1
+; IC4-NEXT:    [[TMP30:%.*]] = extractelement <2 x i32> [[TMP26]], i64 1
+; IC4-NEXT:    store i32 [[TMP30]], ptr [[TMP29]], align 4
+; IC4-NEXT:    br label %[[PRED_STORE_CONTINUE19]]
+; IC4:       [[PRED_STORE_CONTINUE19]]:
+; IC4-NEXT:    [[TMP31:%.*]] = add <2 x i32> [[WIDE_MASKED_GATHER10]], splat (i32 1)
+; IC4-NEXT:    br i1 [[TMP20]], label %[[PRED_STORE_IF20:.*]], label %[[PRED_STORE_CONTINUE21:.*]]
+; IC4:       [[PRED_STORE_IF20]]:
+; IC4-NEXT:    [[TMP32:%.*]] = getelementptr inbounds { i32, i32, i32, i32 }, ptr [[DST]], i64 [[TMP17]], i32 2
+; IC4-NEXT:    [[TMP33:%.*]] = extractelement <2 x i32> [[TMP31]], i64 0
+; IC4-NEXT:    store i32 [[TMP33]], ptr [[TMP32]], align 4
+; IC4-NEXT:    br label %[[PRED_STORE_CONTINUE21]]
+; IC4:       [[PRED_STORE_CONTINUE21]]:
+; IC4-NEXT:    br i1 [[TMP23]], label %[[PRED_STORE_IF22:.*]], label %[[PRED_STORE_CONTINUE23:.*]]
+; IC4:       [[PRED_STORE_IF22]]:
+; IC4-NEXT:    [[TMP34:%.*]] = getelementptr inbounds { i32, i32, i32, i32 }, ptr [[DST]], i64 [[TMP18]], i32 2
+; IC4-NEXT:    [[TMP35:%.*]] = extractelement <2 x i32> [[TMP31]], i64 1
+; IC4-NEXT:    store i32 [[TMP35]], ptr [[TMP34]], align 4
+; IC4-NEXT:    br label %[[PRED_STORE_CONTINUE23]]
+; IC4:       [[PRED_STORE_CONTINUE23]]:
+; IC4-NEXT:    [[TMP36:%.*]] = add <2 x i32> [[WIDE_MASKED_GATHER13]], splat (i32 1)
+; IC4-NEXT:    br i1 [[TMP20]], label %[[PRED_STORE_IF24:.*]], label %[[PRED_STORE_CONTINUE25:.*]]
+; IC4:       [[PRED_STORE_IF24]]:
+; IC4-NEXT:    [[TMP37:%.*]] = getelementptr inbounds { i32, i32, i32, i32 }, ptr [[DST]], i64 [[TMP17]], i32 3
+; IC4-NEXT:    [[TMP38:%.*]] = extractelement <2 x i32> [[TMP36]], i64 0
+; IC4-NEXT:    store i32 [[TMP38]], ptr [[TMP37]], align 4
+; IC4-NEXT:    br label %[[PRED_STORE_CONTINUE25]]
+; IC4:       [[PRED_STORE_CONTINUE25]]:
+; IC4-NEXT:    br i1 [[TMP23]], label %[[PRED_STORE_IF26:.*]], label %[[PRED_STORE_CONTINUE27]]
+; IC4:       [[PRED_STORE_IF26]]:
+; IC4-NEXT:    [[TMP39:%.*]] = getelementptr inbounds { i32, i32, i32, i32 }, ptr [[DST]], i64 [[TMP18]], i32 3
+; IC4-NEXT:    [[TMP40:%.*]] = extractelement <2 x i32> [[TMP36]], i64 1
+; IC4-NEXT:    store i32 [[TMP40]], ptr [[TMP39]], align 4
+; IC4-NEXT:    br label %[[PRED_STORE_CONTINUE27]]
+; IC4:       [[PRED_STORE_CONTINUE27]]:
+; IC4-NEXT:    [[ACTIVE_LANE_MASK_NEXT]] = call <2 x i1> @llvm.get.active.lane.mask.v2i1.i64(i64 [[TMP17]], i64 [[TRIP_COUNT_MINUS_VF]])
+; IC4-NEXT:    [[TMP41:%.*]] = extractelement <2 x i1> [[ACTIVE_LANE_MASK_NEXT]], i64 0
+; IC4-NEXT:    [[TMP42:%.*]] = xor i1 [[TMP41]], true
+; IC4-NEXT:    [[VEC_IND_NEXT]] = add nuw nsw <2 x i64> [[VEC_IND]], splat (i64 2)
+; IC4-NEXT:    [[INDEX_NEXT28]] = add i64 [[INDEX4]], 2
+; IC4-NEXT:    br i1 [[TMP42]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP3:![0-9]+]]
+; IC4:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
+; IC4-NEXT:    br label %[[EXIT]]
+; IC4:       [[VEC_EPILOG_SCALAR_PH]]:
+; IC4-NEXT:    br label %[[LOOP:.*]]
+; IC4:       [[LOOP]]:
+; IC4-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP]] ]
+; IC4-NEXT:    [[GEP_SRC_0:%.*]] = getelementptr inbounds { i32, i32, i32, i32 }, ptr [[SRC]], i64 [[IV]], i32 0
+; IC4-NEXT:    [[L_0:%.*]] = load i32, ptr [[GEP_SRC_0]], align 4
+; IC4-NEXT:    [[GEP_SRC_1:%.*]] = getelementptr inbounds { i32, i32, i32, i32 }, ptr [[SRC]], i64 [[IV]], i32 1
+; IC4-NEXT:    [[L_1:%.*]] = load i32, ptr [[GEP_SRC_1]], align 4
+; IC4-NEXT:    [[GEP_SRC_2:%.*]] = getelementptr inbounds { i32, i32, i32, i32 }, ptr [[SRC]], i64 [[IV]], i32 2
+; IC4-NEXT:    [[L_2:%.*]] = load i32, ptr [[GEP_SRC_2]], align 4
+; IC4-NEXT:    [[GEP_SRC_3:%.*]] = getelementptr inbounds { i32, i32, i32, i32 }, ptr [[SRC]], i64 [[IV]], i32 3
+; IC4-NEXT:    [[L_3:%.*]] = load i32, ptr [[GEP_SRC_3]], align 4
+; IC4-NEXT:    [[ADD_0:%.*]] = add i32 [[L_0]], 1
+; IC4-NEXT:    [[GEP_DST_0:%.*]] = getelementptr inbounds { i32, i32, i32, i32 }, ptr [[DST]], i64 [[IV]], i32 0
+; IC4-NEXT:    store i32 [[ADD_0]], ptr [[GEP_DST_0]], align 4
+; IC4-NEXT:    [[ADD_1:%.*]] = add i32 [[L_1]], 1
+; IC4-NEXT:    [[GEP_DST_1:%.*]] = getelementptr inbounds { i32, i32, i32, i32 }, ptr [[DST]], i64 [[IV]], i32 1
+; IC4-NEXT:    store i32 [[ADD_1]], ptr [[GEP_DST_1]], align 4
+; IC4-NEXT:    [[ADD_2:%.*]] = add i32 [[L_2]], 1
+; IC4-NEXT:    [[GEP_DST_2:%.*]] = getelementptr inbounds { i32, i32, i32, i32 }, ptr [[DST]], i64 [[IV]], i32 2
+; IC4-NEXT:    store i32 [[ADD_2]], ptr [[GEP_DST_2]], align 4
+; IC4-NEXT:    [[ADD_3:%.*]] = add i32 [[L_3]], 1
+; IC4-NEXT:    [[GEP_DST_3:%.*]] = getelementptr inbounds { i32, i32, i32, i32 }, ptr [[DST]], i64 [[IV]], i32 3
+; IC4-NEXT:    store i32 [[ADD_3]], ptr [[GEP_DST_3]], align 4
+; IC4-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; IC4-NEXT:    [[EC:%.*]] = icmp eq i64 [[IV_NEXT]], [[N]]
+; IC4-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP]], !llvm.loop [[LOOP4:![0-9]+]]
+; IC4:       [[EXIT]]:
+; IC4-NEXT:    ret void
 ;
 entry:
   br label %loop
