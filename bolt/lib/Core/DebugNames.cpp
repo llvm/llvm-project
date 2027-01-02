@@ -264,9 +264,10 @@ bool DWARF5AcceleratorTable::canGenerateEntryWithCrossCUReference(
           AttrSpec.Attr == dwarf::Attribute::DW_AT_specification) &&
          AttrSpec.Form == dwarf::DW_FORM_ref_addr;
 }
-/// Returns name offset in String Offset section.
-static uint64_t getNameOffset(BinaryContext &BC, DWARFUnit &Unit,
-                              const uint64_t Index) {
+/// Returns name offset in String Offset section, or std::nullopt if \p Index
+/// is outside of the unit's contribution.
+static std::optional<uint64_t> getNameOffset(BinaryContext &BC, DWARFUnit &Unit,
+                                             const uint64_t Index) {
   const DWARFSection &StrOffsetsSection = Unit.getStringOffsetSection();
   const std::optional<StrOffsetsContributionDescriptor> &Contr =
       Unit.getStringOffsetsTableContribution();
@@ -278,6 +279,14 @@ static uint64_t getNameOffset(BinaryContext &BC, DWARFUnit &Unit,
   }
 
   const uint8_t DwarfOffsetByteSize = Contr->getDwarfOffsetByteSize();
+  if (Index >= Contr->Size / DwarfOffsetByteSize) {
+    BC.errs() << "BOLT-WARNING: [internal-dwarf-warning]: string offsets "
+                 "index 0x"
+              << Twine::utohexstr(Index)
+              << " is out of range for unit at offset 0x"
+              << Twine::utohexstr(Unit.getOffset()) << ".\n";
+    return std::nullopt;
+  }
   const char *OffsetPtr =
       StrOffsetsSection.Data.data() + Contr->Base + Index * DwarfOffsetByteSize;
   if (DwarfOffsetByteSize == sizeof(uint64_t))
@@ -320,10 +329,21 @@ std::optional<std::string> DWARF5AcceleratorTable::getName(
   uint64_t NameIndexOffset = 0;
   if (NameToUse.empty()) {
     NameIndexOffset = ValName.getDIEInteger().getValue();
-    if (ValName.getForm() != dwarf::DW_FORM_strp)
-      NameIndexOffset = getNameOffset(BC, Unit, NameIndexOffset);
-    // Counts on strings end with '\0'.
-    Name = std::string(&StrSection.data()[NameIndexOffset]);
+    if (ValName.getForm() != dwarf::DW_FORM_strp) {
+      std::optional<uint64_t> Offset = getNameOffset(BC, Unit, NameIndexOffset);
+      if (!Offset)
+        return std::nullopt;
+      NameIndexOffset = *Offset;
+    }
+    if (NameIndexOffset >= StrSection.size()) {
+      BC.errs() << "BOLT-WARNING: [internal-dwarf-warning]: string offset 0x"
+                << Twine::utohexstr(NameIndexOffset)
+                << " is out of range for unit at offset 0x"
+                << Twine::utohexstr(Unit.getOffset()) << ".\n";
+      return std::nullopt;
+    }
+    // Stop at the end of the section if the string is not terminated.
+    Name = StrSection.substr(NameIndexOffset).split('\0').first.str();
   } else {
     Name = NameToUse;
   }

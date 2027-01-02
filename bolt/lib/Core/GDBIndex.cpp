@@ -31,6 +31,11 @@ void GDBIndex::updateGdbIndexSection(
   const char *Data = GdbIndexContents.data();
 
   // Parse the header.
+  constexpr size_t HeaderSize = 24;
+  if (GdbIndexContents.size() < HeaderSize) {
+    errs() << "BOLT-ERROR: .gdb_index: malformed header\n";
+    exit(1);
+  }
   const uint32_t Version = read32le(Data);
   if (Version != 7 && Version != 8) {
     errs() << "BOLT-ERROR: can only process .gdb_index versions 7 and 8\n";
@@ -46,6 +51,19 @@ void GDBIndex::updateGdbIndexSection(
   const uint32_t SymbolTableOffset = read32le(Data + 16);
   const uint32_t ConstantPoolOffset = read32le(Data + 20);
   Data += 24;
+
+  // The tables must follow each other in the order of the format, and must all
+  // be within the section: the CU list starts right after the header, and the
+  // symbol table and the constant pool are read at their offsets below.
+  if (CUListOffset > CUTypesOffset || CUTypesOffset > AddressTableOffset ||
+      AddressTableOffset > SymbolTableOffset ||
+      SymbolTableOffset > ConstantPoolOffset ||
+      ConstantPoolOffset > GdbIndexContents.size() ||
+      SymbolTableOffset - CUListOffset > GdbIndexContents.size() - HeaderSize ||
+      (ConstantPoolOffset - SymbolTableOffset) % 8 != 0) {
+    errs() << "BOLT-ERROR: .gdb_index: malformed header\n";
+    exit(1);
+  }
 
   // Map CUs offsets to indices and verify existing index table.
   std::map<uint64_t, uint32_t> OffsetToIndexMap;
@@ -83,6 +101,10 @@ void GDBIndex::updateGdbIndexSection(
     const DWARFUnit *CU = BC.DwCtx->getUnitAtIndex(Index);
     if (SkipTypeUnits && CU->isTypeUnit())
       continue;
+    if (PresentUnitsIndex >= NUmCUsEncoded) {
+      errs() << "BOLT-ERROR: .gdb_index: CU count mismatch\n";
+      exit(1);
+    }
     const uint64_t Offset = read64le(Data);
     Data += 16;
     if (CU->getOffset() != Offset) {
@@ -98,6 +120,8 @@ void GDBIndex::updateGdbIndexSection(
   const uint32_t OldAddressTableSize = SymbolTableOffset - AddressTableOffset;
   // Move Data to the beginning of symbol table.
   Data += SymbolTableOffset - CUTypesOffset;
+  const size_t TrailingSize =
+      GdbIndexContents.data() + GdbIndexContents.size() - Data;
 
   // Calculate the size of the new address table.
   const auto IsValidAddressRange = [](const DebugAddressRange &Range) {
@@ -120,18 +144,6 @@ void GDBIndex::updateGdbIndexSection(
   int32_t Delta = NewAddressTableSize - OldAddressTableSize;
 
   size_t NewGdbIndexSize = GdbIndexContents.size() + Delta;
-
-  // Free'd by ExecutableFileMemoryManager.
-  auto *NewGdbIndexContents = new uint8_t[NewGdbIndexSize];
-  uint8_t *Buffer = NewGdbIndexContents;
-
-  write32le(Buffer, Version);
-  write32le(Buffer + 4, CUListOffset);
-  write32le(Buffer + 8, CUTypesOffset);
-  write32le(Buffer + 12, AddressTableOffset);
-  write32le(Buffer + 16, SymbolTableOffset + Delta);
-  write32le(Buffer + 20, ConstantPoolOffset + Delta);
-  Buffer += 24;
 
   using MapEntry = std::pair<uint64_t, CUInfo>;
   std::vector<MapEntry> CUVector(CUMap.begin(), CUMap.end());
@@ -179,6 +191,29 @@ void GDBIndex::updateGdbIndexSection(
     return It->second;
   };
 
+  // Everything written below has to fit the new section exactly.
+  const size_t TUListWriteSize =
+      TUListSize ? getGDBIndexTUEntryVector().size() * sizeof(GDBIndexTUEntry)
+                 : 0;
+  if (HeaderSize + CUVector.size() * 16 + TUListWriteSize +
+          NewAddressTableSize + TrailingSize !=
+      NewGdbIndexSize) {
+    errs() << "BOLT-ERROR: .gdb_index: section size mismatch\n";
+    exit(1);
+  }
+
+  // Free'd by ExecutableFileMemoryManager.
+  auto *NewGdbIndexContents = new uint8_t[NewGdbIndexSize];
+  uint8_t *Buffer = NewGdbIndexContents;
+
+  write32le(Buffer, Version);
+  write32le(Buffer + 4, CUListOffset);
+  write32le(Buffer + 8, CUTypesOffset);
+  write32le(Buffer + 12, AddressTableOffset);
+  write32le(Buffer + 16, SymbolTableOffset + Delta);
+  write32le(Buffer + 20, ConstantPoolOffset + Delta);
+  Buffer += 24;
+
   // Writing out CU List <Offset, Size>
   for (auto &CUInfo : CUVector) {
     write64le(Buffer, CUInfo.second.Offset);
@@ -224,11 +259,6 @@ void GDBIndex::updateGdbIndexSection(
     }
   }
 
-  const size_t TrailingSize =
-      GdbIndexContents.data() + GdbIndexContents.size() - Data;
-  assert(Buffer + TrailingSize == NewGdbIndexContents + NewGdbIndexSize &&
-         "size calculation error");
-
   // Copy over the rest of the original data.
   memcpy(Buffer, Data, TrailingSize);
 
@@ -237,6 +267,8 @@ void GDBIndex::updateGdbIndexSection(
       GdbIndexContents.data() + ConstantPoolOffset;
   uint8_t *const UpdatedConstantPoolData =
       NewGdbIndexContents + ConstantPoolOffset + Delta;
+
+  const size_t ConstantPoolSize = GdbIndexContents.size() - ConstantPoolOffset;
 
   const char *OriginalSymbolTableData =
       GdbIndexContents.data() + SymbolTableOffset;
@@ -255,12 +287,21 @@ void GDBIndex::updateGdbIndexSection(
 
   // Update the CU-indicies in the constant pool
   for (const auto CUVectorOffset : CUVectorOffsets) {
+    if (CUVectorOffset > ConstantPoolSize ||
+        ConstantPoolSize - CUVectorOffset < 4) {
+      errs() << "BOLT-ERROR: .gdb_index: CU vector out of bounds\n";
+      exit(1);
+    }
     const char *CurrentOriginalConstantPoolData =
         OriginalConstantPoolData + CUVectorOffset;
     uint8_t *CurrentUpdatedConstantPoolData =
         UpdatedConstantPoolData + CUVectorOffset;
 
     const uint32_t Num = read32le(CurrentOriginalConstantPoolData);
+    if (Num > (ConstantPoolSize - CUVectorOffset - 4) / 4) {
+      errs() << "BOLT-ERROR: .gdb_index: CU vector out of bounds\n";
+      exit(1);
+    }
     CurrentOriginalConstantPoolData += 4;
     CurrentUpdatedConstantPoolData += 4;
 
