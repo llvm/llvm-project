@@ -3408,13 +3408,14 @@ GFX940_XDL_N_PassWritesVGPROverlappedSGEMMDGEMMSrcCWaitStates(int NumPasses,
   return NumPasses + 1 + (NumPasses != 2 && IsGFX950);
 }
 
-static int
-GFX940_SMFMA_N_PassWritesVGPROverlappedSMFMASrcCWaitStates(int NumPasses) {
-  // 2 pass -> 2
-  // 4 pass -> 4
-  // 8 pass -> 8
-  // 16 pass -> 16
-  return NumPasses;
+static int GFX940_SMFMA_N_PassWritesVGPROverlappedSMFMASrcCWaitStates(
+    int NumPasses, bool IsGFX950SGEMMRead) {
+  // smfma def cycles | default | gfx950 SGEMM read
+  // 2 pass           |  2        3 (measured; the ISA guide says 2)
+  // 4 pass           |  4        4
+  // 8 pass           |  8        8
+  // 16 pass          |  16       16
+  return NumPasses + (NumPasses == 2 && IsGFX950SGEMMRead);
 }
 
 static int
@@ -3472,7 +3473,8 @@ int GCNHazardRecognizer::getMFMAOverlappedSrcCWaitStates(
   if (ST.hasGFX940Insts()) {
     if (!TII.isXDL(*Writer))
       return GFX940_SMFMA_N_PassWritesVGPROverlappedSMFMASrcCWaitStates(
-          NumPasses);
+          NumPasses,
+          ST.hasGFX950Insts() && !SIInstrInfo::isDGEMM(Reader->getOpcode()));
     return TII.isXDL(*Reader)
                ? GFX940_XDL_N_PassWritesVGPROverlappedXDLOrSMFMASrcCWaitStates(
                      NumPasses, ST.hasGFX950Insts())
