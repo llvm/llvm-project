@@ -5304,6 +5304,26 @@ add_header_library(
 )
 
 add_header_library(
+  hypotf128_float_eval
+  HDRS
+    hypotf128_float_eval.h
+  DEPENDS
+    .hypotf128_utils
+    libc.src.__support.CPP.bit
+    libc.src.__support.FPUtil.except_value_utils
+    libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.FPUtil.float128
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.FPUtil.sqrt
+    libc.src.__support.big_int
+    libc.src.__support.common
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
+    libc.src.__support.uint128
+)
+
+add_header_library(
   hypotf128_double_eval
   HDRS
     hypotf128_double_eval.h
@@ -5334,6 +5354,7 @@ add_header_library(
     hypotf128.h
   DEPENDS
     .hypotf128_double_eval
+    .hypotf128_float_eval
     .hypotf128_integer_eval
     libc.src.__support.common
     libc.src.__support.macros.config
