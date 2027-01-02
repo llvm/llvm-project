@@ -24,6 +24,7 @@
 #include "llvm/CodeGen/MachineInstr.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/Demangle/Demangle.h"
+#include "llvm/Demangle/ItaniumDemangle.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/IntrinsicsSPIRV.h"
 #include "llvm/Support/MathExtras.h"
@@ -542,6 +543,23 @@ static bool isNonMangledOCLBuiltin(StringRef Name) {
          Name == "__translate_sampler_initializer";
 }
 
+namespace {
+// Printing can be exponential, even with short output as empty packs rewind it.
+struct BoundedOutputBuffer : itanium_demangle::OutputBuffer {
+  static constexpr unsigned MaxNodes = 1 << 12;
+  unsigned NumNodes = 0;
+
+  void printLeft(const itanium_demangle::Node &N) override {
+    if (++NumNodes <= MaxNodes)
+      OutputBuffer::printLeft(N);
+  }
+  void printRight(const itanium_demangle::Node &N) override {
+    if (++NumNodes <= MaxNodes)
+      OutputBuffer::printRight(N);
+  }
+};
+} // namespace
+
 // TODO: Add support for demangling cooperative matrix builtins.
 std::string getOclOrSpirvBuiltinDemangledName(StringRef Name) {
   bool IsNonMangledOCL = isNonMangledOCLBuiltin(Name);
@@ -554,7 +572,10 @@ std::string getOclOrSpirvBuiltinDemangledName(StringRef Name) {
     return Name.str();
 
   // Try to use the itanium demangler.
-  if (char *DemangledName = itaniumDemangle(Name.data())) {
+  ItaniumPartialDemangler Demangler;
+  if (!Demangler.partialDemangle(Name.data())) {
+    BoundedOutputBuffer OB;
+    char *DemangledName = Demangler.finishDemangle(&OB);
     std::string Result = DemangledName;
     free(DemangledName);
     return Result;
