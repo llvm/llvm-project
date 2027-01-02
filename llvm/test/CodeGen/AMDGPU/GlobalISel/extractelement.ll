@@ -5114,3 +5114,34 @@ define amdgpu_gs void @extract_v32i1_bitcast_f32(float %x, ptr addrspace(1) %out
   store i32 %z, ptr addrspace(1) %out
   ret void
 }
+
+define amdgpu_ps float @dyn_extract_v8f32_v_s_offset1(<8 x float> %vec, i32 inreg %idx) {
+; GPRIDX-LABEL: dyn_extract_v8f32_v_s_offset1:
+; GPRIDX:       ; %bb.0:
+; GPRIDX-NEXT:    s_set_gpr_idx_on s2, gpr_idx(SRC0)
+; GPRIDX-NEXT:    v_mov_b32_e32 v0, v1
+; GPRIDX-NEXT:    s_set_gpr_idx_off
+; GPRIDX-NEXT:    ; return to shader part epilog
+;
+; MOVREL-LABEL: dyn_extract_v8f32_v_s_offset1:
+; MOVREL:       ; %bb.0:
+; MOVREL-NEXT:    s_mov_b32 m0, s2
+; MOVREL-NEXT:    v_movrels_b32_e32 v0, v1
+; MOVREL-NEXT:    ; return to shader part epilog
+;
+; GFX10-LABEL: dyn_extract_v8f32_v_s_offset1:
+; GFX10:       ; %bb.0:
+; GFX10-NEXT:    s_mov_b32 m0, s2
+; GFX10-NEXT:    v_movrels_b32_e32 v0, v1
+; GFX10-NEXT:    ; return to shader part epilog
+;
+; GFX11-LABEL: dyn_extract_v8f32_v_s_offset1:
+; GFX11:       ; %bb.0:
+; GFX11-NEXT:    s_mov_b32 m0, s0
+; GFX11-NEXT:    v_movrels_b32_e32 v0, v1
+; GFX11-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
+; GFX11-NEXT:    ; return to shader part epilog
+  %idx.1 = add i32 %idx, 1
+  %elt = extractelement <8 x float> %vec, i32 %idx.1
+  ret float %elt
+}
