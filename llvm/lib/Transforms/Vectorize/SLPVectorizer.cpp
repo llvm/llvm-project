@@ -23940,7 +23940,27 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
     TempEntries.push_back(Entries[I]);
   }
   Entries.swap(TempEntries);
-  if (!IsForced && EntryLanes.size() == Entries.size() &&
+  // A vectorized scalar left to the inserts is still moved from its vector,
+  // so its node is kept when the insert alone would be free.
+  SmallBitVector MustKeep(Entries.size());
+  if (!ForOrder && !IsForced && !isa<VectorType>(VL.front()->getType())) {
+    auto *MaskVecTy =
+        cast<VectorType>(getWidenedType(VL.front()->getType(), VL.size()));
+    bool IsPoisonSrc = none_of(TE->Scalars, [](Value *V) {
+      return !isa<UndefValue>(V) && isConstant(V);
+    });
+    for (const auto &[EntryIdx, I] : EntryLanes) {
+      Value *V = VL[I];
+      if (MustKeep.test(EntryIdx) || !isa<Instruction>(V) || !isVectorized(V))
+        continue;
+      if (getScalarizationOverhead(*TTI, Opts.slp_revec, VL.front()->getType(),
+                                   MaskVecTy, APInt::getOneBitSet(VL.size(), I),
+                                   /*Insert=*/true, /*Extract=*/false, CostKind,
+                                   IsPoisonSrc) == TTI::TCC_Free)
+        MustKeep.set(EntryIdx);
+    }
+  }
+  if (!IsForced && MustKeep.none() && EntryLanes.size() == Entries.size() &&
       !VL.equals(ArrayRef(TE->Scalars)
                      .slice(MaskBase, getNumElems(TE->Scalars.size(), SliceSize,
                                                   Part)))) {
@@ -23984,7 +24004,8 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
       break;
     }
   } else if (!isa<VectorType>(VL.front()->getType()) &&
-             (EntryLanes.size() > Entries.size() || VL.size() <= 2)) {
+             (EntryLanes.size() > Entries.size() || VL.size() <= 2 ||
+              MustKeep.any())) {
     // Do the cost estimation if shuffle beneficial than buildvector.
     SmallVector<int> SubMask(std::next(Mask.begin(), MaskBase),
                              std::next(Mask.begin(), MaskBase + VL.size()));
@@ -24042,10 +24063,11 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
     };
     InstructionCost ShuffleCost = GetShuffleCost(SubMask, Entries, VecTy);
     std::optional<unsigned> BestEntry;
-    if (Entries.size() > 1) {
+    // An entry stays alone only if no other entry must be kept.
+    if (Entries.size() > 1 && MustKeep.count() <= 1) {
       SmallVector<int> EntryMask;
       for (auto [K, E] : enumerate(Entries)) {
-        if (!E->isGather())
+        if (!E->isGather() || (MustKeep.any() && !MustKeep.test(K)))
           continue;
         EntryMask.assign(SubMask.begin(), SubMask.end());
         APInt DemandedElts = APInt::getZero(SubMask.size());
@@ -24082,7 +24104,8 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
         getScalarizationOverhead(*TTI, Opts.slp_revec, VL.front()->getType(),
                                  MaskVecTy, DemandedElts, /*Insert=*/true,
                                  /*Extract=*/false, CostKind);
-    if (BuildVectorCost >= ShuffleCost) {
+    if ((MustKeep.any() && ShuffleCost.isValid()) ||
+        BuildVectorCost >= ShuffleCost) {
       if (BestEntry) {
         // Keep only the lanes of the best entry, the other lanes are inserted.
         for (int &Idx : MutableArrayRef(Mask).slice(MaskBase, VL.size())) {
