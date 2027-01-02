@@ -5312,6 +5312,15 @@ namespace GH255964 {
     b = sizeof(MakeUnsigned<Y>::type) // expected-note {{in instantiation of template class 'GH255964::MakeUnsigned<GH255964::Y>' requested here}}
   };
 
+  enum Fixed : int;
+  static_assert(__is_same(__make_signed(Fixed), int), "");
+  static_assert(__is_same(__make_unsigned(Fixed), unsigned), "");
+  enum FixedBeingDefined : unsigned {
+    d = sizeof(__make_signed(FixedBeingDefined))
+  };
+
+  static_assert(__is_same(__make_signed(FixedBeingDefined), int), "");
+
 #if __cplusplus >= 202002L
   // Inside a requires-expression the failure makes the concept false instead of crashing.
   template <class T>
