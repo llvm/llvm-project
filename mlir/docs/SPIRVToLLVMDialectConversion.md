@@ -619,8 +619,8 @@ storage class and `External` for other storage classes, based on SPIR-V spec:
 > be accessed by other modules. However, a module may be written to export or
 > import functions and global (module scope) variables.
 
-If the global variable's pointer has `Input` storage class, then a `constant`
-flag is added to LLVM op:
+An `Input` or `UniformConstant` storage class or a `Constant` decoration adds a
+`constant` flag to LLVM op:
 
 ```mlir
 spirv.GlobalVariable @var : !spirv.ptr<f32, Input>    =>    llvm.mlir.global external constant @var() : f32
@@ -646,6 +646,9 @@ store instruction is used. Initialization from a spec constant is not supported.
 %res = spirv.Variable init(%c) : !spirv.ptr<i64, Function>    =>   %res  = llvm.alloca %[[SIZE]] x i64 : (i32) -> !llvm.ptr
                                                                llvm.store %c, %res : i64, !llvm.ptr
 ```
+
+`Alignment` on `spirv.Variable` and `spirv.GlobalVariable` sets the `alignment`
+of the LLVM op. A value below the natural alignment of the type is ignored.
 
 Note that simple conversion to `alloca` may not be sufficient if the code has
 some scoping. For example, if converting ops executed in a loop into `alloca`s,

@@ -35,6 +35,9 @@ public:
 /// both exist.
 void encodeBindAttribute(ModuleOp moduleOp);
 
+/// Returns 0 if the Alignment decoration is absent or below natural alignment.
+uint64_t getVariableAlignment(Operation *op, Type type);
+
 /// Populates type conversions with additional SPIR-V types.
 void populateSPIRVToLLVMTypeConversion(
     LLVMTypeConverter &typeConverter,
