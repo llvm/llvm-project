@@ -3952,8 +3952,7 @@ bool LoopAccessInfo::analyzeLoop(AAResults *AA, const LoopInfo *LI,
     bool IsReadOnlyPtr = false;
     Type *AccessTy = getLoadStoreType(LD);
     bool StoreOfDifferentType = any_of(Stores, [&](StoreInst *ST) {
-      return ST->getPointerOperand() == Ptr &&
-             getLoadStoreType(ST) != AccessTy;
+      return ST->getPointerOperand() == Ptr && getLoadStoreType(ST) != AccessTy;
     });
     if (Seen.insert({Ptr, AccessTy}).second || StoreOfDifferentType ||
         !getPtrStride(*PSE, AccessTy, Ptr, TheLoop, *DT, SymbolicStrides,
