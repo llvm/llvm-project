@@ -2748,6 +2748,22 @@ llvm.func @rocdl_raw_ptr_buffer_atomic_sub_clamp_u32_i64(%rsrc : !llvm.ptr<8>, %
 
 // -----
 
+llvm.func @rocdl_cvt_pk_f32_fp8_scalar_result(%src : i32) {
+  // expected-error@+1 {{'rocdl.cvt.pk.f32.fp8' op result #0 must be fixed-length vector of 32-bit float values of length 2 of ranks 1, but got 'f32'}}
+  %0 = "rocdl.cvt.pk.f32.fp8"(%src) <{wordSel = false}> : (i32) -> f32
+  llvm.return
+}
+
+// -----
+
+llvm.func @rocdl_cvt_pk_f32_bf8_wrong_width(%src : i32) {
+  // expected-error@+1 {{'rocdl.cvt.pk.f32.bf8' op result #0 must be fixed-length vector of 32-bit float values of length 2 of ranks 1, but got 'vector<4xf32>'}}
+  %0 = rocdl.cvt.pk.f32.bf8 %src[true] : vector<4xf32>
+  llvm.return
+}
+
+// -----
+
 llvm.func @rocdl_s_getreg_out_of_range() {
   // expected-error@+1 {{'rocdl.s.getreg' op attribute 'hwreg' failed to satisfy constraint: 32-bit signless integer attribute whose minimum value is 0 whose maximum value is 65535}}
   %0 = rocdl.s.getreg 65536 : i32
