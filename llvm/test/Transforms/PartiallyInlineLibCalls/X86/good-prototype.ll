@@ -44,6 +44,22 @@ define float @f_readonly(float %val) {
   ret float %res
 }
 
+define float @f_fmf(float %val) {
+; CHECK-LABEL: @f_fmf(
+; CHECK-NEXT:    [[TMP1:%.*]] = tail call nnan afn float @sqrtf(float [[VAL:%.*]]) #[[ATTR0]]
+; CHECK-NEXT:    [[TMP2:%.*]] = fcmp oge float [[VAL]], 0.000000e+00
+; CHECK-NEXT:    br i1 [[TMP2]], label [[DOTSPLIT:%.*]], label [[CALL_SQRT:%.*]]
+; CHECK:       call.sqrt:
+; CHECK-NEXT:    [[RES:%.*]] = tail call nnan afn float @sqrtf(float [[VAL]])
+; CHECK-NEXT:    br label [[DOTSPLIT]]
+; CHECK:       .split:
+; CHECK-NEXT:    [[TMP3:%.*]] = phi float [ [[TMP1]], [[TMP0:%.*]] ], [ [[RES]], [[CALL_SQRT]] ]
+; CHECK-NEXT:    ret float [[TMP3]]
+;
+  %res = tail call nnan afn float @sqrtf(float %val)
+  ret float %res
+}
+
 declare float @sqrtf(float)
 
 !0 = !{!"function_entry_count", i32 10}
